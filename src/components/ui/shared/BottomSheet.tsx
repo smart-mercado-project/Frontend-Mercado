@@ -115,7 +115,7 @@ export function BottomSheet({
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: colors.surface.overlay,
   },
   keyboardArea: { justifyContent: 'flex-end', maxHeight: '94%' },
