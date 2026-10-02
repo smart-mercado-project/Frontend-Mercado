@@ -1,8 +1,9 @@
 ---
 name: User Story
 about: Describes a feature from the user's perspective
-title: "[US] "
-labels: user-story
+title: "[US###] "
+type: User Story
+labels: documentation
 ---
 
 ## 📝 User Story
@@ -18,21 +19,21 @@ labels: user-story
 ## 📖 Description
 Short explanation of the expected behavior, including the main flow and what happens on success.
 
-📌 Reference: UC000
+📎 Documentation: [[US###] Story title](https://www.notion.so/us-block-link)
 
 ---
 
 ## ✅ Acceptance Criteria
 
-- [ ] AC-01: Given [context], when [action], then [expected result]
-- [ ] AC-02: Given [context], when [action], then [expected result]
+- [ ] AC01: Given [context], when [action], then [expected result]
+- [ ] AC02: Given [context], when [action], then [expected result]
 
 ---
 
 ## 📌 Business Rules
 
-- BR-01: 
-- BR-02: 
+- BR01: 
+- BR02: 
 
 ---
 
@@ -52,12 +53,6 @@ Blocked by #, or depends on ...
 - [ ] 
 
 ### Frontend
-- [ ] 
-
-### Security
-- [ ] 
-
-### Integration
 - [ ] 
 
 ### Tests
