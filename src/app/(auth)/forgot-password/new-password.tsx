@@ -6,8 +6,8 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { z } from 'zod';
 
-import { RecoveryLayout } from '@/components/ui/auth';
-import { Button, TextInputField } from '@/components/ui/shared';
+import { RecoveryLayout, RecoveryTextField } from '@/components/ui/auth';
+import { Button } from '@/components/ui/shared';
 import { resetPassword } from '@/services/domains/passwordRecovery';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
@@ -73,21 +73,12 @@ export default function ForgotPasswordNewPasswordScreen() {
         control={control}
         name="password"
         render={({ field: { onBlur, onChange, value } }) => (
-          <TextInputField
+          <RecoveryTextField
             autoCapitalize="none"
             autoComplete="new-password"
             errorMessage={errors.password?.message}
-            fieldStyle={styles.field}
-            inputStyle={styles.input}
+            icon="lock-closed-outline"
             label="NOVA SENHA"
-            labelStyle={styles.label}
-            leading={
-              <Ionicons
-                color={colors.gold.champagne}
-                name="lock-closed-outline"
-                size={18}
-              />
-            }
             onBlur={onBlur}
             onChangeText={onChange}
             placeholder={'Mínimo ' + MIN_PASSWORD_LENGTH + ' caracteres'}
@@ -108,21 +99,12 @@ export default function ForgotPasswordNewPasswordScreen() {
         control={control}
         name="confirmPassword"
         render={({ field: { onBlur, onChange, value } }) => (
-          <TextInputField
+          <RecoveryTextField
             autoCapitalize="none"
             autoComplete="new-password"
             errorMessage={errors.confirmPassword?.message}
-            fieldStyle={styles.field}
-            inputStyle={styles.input}
+            icon="key-outline"
             label="CONFIRMAR NOVA SENHA"
-            labelStyle={styles.label}
-            leading={
-              <Ionicons
-                color={colors.gold.champagne}
-                name="key-outline"
-                size={18}
-              />
-            }
             onBlur={onBlur}
             onChangeText={onChange}
             onSubmitEditing={submit}
@@ -217,16 +199,6 @@ function Criterion({ label, met }: { label: string; met: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  label: {
-    color: colors.gold.champagne,
-    fontSize: typography.size.caption,
-    letterSpacing: 0.6,
-  },
-  field: {
-    backgroundColor: colors.brand.primary,
-    borderColor: colors.brand.secondary,
-  },
-  input: { color: colors.surface.canvas },
   criteria: {
     backgroundColor: colors.brand.secondary,
     borderColor: colors.brand.secondary,

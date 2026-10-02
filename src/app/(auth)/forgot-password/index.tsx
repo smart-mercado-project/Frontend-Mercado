@@ -6,8 +6,12 @@ import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, Text, View } from 'react-native';
 import type { z } from 'zod';
 
-import { RecoveryLayout } from '@/components/ui/auth';
-import { Button, TextInputField } from '@/components/ui/shared';
+import {
+  RecoveryFooterLink,
+  RecoveryLayout,
+  RecoveryTextField,
+} from '@/components/ui/auth';
+import { Button } from '@/components/ui/shared';
 import { requestRecoveryCode } from '@/services/domains/passwordRecovery';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
@@ -56,39 +60,25 @@ export default function ForgotPasswordEmailScreen() {
       currentStep={1}
       subtitle="Informe seu e-mail cadastrado para redefinir sua credencial com segurança."
       footer={
-        <Text style={styles.footerText}>
-          Lembrou sua senha?{' '}
-          <Text
-            accessibilityRole="link"
-            onPress={() => router.back()}
-            style={styles.footerLink}
-          >
-            Voltar ao Login
-          </Text>
-        </Text>
+        <RecoveryFooterLink
+          actionLabel="Voltar ao Login"
+          onPress={() => router.back()}
+          question="Lembrou sua senha?"
+        />
       }
     >
       <Controller
         control={control}
         name="email"
         render={({ field: { onBlur, onChange, value } }) => (
-          <TextInputField
+          <RecoveryTextField
             autoCapitalize="none"
             autoComplete="email"
             autoCorrect={false}
             errorMessage={errors.email?.message}
-            fieldStyle={styles.field}
-            inputStyle={styles.input}
+            icon="mail-outline"
             keyboardType="email-address"
             label="E-MAIL CADASTRADO"
-            labelStyle={styles.label}
-            leading={
-              <Ionicons
-                color={colors.gold.champagne}
-                name="mail-outline"
-                size={18}
-              />
-            }
             onBlur={onBlur}
             onChangeText={onChange}
             onSubmitEditing={submit}
@@ -131,16 +121,6 @@ export default function ForgotPasswordEmailScreen() {
 }
 
 const styles = StyleSheet.create({
-  label: {
-    color: colors.gold.champagne,
-    fontSize: typography.size.caption,
-    letterSpacing: 0.6,
-  },
-  field: {
-    backgroundColor: colors.brand.primary,
-    borderColor: colors.brand.secondary,
-  },
-  input: { color: colors.surface.canvas },
   notice: {
     alignItems: 'flex-start',
     backgroundColor: colors.brand.secondary,
@@ -163,10 +143,4 @@ const styles = StyleSheet.create({
     fontFamily: typography.family.body,
     fontSize: typography.size.bodySmall,
   },
-  footerText: {
-    color: colors.gold.champagne,
-    fontFamily: typography.family.body,
-    fontSize: typography.size.bodySmall,
-  },
-  footerLink: { fontWeight: typography.weight.bold },
 });

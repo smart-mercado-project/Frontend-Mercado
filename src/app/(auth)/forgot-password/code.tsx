@@ -3,7 +3,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { CodeInput, RecoveryLayout } from '@/components/ui/auth';
+import {
+  CodeInput,
+  RecoveryFooterLink,
+  RecoveryLayout,
+} from '@/components/ui/auth';
 import { Button } from '@/components/ui/shared';
 import {
   requestRecoveryCode,
@@ -91,16 +95,11 @@ export default function ForgotPasswordCodeScreen() {
       currentStep={2}
       subtitle="Digite o código de verificação enviado para seu e-mail."
       footer={
-        <Text style={styles.footerText}>
-          Digitou o e-mail errado?{' '}
-          <Text
-            accessibilityRole="link"
-            onPress={() => router.back()}
-            style={styles.footerLink}
-          >
-            Corrigir e-mail
-          </Text>
-        </Text>
+        <RecoveryFooterLink
+          actionLabel="Corrigir e-mail"
+          onPress={() => router.back()}
+          question="Digitou o e-mail errado?"
+        />
       }
     >
       <View style={styles.banner}>
@@ -193,10 +192,4 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   resendLink: { fontWeight: typography.weight.bold },
-  footerText: {
-    color: colors.gold.champagne,
-    fontFamily: typography.family.body,
-    fontSize: typography.size.bodySmall,
-  },
-  footerLink: { fontWeight: typography.weight.bold },
 });
