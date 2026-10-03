@@ -32,7 +32,10 @@
     "eslint-config-expo": "^57.0.2",
     "expo-doctor": "^1.20.4",
     "prettier": "^3.9.9",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "jest": "~29.7.0",
+    "jest-expo": "~57.0.0",
+    "@types/jest": "^29.5.14"
   },
   "scripts": {
     "start": "node .devcontainer/prepare-devtools-sandbox.mjs && expo start --host lan --port 8081",
@@ -44,7 +47,8 @@
     "format": "prettier --write 'src/**/*.{ts,tsx}'",
     "format:check": "prettier --check 'src/**/*.{ts,tsx}'",
     "export:check": "expo export --platform all --output-dir dist/native && expo export --platform web --output-dir dist/web",
-    "ci": "npm run doctor && npm run typecheck && npm run lint && npm run format:check && npm run export:check"
+    "ci": "npm run doctor && npm run typecheck && npm run lint && npm run format:check && npm run export:check",
+    "test": "jest"
   },
   "engines": {
     "node": ">=22.13.0"
