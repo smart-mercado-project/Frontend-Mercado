@@ -137,19 +137,9 @@ Run the same checks locally before opening a pull request:
 npm run ci
 ```
 
-The command runs Expo Doctor, TypeScript, ESLint, Prettier checks for `src/`, and Android/iOS plus web production exports. The exports catch bundling issues but do not compile native projects or produce installable binaries. CI does not run device, simulator, ADB, or container integration tests.
+The command runs Expo Doctor, TypeScript, ESLint, Prettier checks for `src/`, and Android/iOS plus web production exports. The exports catch bundling issues but do not compile native projects or produce installable binaries. This repository currently has no automated test script and CI does not run device, simulator, ADB, or container integration tests.
 
 Other useful commands are `npm start`, `npm run start:tunnel`, `npm run web`, `npm run typecheck`, `npm run lint`, `npm run format`, and `npm run export:check`.
-
-## Automated tests
-
-Run the unit tests (Jest with `jest-expo`):
-
-```bash
-npm test
-```
-
-Registration tests live in `src/__tests__/registration/`. Each test name starts with the acceptance criterion it verifies (for example, `AC04 - rejects password with 7 characters (boundary)`). Tests marked `it.todo` are waiting for the endpoint and screen tasks (#3 to #6). Tests that need the API (`POST /register`) belong in the API repository.
 
 ## Dev Container
 
