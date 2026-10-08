@@ -26,7 +26,7 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
-        name="index"
+        name="ui-kit"
         options={{
           title: 'UI Kit',
           tabBarAccessibilityLabel: 'Open the Mercado UI Kit',
