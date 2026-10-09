@@ -15,6 +15,7 @@ This document connects patterns in the web prototype to the React Native compone
 | `EmptyState`       | Empty cart in `CurrentPurchaseScreen.tsx`, empty list in `ListsOverviewScreen.tsx`, and history empty states                                                           | Illustration or icon, guidance, and call to action.                                | Generic base accepts an icon from the screen. The 3D art is not part of the shared component.                                                                                                                 |
 | `BottomSheet`      | Selectors in `NewPurchaseSetup.tsx`, checklist in `CurrentPurchaseScreen.tsx`, `PurchaseHistoryModal.tsx`, `ListEditorModal.tsx`, and `SmartHistoryScreen.tsx` details | Panel from the bottom, dimmed backdrop, handle, title, and action area.            | Uses native `Modal`, safe areas, system close behavior, backdrop dismissal, keyboard handling, and scrollable content. Drag-to-dismiss gestures are not included in this first version.                       |
 | `BudgetProgress`   | Budget cards in `HomeScreen.tsx` and `CurrentPurchaseScreen.tsx`; summary in `CheckoutSummaryScreen.tsx`                                                               | Spent amount, limit, usage bar, and remaining or exceeded amount.                  | Accessible component caps the bar at 100%, states any overage in text, and uses semantic warning/error states.                                                                                                |
+| Auth kit (`src/components/ui/auth/`) | `LoginScreen.tsx` | Wine hero with brand tile, dark card, gold-labelled fields with icon tiles, and login/register switch. | `AuthLayout`, `AuthTextField`, `AuthCheckbox`, and `AuthModeSwitch` use `colors.inverse` tokens. The hero uses static PNG exports from the prototype: `assets/images/mercado-logo.png`, `hero-orange.png`, and `hero-box.png`. |
 
 ## Theme tokens
 
@@ -27,6 +28,7 @@ The brand values documented in `mercado-rascunho/AGENTS.md` are represented by s
 | Deep wine       | `colors.brand.deep`      | `#3D0F32` |
 | Champagne gold  | `colors.gold.champagne`  | `#E0D68A` |
 | Deep gold       | `colors.gold.deep`       | `#BA9F45` |
+| Copper highlight | `colors.gold.copper` | `#CB9173` |
 | Warm canvas     | `colors.surface.canvas`  | `#FAF5E8` |
 | Neutral surface | `colors.surface.muted`   | `#F7F5F0` |
 
@@ -36,8 +38,9 @@ Prototype variations have been mapped by purpose:
 - `#24051B`, used mostly for text and titles, maps to `colors.text.primary` instead of duplicating a brand-color token.
 - `#F8D36A`, used for the central purchase action and highlighted calls to action, maps to `colors.gold.action`. Champagne gold remains the default accent; the brighter gold is reserved for highlighted actions.
 - The SVG brand mark also uses `#DDB445`, `#FFF3B8`, and `#CB9173`. The first can map to `colors.gold.deep`; highlights and leather tones should become tokens only if the native asset needs them.
+- Dark wine surfaces (auth card, fields, chips, dividers, and muted text on wine) live under `colors.inverse`. `#CB9173` became `colors.gold.copper` for overlines and links on those surfaces.
 - Hover color `#3D0A30` maps to `colors.brand.deep`; native pressed states also reduce opacity.
-- `#FAF7F2` maps to `colors.surface.muted`. `#CB9173` and `#8E443D` remain outside the general palette until a concrete interface role needs them.
+- `#FAF7F2` maps to `colors.surface.muted`. `#8E443D` remains outside the general palette until a concrete interface role needs them.
 
 `src/theme/tokens.ts` centralizes spacing, radii, typography scale, border widths, and shadows. The current font family uses platform defaults. Bricolage Grotesque and Plus Jakarta Sans remain web-prototype references until licensed font files are bundled in the native app.
 
@@ -45,7 +48,7 @@ Prototype variations have been mapped by purpose:
 
 - Shared primitives and exports: `src/components/ui/shared/`.
 - Color and layout tokens: `src/theme/colors.ts` and `src/theme/tokens.ts`.
-- Interactive component preview: `src/dev/MercadoUiPreview.tsx`, temporarily exposed on the first tab for kit review.
+- Interactive component preview: `src/dev/MercadoUiPreview.tsx`, temporarily exposed on the first tab (`/ui-kit`) for kit review.
 - The preview's bottom sheet opens and closes locally. Budget values and list content are examples; there is no persistence or API integration.
 
 ## Outside this kit
