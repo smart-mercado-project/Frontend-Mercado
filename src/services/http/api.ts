@@ -28,6 +28,13 @@ export function setUnauthorizedHandler(
   unauthorizedHandler = handler;
 }
 
+type RefreshHandler = () => Promise<string | null>;
+let refreshHandler: RefreshHandler | undefined;
+
+export function setRefreshHandler(handler: RefreshHandler | undefined): void {
+  refreshHandler = handler;
+}
+
 function targetsConfiguredApi(config?: InternalAxiosRequestConfig): boolean {
   if (!config) return false;
 
@@ -49,12 +56,36 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
+
 api.interceptors.response.use(
   (response) => response,
-  (error: AxiosError) => {
-    if (error.response?.status === 401 && targetsConfiguredApi(error.config)) {
-      clearAccessToken();
-      unauthorizedHandler?.(error);
+  async (error: AxiosError) => {
+    const original = error.config as RetriableConfig | undefined;
+    const isAuthRoute = original?.url?.includes('/authentication/') ?? false;
+
+    const shouldTryRefresh =
+      error.response?.status === 401 &&
+      original !== undefined &&
+      !original._retry &&
+      !isAuthRoute &&
+      targetsConfiguredApi(original) &&
+      refreshHandler !== undefined;
+
+    if (shouldTryRefresh && original && refreshHandler) {
+      original._retry = true;
+      try {
+        const newToken = await refreshHandler();
+        if (newToken) {
+          original.headers.set('Authorization', `Bearer ${newToken}`);
+          return api(original);
+        }
+        // null = sessão encerrada de verdade
+        clearAccessToken();
+        unauthorizedHandler?.(error);
+      } catch {
+        // falha de rede no refresh: não desloga, só devolve o erro original
+      }
     }
 
     return Promise.reject(error);
