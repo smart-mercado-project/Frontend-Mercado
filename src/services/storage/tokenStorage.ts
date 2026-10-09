@@ -1,6 +1,6 @@
-import * as SecureStore from "expo-secure-store";
+import * as SecureStore from 'expo-secure-store';
 
-const REFRESH_KEY = "refresh_token";
+const REFRESH_KEY = 'refresh_token';
 
 export const saveRefreshToken = (token: string) =>
   SecureStore.setItemAsync(REFRESH_KEY, token);
