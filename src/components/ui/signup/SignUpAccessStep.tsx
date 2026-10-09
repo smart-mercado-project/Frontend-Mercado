@@ -3,21 +3,23 @@ import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 
+import { AuthModeSwitch } from '@/components/ui/auth/AuthModeSwitch';
+import { AuthTextField } from '@/components/ui/auth/AuthTextField';
 import { Button } from '@/components/ui/shared';
 import { spacing } from '@/theme/tokens';
 import {
+  SIGN_UP_MAX_PASSWORD_LENGTH,
+  SIGN_UP_MIN_PASSWORD_LENGTH,
   signUpAccessSchema,
   type SignUpAccessForm,
 } from '@/utils/validation/signUp.schema';
 
-import { SignUpField } from './SignUpField';
-import { SignUpModeSwitch } from './SignUpModeSwitch';
 import { SignUpStepHeader } from './SignUpStepHeader';
 
 type SignUpAccessStepProps = {
   onContinue: (values: SignUpAccessForm) => void | Promise<void>;
   onSelectLogin: () => void;
-  defaultValues?: Partial<Pick<SignUpAccessForm, 'name' | 'email'>>;
+  defaultValues?: Partial<SignUpAccessForm>;
 };
 
 export function SignUpAccessStep({
@@ -49,7 +51,7 @@ export function SignUpAccessStep({
   return (
     <View style={styles.container}>
       <SignUpStepHeader
-        eyebrow="Etapa 1 de 3 • Acesso"
+        eyebrow="Etapa 1 de 4 • Acesso"
         step={1}
         title="Criar sua conta"
       />
@@ -58,12 +60,13 @@ export function SignUpAccessStep({
         control={control}
         name="name"
         render={({ field: { onBlur, onChange, value } }) => (
-          <SignUpField
+          <AuthTextField
             autoCapitalize="words"
             autoComplete="name"
             errorMessage={errors.name?.message}
             icon="person-outline"
-            label="SEU NOME COMPLETO"
+            label="Seu nome completo"
+            labelTone="accent"
             onBlur={onBlur}
             onChangeText={onChange}
             placeholder="Ex: Carlos Eduardo Silva"
@@ -78,14 +81,15 @@ export function SignUpAccessStep({
         control={control}
         name="email"
         render={({ field: { onBlur, onChange, value } }) => (
-          <SignUpField
+          <AuthTextField
             autoCapitalize="none"
             autoComplete="email"
             autoCorrect={false}
             errorMessage={errors.email?.message}
             icon="mail-outline"
             keyboardType="email-address"
-            label="E-MAIL"
+            label="E-mail"
+            labelTone="accent"
             onBlur={onBlur}
             onChangeText={onChange}
             placeholder="seuemail@exemplo.com"
@@ -100,17 +104,18 @@ export function SignUpAccessStep({
         control={control}
         name="password"
         render={({ field: { onBlur, onChange, value } }) => (
-          <SignUpField
+          <AuthTextField
             autoCapitalize="none"
             autoComplete="new-password"
             errorMessage={errors.password?.message}
             icon="lock-closed-outline"
-            isPassword
-            label="CRIE UMA SENHA"
+            label="Crie uma senha"
+            labelTone="accent"
             onBlur={onBlur}
             onChangeText={onChange}
-            placeholder="Mínimo 8 caracteres"
+            placeholder={`De ${SIGN_UP_MIN_PASSWORD_LENGTH} a ${SIGN_UP_MAX_PASSWORD_LENGTH} caracteres`}
             returnKeyType="next"
+            secureTextEntry
             textContentType="newPassword"
             value={value}
           />
@@ -121,18 +126,19 @@ export function SignUpAccessStep({
         control={control}
         name="confirmPassword"
         render={({ field: { onBlur, onChange, value } }) => (
-          <SignUpField
+          <AuthTextField
             autoCapitalize="none"
             autoComplete="new-password"
             errorMessage={errors.confirmPassword?.message}
             icon="lock-closed-outline"
-            isPassword
-            label="CONFIRME A SENHA"
+            label="Confirme a senha"
+            labelTone="accent"
             onBlur={onBlur}
             onChangeText={onChange}
             onSubmitEditing={() => void submit()}
             placeholder="Repita sua senha"
             returnKeyType="done"
+            secureTextEntry
             textContentType="newPassword"
             value={value}
           />
@@ -144,14 +150,14 @@ export function SignUpAccessStep({
         loading={isSubmitting}
         onPress={() => void submit()}
         size="large"
-        title="Continuar para Validação"
+        title="Continuar"
         variant="accent"
       />
 
-      <SignUpModeSwitch
-        active="signup"
-        onSelectLogin={onSelectLogin}
-        onSelectSignup={() => undefined}
+      <AuthModeSwitch
+        mode="register"
+        onChange={onSelectLogin}
+        prompt="Já possui uma conta?"
       />
     </View>
   );

@@ -125,7 +125,9 @@ export default function LoginScreen() {
 
         <AuthModeSwitch
           mode="login"
-          onChange={() => undefined}
+          onChange={(mode) => {
+            if (mode === 'register') router.push('/sign-up');
+          }}
           prompt="Não tem uma conta ainda?"
         />
       </AuthLayout>

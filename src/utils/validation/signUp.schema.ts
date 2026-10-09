@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-export const SIGN_UP_MIN_PASSWORD_LENGTH = 8;
+export const SIGN_UP_MIN_PASSWORD_LENGTH = 12;
+export const SIGN_UP_MAX_PASSWORD_LENGTH = 72;
 
 export const SIGN_UP_CODE_LENGTH = 6;
 
@@ -35,7 +36,10 @@ const passwordSchema = z
   .string()
   .min(1, { error: 'Crie uma senha.' })
   .min(SIGN_UP_MIN_PASSWORD_LENGTH, {
-    error: 'A senha deve ter pelo menos 8 caracteres.',
+    error: `A senha deve ter pelo menos ${SIGN_UP_MIN_PASSWORD_LENGTH} caracteres.`,
+  })
+  .max(SIGN_UP_MAX_PASSWORD_LENGTH, {
+    error: `A senha deve ter no máximo ${SIGN_UP_MAX_PASSWORD_LENGTH} caracteres.`,
   })
   .regex(/(?=.*[A-Za-z])(?=.*\d)/, {
     error: 'A senha deve combinar letras e números.',

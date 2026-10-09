@@ -1,113 +1,109 @@
-import { router, type Href } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { router } from 'expo-router';
+import { useRef, useState } from 'react';
 
+import { AuthLayout } from '@/components/ui/auth/AuthLayout';
 import {
   SignUpAccessStep,
   SignUpBudgetStep,
   SignUpCodeStep,
-  SignUpLayout,
   SignUpSuccessStep,
 } from '@/components/ui/signup';
-import { colors } from '@/theme/colors';
-import { typography } from '@/theme/tokens';
+import { register } from '@/services/domains/auth/auth.service';
+import { getRequestErrorMessage } from '@/utils/errors/getRequestErrorMessage';
 import type { SignUpAccessForm } from '@/utils/validation/signUp.schema';
 
-const LOGIN_ROUTE = '/login' as unknown as Href; // TODO(auth): remover o cast quando a rota de login existir
+const AUTH_FOOTER = 'Mercadô • Controle Inteligente de Mercado';
 
 export default function SignUpScreen() {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [accessDetails, setAccessDetails] = useState<
-    Pick<SignUpAccessForm, 'name' | 'email'> & { monthlyBudget?: number }
-  >({ name: '', email: '' });
+    SignUpAccessForm & { monthlyBudget?: number }
+  >({ name: '', email: '', password: '', confirmPassword: '' });
+  const [registrationError, setRegistrationError] = useState<string>();
+  const isRegistering = useRef(false);
 
-  const continueAccess = ({ name, email }: SignUpAccessForm) => {
-    setAccessDetails({ name, email });
+  const continueAccess = (values: SignUpAccessForm) => {
+    setAccessDetails(values);
     setStep(2);
+  };
+
+  const createAccount = async (monthlyBudget: number) => {
+    if (isRegistering.current) return;
+
+    isRegistering.current = true;
+    setRegistrationError(undefined);
+    setAccessDetails((current) => ({ ...current, monthlyBudget }));
+
+    try {
+      await register({
+        email: accessDetails.email,
+        password: accessDetails.password,
+      });
+      setAccessDetails((current) => ({
+        ...current,
+        password: '',
+        confirmPassword: '',
+      }));
+      setStep(4);
+    } catch (error) {
+      setRegistrationError(
+        getRequestErrorMessage(error, {
+          fallback: 'Não foi possível criar sua conta. Tente novamente.',
+          networkMessage:
+            'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.',
+          timeoutMessage:
+            'O cadastro está demorando para responder. Tente novamente.',
+          httpStatusMessages: {
+            400: 'Não foi possível criar a conta com os dados informados.',
+            409: 'Este e-mail já está cadastrado.',
+            422: 'Os dados informados não foram aceitos. Verifique e tente novamente.',
+          },
+        }) ?? 'Não foi possível criar sua conta. Tente novamente.',
+      );
+    } finally {
+      isRegistering.current = false;
+    }
   };
 
   if (step === 1) {
     return (
-      <SignUpLayout
-        footer={
-          <Text style={styles.footerText}>
-            Mercadô • Controle Inteligente de Mercado
-          </Text>
-        }
-      >
+      <AuthLayout footer={AUTH_FOOTER}>
         <SignUpAccessStep
           defaultValues={accessDetails}
           onContinue={continueAccess}
-          onSelectLogin={() => router.replace(LOGIN_ROUTE)}
+          onSelectLogin={() => router.replace('/login')}
         />
-      </SignUpLayout>
+      </AuthLayout>
     );
   }
 
   if (step === 2) {
     return (
-      <SignUpLayout
-        footer={
-          <Text style={styles.footerText}>
-            Mercadô • Controle Inteligente de Mercado
-          </Text>
-        }
-      >
+      <AuthLayout footer={AUTH_FOOTER}>
         <SignUpCodeStep
           email={accessDetails.email}
           onBack={() => setStep(1)}
           onValidated={() => setStep(3)}
         />
-      </SignUpLayout>
+      </AuthLayout>
     );
   }
 
   if (step === 3) {
     return (
-      <SignUpLayout
-        footer={
-          <Text style={styles.footerText}>
-            Mercadô • Controle Inteligente de Mercado
-          </Text>
-        }
-      >
+      <AuthLayout footer={AUTH_FOOTER}>
         <SignUpBudgetStep
           onBack={() => setStep(2)}
-          onFinish={(amount) => {
-            setAccessDetails((current) => ({
-              ...current,
-              monthlyBudget: amount,
-            }));
-            setStep(4);
-          }}
+          onFinish={createAccount}
+          submissionError={registrationError}
         />
-      </SignUpLayout>
+      </AuthLayout>
     );
   }
 
   return (
-    <SignUpLayout
-      footer={
-        <Text style={styles.footerText}>
-          Mercadô • Controle Inteligente de Mercado
-        </Text>
-      }
-    >
-      <SignUpSuccessStep
-        onEnter={() => {
-          // TODO(auth): apontar para a Home real e garantir o usuário logado quando a API e o token existirem. Atenção: após o merge de feat/login, '/' redireciona para /login e a Home passa a ser '/ui-kit'; revisar este destino no merge.
-          router.replace('/');
-        }}
-      />
-    </SignUpLayout>
+    <AuthLayout footer={AUTH_FOOTER}>
+      <SignUpSuccessStep onEnter={() => router.replace('/ui-kit')} />
+    </AuthLayout>
   );
 }
-
-const styles = StyleSheet.create({
-  footerText: {
-    color: colors.gold.deep,
-    fontFamily: typography.family.body,
-    fontSize: typography.size.caption,
-    textAlign: 'center',
-  },
-});

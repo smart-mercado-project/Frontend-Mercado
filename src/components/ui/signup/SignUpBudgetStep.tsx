@@ -18,14 +18,18 @@ import { SignUpStepHeader } from './SignUpStepHeader';
 
 const AMOUNT_FONT_SIZE = 48;
 const CURRENCY_FONT_SIZE = 24;
-const SIMULATED_DELAY_MS = 600; // TODO(api): trocar pelo cadastro real
 
 type SignUpBudgetStepProps = {
   onBack: () => void;
   onFinish: (amount: number) => void | Promise<void>;
+  submissionError?: string;
 };
 
-export function SignUpBudgetStep({ onBack, onFinish }: SignUpBudgetStepProps) {
+export function SignUpBudgetStep({
+  onBack,
+  onFinish,
+  submissionError,
+}: SignUpBudgetStepProps) {
   const [amountText, setAmountText] = useState(String(SIGN_UP_BUDGET_DEFAULT));
   const [error, setError] = useState<string>();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -63,9 +67,6 @@ export function SignUpBudgetStep({ onBack, onFinish }: SignUpBudgetStepProps) {
     setIsSubmitting(true);
 
     try {
-      await new Promise<void>((resolve) =>
-        setTimeout(resolve, SIMULATED_DELAY_MS),
-      );
       await onFinish(amount);
     } finally {
       setIsSubmitting(false);
@@ -75,7 +76,7 @@ export function SignUpBudgetStep({ onBack, onFinish }: SignUpBudgetStepProps) {
   return (
     <View style={styles.container}>
       <SignUpStepHeader
-        eyebrow="Etapa 3 de 3 • Orçamento"
+        eyebrow="Etapa 3 de 4 • Orçamento"
         onBack={isSubmitting ? undefined : onBack}
         step={3}
         title="Definir teto de compras"
@@ -178,9 +179,9 @@ export function SignUpBudgetStep({ onBack, onFinish }: SignUpBudgetStepProps) {
         })}
       </View>
 
-      {error ? (
+      {error || submissionError ? (
         <Text accessibilityRole="alert" style={styles.error}>
-          {error}
+          {error ?? submissionError}
         </Text>
       ) : null}
 
@@ -189,7 +190,7 @@ export function SignUpBudgetStep({ onBack, onFinish }: SignUpBudgetStepProps) {
         loading={isSubmitting}
         onPress={() => void submit()}
         size="large"
-        title="Concluir e começar no Mercadô"
+        title="Criar conta"
         variant="accent"
       />
     </View>

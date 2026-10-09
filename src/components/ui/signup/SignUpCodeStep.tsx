@@ -1,24 +1,15 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/shared';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
-import {
-  SIGN_UP_CODE_LENGTH,
-  signUpCodeSchema,
-} from '@/utils/validation/signUp.schema';
 
-import { SignUpCodeInput } from './SignUpCodeInput';
 import { SignUpStepHeader } from './SignUpStepHeader';
-
-const RESEND_SECONDS = 30; // Provisório até o backend definir.
-const SIMULATED_DELAY_MS = 600; // TODO(api): trocar pela verificação real do código
 
 type SignUpCodeStepProps = {
   email: string;
-  onValidated: () => void | Promise<void>;
+  onValidated: () => void;
   onBack: () => void;
 };
 
@@ -27,68 +18,28 @@ export function SignUpCodeStep({
   onValidated,
   onBack,
 }: SignUpCodeStepProps) {
-  const [code, setCode] = useState('');
-  const [error, setError] = useState<string>();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
-
-  useEffect(() => {
-    if (secondsLeft <= 0) return;
-
-    const timer = setTimeout(
-      () => setSecondsLeft((current) => current - 1),
-      1000,
-    );
-    return () => clearTimeout(timer);
-  }, [secondsLeft]);
-
-  const submit = async () => {
-    const parsed = signUpCodeSchema.safeParse({ code });
-
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message);
-      return;
-    }
-
-    setError(undefined);
-    setIsSubmitting(true);
-
-    try {
-      await new Promise<void>((resolve) =>
-        setTimeout(resolve, SIMULATED_DELAY_MS),
-      );
-      await onValidated();
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const resend = () => {
-    setCode('');
-    setError(undefined);
-    setSecondsLeft(RESEND_SECONDS);
-  };
-
   return (
     <View style={styles.container}>
       <SignUpStepHeader
-        eyebrow="Etapa 2 de 3 • Validação"
+        eyebrow="Etapa 2 de 4 • E-mail"
         onBack={onBack}
         step={2}
-        title="Confirmar seu e-mail"
+        title="Confira seu e-mail"
       />
 
       <View style={styles.intro}>
-        <View style={styles.shield}>
+        <View style={styles.mailIcon}>
           <Ionicons
             color={colors.gold.champagne}
-            name="shield-checkmark-outline"
+            name="mail-outline"
             size={22}
           />
         </View>
-        <Text style={styles.title}>Digite o código de 6 dígitos</Text>
+        <Text style={styles.title}>E-mail da sua conta</Text>
         <Text style={styles.description}>
-          Enviamos um código de segurança para:
+          Etapa simulada: a API atual ainda não disponibiliza o envio nem a
+          validação de código. Este endereço será enviado à API ao criar a
+          conta.
         </Text>
         <View style={styles.emailPill}>
           <Text numberOfLines={1} style={styles.email}>
@@ -100,38 +51,11 @@ export function SignUpCodeStep({
         </View>
       </View>
 
-      <SignUpCodeInput
-        editable={!isSubmitting}
-        errorMessage={error}
-        label={`Código de ${SIGN_UP_CODE_LENGTH} dígitos`}
-        length={SIGN_UP_CODE_LENGTH}
-        onChangeText={(nextCode) => {
-          setCode(nextCode);
-          if (error) setError(undefined);
-        }}
-        value={code}
-      />
-
-      {secondsLeft > 0 ? (
-        <Text style={styles.resendCountdown}>
-          Reenviar código em <Text style={styles.seconds}>{secondsLeft}s</Text>
-        </Text>
-      ) : (
-        <Pressable
-          accessibilityRole="link"
-          onPress={resend}
-          style={styles.resendLink}
-        >
-          <Text style={styles.resendLinkText}>Reenviar código</Text>
-        </Pressable>
-      )}
-
       <Button
         fullWidth
-        loading={isSubmitting}
-        onPress={() => void submit()}
+        onPress={onValidated}
         size="large"
-        title="Validar e Continuar"
+        title="Continuar para o orçamento"
         variant="accent"
       />
     </View>
@@ -141,7 +65,7 @@ export function SignUpCodeStep({
 const styles = StyleSheet.create({
   container: { gap: spacing.lg },
   intro: { alignItems: 'center', gap: spacing.sm },
-  shield: {
+  mailIcon: {
     alignItems: 'center',
     backgroundColor: colors.brand.secondary,
     borderColor: colors.gold.deep,
@@ -162,6 +86,7 @@ const styles = StyleSheet.create({
     color: colors.surface.canvas + 'B3',
     fontFamily: typography.family.body,
     fontSize: typography.size.bodySmall,
+    lineHeight: typography.lineHeight.bodySmall,
     textAlign: 'center',
   },
   emailPill: {
@@ -189,22 +114,5 @@ const styles = StyleSheet.create({
     fontSize: typography.size.caption,
     fontWeight: typography.weight.semibold,
     textDecorationLine: 'underline',
-  },
-  resendCountdown: {
-    color: colors.surface.canvas + '99',
-    fontFamily: typography.family.body,
-    fontSize: typography.size.caption,
-    textAlign: 'center',
-  },
-  seconds: {
-    color: colors.surface.canvas,
-    fontWeight: typography.weight.bold,
-  },
-  resendLink: { alignSelf: 'center' },
-  resendLinkText: {
-    color: colors.gold.action,
-    fontFamily: typography.family.body,
-    fontSize: typography.size.caption,
-    fontWeight: typography.weight.bold,
   },
 });
