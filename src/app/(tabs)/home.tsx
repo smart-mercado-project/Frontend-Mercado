@@ -199,9 +199,7 @@ function ActivePurchaseCard({ purchase }: { purchase: ActivePurchase }) {
         <View style={styles.rowBetween}>
           <View style={styles.flex}>
             <Text style={styles.cardTitle}>Compra atual</Text>
-            <Text style={[styles.caption, styles.gapTop]}>
-              Gasto até agora
-            </Text>
+            <Text style={[styles.caption, styles.gapTop]}>Gasto até agora</Text>
             <Text style={styles.bigAmount}>{formatBRL(spent)}</Text>
             <Text style={styles.caption}>
               do teto de <Text style={styles.bold}>{formatBRL(limit)}</Text>
