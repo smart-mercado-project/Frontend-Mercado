@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CartSummary } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
@@ -9,6 +9,8 @@ type BudgetHeaderProps = {
   summary: CartSummary;
   /** The ceiling for this trip, absent when the shopper set none. */
   budgetAmount?: string;
+  /** Opens the ceiling editor; omitted where the trip cannot be changed. */
+  onEditBudget?: () => void;
 };
 
 const toAmount = (value: string | undefined) =>
@@ -21,7 +23,11 @@ const toAmount = (value: string | undefined) =>
  * There is no "nearly there" state: the story rules out a threshold nobody
  * approved, so the bar reads one way under the ceiling and another past it.
  */
-export function BudgetHeader({ summary, budgetAmount }: BudgetHeaderProps) {
+export function BudgetHeader({
+  summary,
+  budgetAmount,
+  onEditBudget,
+}: BudgetHeaderProps) {
   const total = Number(summary.totalAmount);
   const budget = toAmount(budgetAmount);
   const remaining = toAmount(summary.remainingAmount);
@@ -75,18 +81,38 @@ export function BudgetHeader({ summary, budgetAmount }: BudgetHeaderProps) {
         </View>
       ) : null}
 
-      <Text style={styles.note}>
-        {budget === null ? (
-          'Sem teto definido para esta compra.'
-        ) : (
-          <>
-            <Text style={styles.noteStrong}>{percent ?? 0}% usado.</Text>
-            {summary.overBudget
-              ? ' Você passou do teto, mas pode continuar.'
-              : ' O teto não bloqueia a compra.'}
-          </>
-        )}
-      </Text>
+      <View style={styles.footer}>
+        <Text style={styles.note}>
+          {budget === null ? (
+            'Sem teto definido para esta compra.'
+          ) : (
+            <>
+              <Text style={styles.noteStrong}>{percent ?? 0}% usado.</Text>
+              {summary.overBudget
+                ? ' Você passou do teto, mas pode continuar.'
+                : ' O teto não bloqueia a compra.'}
+            </>
+          )}
+        </Text>
+
+        {onEditBudget ? (
+          <Pressable
+            accessibilityLabel={
+              budget === null ? 'Definir teto' : 'Editar teto'
+            }
+            accessibilityRole="button"
+            onPress={onEditBudget}
+            style={({ pressed }) => [
+              styles.editAction,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.editLabel}>
+              {budget === null ? 'Definir teto' : 'Editar'}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -151,7 +177,27 @@ const styles = StyleSheet.create({
     fontSize: typography.size.label,
     fontWeight: typography.weight.semibold,
   },
+  footer: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.md,
+    justifyContent: 'space-between',
+  },
+  editAction: {
+    backgroundColor: colors.surface.inverseControl,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  editLabel: {
+    color: colors.gold.champagne,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.label,
+    fontWeight: typography.weight.heavy,
+  },
+  pressed: { opacity: 0.7 },
   note: {
+    flexShrink: 1,
     color: colors.text.inverseMuted,
     fontFamily: typography.family.body,
     fontSize: typography.size.label,

@@ -14,6 +14,7 @@ import ChevronRightIcon from '@assets/svg/basket/chevron-right.svg';
 import PlusIcon from '@assets/svg/basket/plus.svg';
 import {
   BudgetHeader,
+  BudgetSheet,
   CartItemCard,
   CartItemEditSheet,
   EntryHeader,
@@ -23,8 +24,11 @@ import type { MeasurementUnit } from '@/services/domains/referenceData';
 import {
   getActiveSession,
   removeCartItem,
+  startSession,
+  updateBudget,
   updateCartItem,
   type CartItem,
+  type CartSummary,
   type ShoppingSession,
   type UpdateCartItemInput,
 } from '@/services/domains/shopping';
@@ -40,6 +44,7 @@ export default function BasketScreen() {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();
   const [editing, setEditing] = useState<CartItem | null>(null);
+  const [budgetOpen, setBudgetOpen] = useState(false);
 
   /**
    * Every change refetches the session, because the server owns the totals and
@@ -141,7 +146,43 @@ export default function BasketScreen() {
     }
   };
 
+  /**
+   * A ceiling can be set before the first item, so naming one starts the trip
+   * when there is none yet. It is a target, not a commitment: nothing in the
+   * cart is blocked by it.
+   */
+  const saveBudget = async (budgetAmount: string | null) => {
+    setBusy(true);
+
+    try {
+      setSession(
+        session
+          ? await updateBudget(session.id, budgetAmount)
+          : await startSession(budgetAmount ?? undefined),
+      );
+      setBudgetOpen(false);
+      setErrorMessage(undefined);
+    } catch (error) {
+      setErrorMessage(
+        describeRequestError(error, {
+          fallback: 'Não foi possível salvar o teto. Tente novamente.',
+          httpStatusMessages: {
+            400: 'O valor do teto não foi aceito. Revise e tente novamente.',
+          },
+        }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const items = session?.items ?? [];
+  // Before the first item there is no session, and so no summary to show.
+  const summary: CartSummary = session?.summary ?? {
+    itemCount: 0,
+    totalAmount: '0.00',
+    overBudget: false,
+  };
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
@@ -151,12 +192,13 @@ export default function BasketScreen() {
         title="Compra atual"
       />
 
-      {session ? (
+      {loading ? null : (
         <BudgetHeader
-          budgetAmount={session.budgetAmount}
-          summary={session.summary}
+          budgetAmount={session?.budgetAmount}
+          onEditBudget={() => setBudgetOpen(true)}
+          summary={summary}
         />
-      ) : null}
+      )}
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -236,6 +278,16 @@ export default function BasketScreen() {
           </>
         )}
       </ScrollView>
+
+      <BudgetSheet
+        budgetAmount={session?.budgetAmount}
+        // A reopened sheet prefills from whatever the server now holds.
+        key={session?.budgetAmount ?? 'no-budget'}
+        onClose={() => setBudgetOpen(false)}
+        onSave={(budgetAmount) => void saveBudget(budgetAmount)}
+        saving={busy}
+        visible={budgetOpen}
+      />
 
       <CartItemEditSheet
         item={editing}

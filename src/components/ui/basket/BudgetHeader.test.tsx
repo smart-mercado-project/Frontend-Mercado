@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { BudgetHeader } from '@/components/ui/basket/BudgetHeader';
 import type { CartSummary } from '@/services/domains/shopping';
@@ -87,6 +87,42 @@ describe('BudgetHeader', () => {
       screen.getByText('Sem teto definido para esta compra.'),
     ).toBeTruthy();
     expect(screen.queryByText('Restante')).toBeNull();
+  });
+
+  describe('setting the ceiling', () => {
+    it('invites the shopper to name one when the trip has none', async () => {
+      const onEditBudget = jest.fn();
+
+      await render(
+        <BudgetHeader onEditBudget={onEditBudget} summary={summary()} />,
+      );
+
+      await fireEvent.press(screen.getByLabelText('Definir teto'));
+
+      expect(onEditBudget).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers to change the one already set', async () => {
+      const onEditBudget = jest.fn();
+
+      await render(
+        <BudgetHeader
+          budgetAmount="200.50"
+          onEditBudget={onEditBudget}
+          summary={summary()}
+        />,
+      );
+
+      await fireEvent.press(screen.getByLabelText('Editar teto'));
+
+      expect(onEditBudget).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays out of the way where the trip cannot be changed', async () => {
+      await render(<BudgetHeader summary={summary()} />);
+
+      expect(screen.queryByLabelText('Definir teto')).toBeNull();
+    });
   });
 
   it('never invents a near-budget state between the two', async () => {
