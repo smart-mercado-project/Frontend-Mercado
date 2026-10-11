@@ -9,6 +9,8 @@ import type { UnitPrice } from '@/utils/pricing/unitPrice';
 type UnitPricePanelProps = {
   /** Price of one kilo or litre, or null when no basis supports one. */
   unitPrice: UnitPrice | null;
+  /** Names what is still missing, so the panel does not guess wrong. */
+  missingLabel: string;
   /** What the whole line costs, or null until a price is typed. */
   lineTotal: number | null;
 };
@@ -17,7 +19,11 @@ type UnitPricePanelProps = {
  * The two figures that answer different questions: what this package costs per
  * kilo, and what the shopper is about to spend on the line.
  */
-export function UnitPricePanel({ unitPrice, lineTotal }: UnitPricePanelProps) {
+export function UnitPricePanel({
+  unitPrice,
+  missingLabel,
+  lineTotal,
+}: UnitPricePanelProps) {
   return (
     <View style={styles.panel}>
       <View style={styles.lead}>
@@ -28,7 +34,7 @@ export function UnitPricePanel({ unitPrice, lineTotal }: UnitPricePanelProps) {
           <Text style={styles.caption}>Preço equivalente</Text>
           <Text style={styles.comparisonValue}>
             {unitPrice === null
-              ? 'Informe o conteúdo'
+              ? missingLabel
               : `${formatCurrencyBRL(unitPrice.amount)} por ${unitPrice.unitSymbol}`}
           </Text>
         </View>

@@ -134,6 +134,14 @@ export function CartItemForm({
     price === null || packageQuantity === null || !packageUnit
       ? null
       : getUnitPrice(price, packageQuantity, packageUnit, units);
+
+  /** Names the one thing still blocking the comparison, rather than guessing. */
+  const missingForComparison =
+    price === null
+      ? 'Informe o preço'
+      : packageQuantity === null || !packageUnit
+        ? 'Informe o conteúdo'
+        : 'Sem base de comparação';
   const lineTotal =
     price === null || quantity === null ? null : price * quantity;
 
@@ -302,7 +310,11 @@ export function CartItemForm({
           )}
         />
 
-        <UnitPricePanel lineTotal={lineTotal} unitPrice={unitPrice} />
+        <UnitPricePanel
+          lineTotal={lineTotal}
+          missingLabel={missingForComparison}
+          unitPrice={unitPrice}
+        />
       </View>
 
       <Pressable

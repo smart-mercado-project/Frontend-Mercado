@@ -159,8 +159,16 @@ describe('CartItemForm', () => {
   });
 
   describe('shelf comparison', () => {
-    it('asks for the contents before it can compare', async () => {
+    it('asks for the price first on an empty form', async () => {
       await renderForm();
+
+      expect(screen.getByText('Informe o preço')).toBeTruthy();
+    });
+
+    it('asks for the contents once the price is known', async () => {
+      await renderForm();
+
+      await typePrice('9,90');
 
       expect(screen.getByText('Informe o conteúdo')).toBeTruthy();
     });
