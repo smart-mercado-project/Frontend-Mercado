@@ -1,172 +1,73 @@
 import { api } from '@/services/http/api';
-import { UNIT_IDS } from '@/services/domains/referenceData';
-import { classifyRequestError } from '@/utils/errors/classifyRequestError';
-
-/**
- * MOCKED: Backend-Mercado has no catalog endpoint yet. Only
- * /api/authentication/* exists on its `dev` branch, read 2026-10-08.
- *
- * The paths below are proposals following that branch's /api/<resource>
- * convention; they have not been agreed with the backend. The shapes are not
- * proposals: they mirror docs/database/domains/catalog-and-pricing.md and
- * V3__create_catalog_and_pricing.sql.
- */
-const MOCKED = true;
-const MOCK_DELAY_MS = 600;
-
-const delay = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** How a presentation is sold, which decides what a quantity means. */
 export type SellingMode = 'FIXED_PACKAGE' | 'WEIGHT' | 'VOLUME' | 'UNIT';
 
-/** CANONICAL is accepted by the operational catalog; PROVISIONAL is evidence. */
-export type CatalogStatus = 'CANONICAL' | 'PROVISIONAL';
+/** A quantity and the unit code it is expressed in. */
+export type Quantity = { quantity: string; unit: string };
 
-export type IdentifierType = 'GTIN_8' | 'GTIN_12' | 'GTIN_13' | 'GTIN_14';
+export type CatalogCategory = { id?: string; name?: string };
 
-export type ProductIdentifier = {
-  type: IdentifierType;
-  /** The code as received, so leading zeroes survive. */
-  value: string;
-  /** Canonical 14-digit form used for lookup and deduplication. */
-  normalizedValue: string;
+/** External catalog attribution, shown with the product data when present. */
+export type ExternalCatalogSource = {
+  code?: string;
+  displayName?: string;
+  licenseName?: string;
+  licenseUrl?: string;
+  attributionUrl?: string;
 };
 
 /**
  * A sellable presentation. A barcode resolves to one of these, not to the
- * commercial concept: the product groups the 500 g and the 1 kg package, the
- * SKU is the one in the shopper's hand.
- *
- * Carries no price. Price is a separate observation, and for a manual item it
- * never leaves the cart line.
+ * commercial concept, and it never carries a price.
  */
-export type Sku = {
+export type CatalogSku = {
   id: string;
-  productId: string;
-  /** Canonical product name, flattened from the product for display. */
-  productName: string;
-  brand: string | null;
-  variant: string | null;
-  /** Package contents, paired with its unit; both present or both absent. */
-  packageQuantity: string | null;
-  packageUnitId: string | null;
-  sellingMode: SellingMode;
-  catalogStatus: CatalogStatus;
-  identifiers: ProductIdentifier[];
+  name: string;
+  brand?: string;
+  variant?: string;
+  packageContent?: Quantity;
+  sellingMode?: SellingMode;
+  category?: CatalogCategory;
+  imageUrl?: string;
+  catalogStatus?: string;
+  source?: ExternalCatalogSource;
+  contributedByShoppers?: boolean;
 };
 
-/** Digits only, in the canonical 14-wide form the backend deduplicates on. */
+type CatalogLookupResponse = {
+  found: boolean;
+  barcode?: string;
+  sku?: CatalogSku;
+};
+
+type CatalogSearchResponse = { items: CatalogSku[] };
+
+/** Keeps only the digits a scanner or keypad can produce. */
 export function normalizeIdentifier(value: string): string {
-  const digits = value.replace(/\D/g, '');
-
-  return digits ? digits.padStart(14, '0') : '';
-}
-
-function isNotFound(error: unknown): boolean {
-  const classification = classifyRequestError(error);
-
-  return classification.kind === 'http' && classification.status === 404;
+  return value.replace(/\D/g, '');
 }
 
 /**
- * Resolves a scanned or typed code. Returns `null` for a code the catalog does
- * not recognise, so the caller can fall back to manual entry instead of
- * handling it as a failure.
+ * Resolves a scanned or typed code. An unrecognised code is a normal answer
+ * with `found: false`, not an error, so the caller falls through to manual
+ * entry instead of handling a failure.
  */
-export async function findSkuByIdentifier(value: string): Promise<Sku | null> {
-  const normalized = normalizeIdentifier(value);
+export async function lookUpBarcode(
+  barcode: string,
+): Promise<CatalogSku | null> {
+  const { data } = await api.get<CatalogLookupResponse>('/api/catalog/lookup', {
+    params: { barcode: normalizeIdentifier(barcode) },
+  });
 
-  if (MOCKED) {
-    await delay(MOCK_DELAY_MS);
-
-    return (
-      MOCK_SKUS.find((sku) =>
-        sku.identifiers.some(
-          (identifier) => identifier.normalizedValue === normalized,
-        ),
-      ) ?? null
-    );
-  }
-
-  try {
-    const { data } = await api.get<Sku>(
-      `/api/skus/by-identifier/${encodeURIComponent(normalized)}`,
-    );
-
-    return data;
-  } catch (error) {
-    if (isNotFound(error)) return null;
-
-    throw error;
-  }
+  return data.found && data.sku ? data.sku : null;
 }
 
-/** Searches presentations by product name or brand. */
-export async function searchSkus(query: string): Promise<Sku[]> {
-  const term = query.trim();
+/** Searches presentations by name or brand. */
+export async function searchSkus(query: string): Promise<CatalogSku[]> {
+  const { data } = await api.get<CatalogSearchResponse>('/api/catalog/skus', {
+    params: { q: query.trim() },
+  });
 
-  if (MOCKED) {
-    await delay(MOCK_DELAY_MS);
-    const normalized = term.toLowerCase();
-
-    return MOCK_SKUS.filter((sku) =>
-      `${sku.productName} ${sku.brand ?? ''}`
-        .toLowerCase()
-        .includes(normalized),
-    );
-  }
-
-  const { data } = await api.get<Sku[]>('/api/skus', { params: { q: term } });
-
-  return data;
+  return data.items;
 }
-
-const gtin13 = (value: string): ProductIdentifier => ({
-  type: 'GTIN_13',
-  value,
-  normalizedValue: normalizeIdentifier(value),
-});
-
-/**
- * Fixtures covering a recognised code, a presentation reachable only by text,
- * and - by omission - the unknown-code path.
- */
-const MOCK_SKUS: Sku[] = [
-  {
-    id: '20000000-0000-0000-0000-000000000001',
-    productId: '30000000-0000-0000-0000-000000000001',
-    productName: 'Café torrado e moído',
-    brand: 'Pilão',
-    variant: 'Extraforte',
-    packageQuantity: '500',
-    packageUnitId: UNIT_IDS.gram,
-    sellingMode: 'FIXED_PACKAGE',
-    catalogStatus: 'CANONICAL',
-    identifiers: [gtin13('7891234567895')],
-  },
-  {
-    id: '20000000-0000-0000-0000-000000000002',
-    productId: '30000000-0000-0000-0000-000000000002',
-    productName: 'Leite integral UHT',
-    brand: 'Piracanjuba',
-    variant: 'Integral',
-    packageQuantity: '1',
-    packageUnitId: UNIT_IDS.litre,
-    sellingMode: 'FIXED_PACKAGE',
-    catalogStatus: 'CANONICAL',
-    identifiers: [gtin13('7899876543210')],
-  },
-  {
-    id: '20000000-0000-0000-0000-000000000003',
-    productId: '30000000-0000-0000-0000-000000000003',
-    productName: 'Banana prata',
-    brand: null,
-    variant: null,
-    packageQuantity: null,
-    packageUnitId: null,
-    sellingMode: 'WEIGHT',
-    catalogStatus: 'CANONICAL',
-    identifiers: [],
-  },
-];
