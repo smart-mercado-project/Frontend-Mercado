@@ -97,7 +97,7 @@ export default function LoginScreen() {
                 label="Senha"
                 labelAction={{
                   label: 'Esqueceu a senha?',
-                  onPress: () => undefined,
+                  onPress: () => router.push('/forgot-password'),
                 }}
                 labelTone="accent"
                 onBlur={onBlur}
