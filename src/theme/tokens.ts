@@ -42,7 +42,10 @@ export const typography = {
     }),
   },
   size: {
+    micro: 10,
+    label: 11,
     caption: 12,
+    meta: 13,
     bodySmall: 14,
     body: 16,
     subtitle: 18,
@@ -52,7 +55,10 @@ export const typography = {
     amount: 52,
   },
   lineHeight: {
+    micro: 15,
+    label: 16.5,
     caption: 16,
+    meta: 19.5,
     bodySmall: 20,
     body: 24,
     subtitle: 24,
@@ -69,6 +75,11 @@ export const typography = {
     heavy: '800',
   },
   letterSpacing: {
+    snug: -0.4,
+    tight: -0.3,
+    loose: 0.35,
+    /** Tracking for the small uppercase labels on the entry screens. */
+    caps: 0.5,
     wide: 1,
   },
 } as const;
@@ -86,6 +97,14 @@ export const shadows = {
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.28,
     shadowRadius: 18,
+    elevation: 6,
+  },
+  /** Floating pill that switches between capture and manual entry. */
+  floating: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.1,
+    shadowRadius: 5,
     elevation: 6,
   },
   sheet: {
