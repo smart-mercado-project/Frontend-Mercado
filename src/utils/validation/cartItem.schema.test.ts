@@ -1,4 +1,4 @@
-import { UNIT_IDS } from '@/services/domains/referenceData';
+import { UNIT_CODES } from '@/services/domains/referenceData';
 import {
   cartItemSchema,
   isSupportedIdentifier,
@@ -7,13 +7,13 @@ import {
 } from '@/utils/validation/cartItem.schema';
 
 const validInput: CartItemInput = {
-  nameSnapshot: 'Café torrado e moído',
-  brandSnapshot: 'Pilão',
-  variantSnapshot: 'Extraforte',
-  packageQuantitySnapshot: '500',
-  packageUnitIdSnapshot: UNIT_IDS.gram,
+  name: 'Café torrado e moído',
+  brand: 'Pilão',
+  variant: 'Extraforte',
+  packageQuantity: '500',
+  packageUnit: UNIT_CODES.gram,
   quantity: '4',
-  quantityUnitId: UNIT_IDS.package,
+  unit: UNIT_CODES.package,
   priceAmount: '13,90',
 };
 
@@ -28,20 +28,27 @@ const messagesFor = (result: ReturnType<typeof parse>, field: string) =>
         .map((issue) => issue.message);
 
 describe('cartItemSchema', () => {
-  it('emits the snapshot payload at the stored column scales', () => {
+  it('emits the payload the API accepts, at the column scales', () => {
     const result = parse();
 
     expect(result.success).toBe(true);
     expect(result.data).toEqual({
-      nameSnapshot: 'Café torrado e moído',
-      brandSnapshot: 'Pilão',
-      variantSnapshot: 'Extraforte',
-      packageQuantitySnapshot: '500.000000',
-      packageUnitIdSnapshot: UNIT_IDS.gram,
+      name: 'Café torrado e moído',
+      brand: 'Pilão',
+      variant: 'Extraforte',
+      packageQuantity: '500.000000',
+      packageUnit: 'G',
       quantity: '4.000000',
-      quantityUnitId: UNIT_IDS.package,
+      unit: 'PACKAGE',
       priceAmount: '13.90',
     });
+  });
+
+  it('carries units as codes, which is how the API names them', () => {
+    const data = parse().data;
+
+    expect(data?.unit).toBe('PACKAGE');
+    expect(data?.packageUnit).toBe('G');
   });
 
   it('emits decimals as strings, never floats', () => {
@@ -56,54 +63,46 @@ describe('cartItemSchema', () => {
     expect(parse({ quantity: '0,738' }).data?.quantity).toBe('0.738000');
   });
 
-  it('accepts a manual entry with no brand, variant or contents', () => {
+  it('drops optional text the shopper left empty', () => {
     const result = parse({
-      brandSnapshot: '',
-      variantSnapshot: '',
-      packageQuantitySnapshot: '',
-      packageUnitIdSnapshot: null,
+      brand: '',
+      variant: '',
+      packageQuantity: '',
+      packageUnit: '',
     });
 
     expect(result.success).toBe(true);
     expect(result.data).toMatchObject({
-      brandSnapshot: null,
-      variantSnapshot: null,
-      packageQuantitySnapshot: null,
-      packageUnitIdSnapshot: null,
+      brand: undefined,
+      variant: undefined,
+      packageQuantity: undefined,
+      packageUnit: '',
     });
   });
 
   describe('package contents', () => {
-    it('rejects a quantity with no unit, which the database forbids', () => {
-      const result = parse({ packageUnitIdSnapshot: null });
+    it('rejects a quantity with no unit', () => {
+      const result = parse({ packageUnit: '' });
 
       expect(result.success).toBe(false);
-      expect(messagesFor(result, 'packageQuantitySnapshot')).toContain(
+      expect(messagesFor(result, 'packageQuantity')).toContain(
         'Informe o conteúdo e a unidade juntos.',
       );
     });
 
     it('rejects a unit with no quantity', () => {
-      const result = parse({ packageQuantitySnapshot: '' });
-
-      expect(result.success).toBe(false);
+      expect(parse({ packageQuantity: '' }).success).toBe(false);
     });
 
     it('rejects contents that are not a number', () => {
       expect(
-        messagesFor(
-          parse({ packageQuantitySnapshot: 'abc' }),
-          'packageQuantitySnapshot',
-        ),
+        messagesFor(parse({ packageQuantity: 'abc' }), 'packageQuantity'),
       ).toEqual(['Informe um conteúdo válido.']);
     });
 
     it('rejects zero contents', () => {
       expect(
-        messagesFor(
-          parse({ packageQuantitySnapshot: '0' }),
-          'packageQuantitySnapshot',
-        ),
+        messagesFor(parse({ packageQuantity: '0' }), 'packageQuantity'),
       ).toEqual(['O conteúdo deve ser maior que zero.']);
     });
   });
@@ -140,16 +139,16 @@ describe('cartItemSchema', () => {
     });
   });
 
-  it.each([[''], ['A']])('rejects the name %p', (nameSnapshot) => {
-    expect(messagesFor(parse({ nameSnapshot }), 'nameSnapshot')).toEqual([
+  it.each([[''], ['A']])('rejects the name %p', (name) => {
+    expect(messagesFor(parse({ name }), 'name')).toEqual([
       'Informe o nome do produto.',
     ]);
   });
 
   it('requires a quantity unit', () => {
-    expect(
-      messagesFor(parse({ quantityUnitId: '' }), 'quantityUnitId'),
-    ).toEqual(['Selecione a unidade.']);
+    expect(messagesFor(parse({ unit: '' }), 'unit')).toEqual([
+      'Selecione a unidade.',
+    ]);
   });
 });
 
