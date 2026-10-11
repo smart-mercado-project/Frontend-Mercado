@@ -16,9 +16,9 @@ import {
   type EntryMode,
 } from '@/components/ui/basket';
 import {
-  findSkuByIdentifier,
+  lookUpBarcode,
   searchSkus,
-  type Sku,
+  type CatalogSku,
 } from '@/services/domains/catalog';
 import {
   listMeasurementUnits,
@@ -27,11 +27,11 @@ import {
 import {
   addCartItem,
   getActiveSession,
-  PACKAGE_PRICE_BASIS,
+  startSession,
 } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
 import { radii, spacing, typography } from '@/theme/tokens';
-import { getRequestErrorMessage } from '@/utils/errors/getRequestErrorMessage';
+import { describeRequestError } from '@/utils/errors/describeRequestError';
 import {
   isSupportedIdentifier,
   type CartItemValues,
@@ -42,18 +42,30 @@ const LOOKUP_FAILED_NOTICE =
 const SKU_UNKNOWN_NOTICE =
   'Produto sem cadastro no catálogo. Preencha os dados e confirme o preço da prateleira.';
 
+/**
+ * The API rejects a line that cites an SKU with details that do not match the
+ * catalog, so an edited identity is sent as a manual line instead.
+ */
+function identityMatches(sku: CatalogSku, values: CartItemValues): boolean {
+  return (
+    sku.name === values.name &&
+    (sku.brand ?? undefined) === values.brand &&
+    (sku.variant ?? undefined) === values.variant
+  );
+}
+
 export default function AddCartItemScreen() {
   const router = useRouter();
   const [mode, setMode] = useState<EntryMode>('scanner');
   const [units, setUnits] = useState<MeasurementUnit[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [draft, setDraft] = useState<CartItemDraft>(EMPTY_DRAFT);
-  const [sku, setSku] = useState<Sku | null>(null);
+  const [sku, setSku] = useState<CatalogSku | null>(null);
   const [scannedCode, setScannedCode] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [results, setResults] = useState<Sku[]>([]);
+  const [results, setResults] = useState<CatalogSku[]>([]);
   const [searched, setSearched] = useState(false);
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -78,7 +90,7 @@ export default function AddCartItemScreen() {
         if (!active) return;
 
         setErrorMessage(
-          getRequestErrorMessage(error, {
+          describeRequestError(error, {
             fallback: 'Não foi possível carregar a compra em andamento.',
           }),
         );
@@ -95,7 +107,7 @@ export default function AddCartItemScreen() {
   /** Moves a resolved identity into the form and shows it. */
   const showForm = (
     nextDraft: CartItemDraft,
-    resolved: Sku | null,
+    resolved: CatalogSku | null,
     code: string | null,
     nextNotice: string | null = null,
   ) => {
@@ -109,12 +121,12 @@ export default function AddCartItemScreen() {
     setMode('manual');
   };
 
-  const lookUpIdentifier = async (code: string) => {
+  const lookUp = async (code: string) => {
     setBusy(true);
     setErrorMessage(undefined);
 
     try {
-      const found = await findSkuByIdentifier(code);
+      const found = await lookUpBarcode(code);
 
       if (found) {
         showForm(draftFromSku(found), found, code);
@@ -128,7 +140,7 @@ export default function AddCartItemScreen() {
         EMPTY_DRAFT,
         null,
         code,
-        getRequestErrorMessage(error, {
+        describeRequestError(error, {
           fallback: LOOKUP_FAILED_NOTICE,
           networkMessage: `Sem conexão para consultar o catálogo. ${SKU_UNKNOWN_NOTICE}`,
         }) ?? LOOKUP_FAILED_NOTICE,
@@ -141,7 +153,7 @@ export default function AddCartItemScreen() {
   /** One search box serves both lookups: a usable code goes straight to it. */
   const runSearch = async (query: string) => {
     if (isSupportedIdentifier(query)) {
-      await lookUpIdentifier(query);
+      await lookUp(query);
 
       return;
     }
@@ -154,7 +166,7 @@ export default function AddCartItemScreen() {
       setSearched(true);
     } catch (error) {
       setErrorMessage(
-        getRequestErrorMessage(error, {
+        describeRequestError(error, {
           fallback: 'A busca falhou. Tente novamente.',
         }),
       );
@@ -164,23 +176,32 @@ export default function AddCartItemScreen() {
   };
 
   const submitItem = async (values: CartItemValues) => {
-    if (!sessionId) {
-      setErrorMessage('Nenhuma compra em andamento para receber o item.');
-
-      return;
-    }
-
     setBusy(true);
     setErrorMessage(undefined);
 
     try {
-      const item = await addCartItem(sessionId, {
-        ...values,
-        ...PACKAGE_PRICE_BASIS,
-        skuId: sku?.id ?? null,
+      // Adding the first product of a trip starts the trip.
+      const targetSession = sessionId ?? (await startSession()).id;
+
+      setSessionId(targetSession);
+
+      const item = await addCartItem(targetSession, {
+        skuId: sku && identityMatches(sku, values) ? sku.id : undefined,
+        barcode: scannedCode ?? undefined,
+        name: values.name,
+        brand: values.brand,
+        variant: values.variant,
+        packageContent:
+          values.packageQuantity && values.packageUnit
+            ? { quantity: values.packageQuantity, unit: values.packageUnit }
+            : undefined,
+        quantity: values.quantity,
+        unit: values.unit,
+        priceAmount: values.priceAmount,
+        priceUnit: values.unit,
       });
 
-      setAddedLabel(item.nameSnapshot);
+      setAddedLabel(item.name);
       setDraft(EMPTY_DRAFT);
       setSku(null);
       setScannedCode(null);
@@ -189,10 +210,12 @@ export default function AddCartItemScreen() {
       setMode('scanner');
     } catch (error) {
       setErrorMessage(
-        getRequestErrorMessage(error, {
+        describeRequestError(error, {
           fallback: 'Não foi possível adicionar o item. Tente novamente.',
-          networkMessage:
-            'Sem conexão com o servidor. Verifique sua internet e tente novamente.',
+          httpStatusMessages: {
+            400: 'Os dados do item não foram aceitos. Revise e tente novamente.',
+            409: 'A compra mudou enquanto você editava. Abra o carrinho e tente de novo.',
+          },
         }),
       );
     } finally {
@@ -230,7 +253,7 @@ export default function AddCartItemScreen() {
         >
           <BarcodeScannerView
             busy={busy}
-            onDetected={({ data }) => void lookUpIdentifier(data)}
+            onDetected={({ data }) => void lookUp(data)}
             onManualEntry={() => setSearchOpen(true)}
             paused={busy || searchOpen}
           />
@@ -240,6 +263,11 @@ export default function AddCartItemScreen() {
                 {addedLabel} entrou no carrinho. Leia o próximo produto.
               </Text>
             </View>
+          ) : null}
+          {errorMessage ? (
+            <Text accessibilityRole="alert" style={styles.scannerError}>
+              {errorMessage}
+            </Text>
           ) : null}
         </ScrollView>
         <ModeSwitchPill onPress={() => setSearchOpen(true)} target="manual" />
@@ -303,6 +331,13 @@ const styles = StyleSheet.create({
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
     fontWeight: typography.weight.bold,
+  },
+  scannerError: {
+    color: colors.gold.champagne,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.lg,
   },
   manualScreen: { backgroundColor: colors.surface.canvas, flex: 1 },
   manualContent: {
