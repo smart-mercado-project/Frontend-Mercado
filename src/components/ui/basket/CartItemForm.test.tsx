@@ -3,66 +3,43 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import {
   CartItemForm,
   EMPTY_DRAFT,
+  draftFromCartItem,
   draftFromSku,
 } from '@/components/ui/basket/CartItemForm';
-import type { Sku } from '@/services/domains/catalog';
-import {
-  UNIT_IDS,
-  type MeasurementUnit,
-} from '@/services/domains/referenceData';
+import type { CatalogSku } from '@/services/domains/catalog';
+import type { MeasurementUnit } from '@/services/domains/referenceData';
+import type { CartItem } from '@/services/domains/shopping';
 
 const UNITS: MeasurementUnit[] = [
-  {
-    id: UNIT_IDS.gram,
-    dimension: 'MASS',
-    code: 'G',
-    symbol: 'g',
-    factorToBase: '1',
-    isBase: true,
-  },
-  {
-    id: UNIT_IDS.kilogram,
-    dimension: 'MASS',
-    code: 'KG',
-    symbol: 'kg',
-    factorToBase: '1000',
-    isBase: false,
-  },
-  {
-    id: UNIT_IDS.litre,
-    dimension: 'VOLUME',
-    code: 'L',
-    symbol: 'L',
-    factorToBase: '1000',
-    isBase: false,
-  },
-  {
-    id: UNIT_IDS.package,
-    dimension: 'PACKAGE_COUNT',
-    code: 'PACKAGE',
-    symbol: 'pacote',
-    factorToBase: '1',
-    isBase: true,
-  },
+  { code: 'G', symbol: 'g', dimension: 'MASS' },
+  { code: 'KG', symbol: 'kg', dimension: 'MASS' },
+  { code: 'L', symbol: 'L', dimension: 'VOLUME' },
+  { code: 'UNIT', symbol: 'un', dimension: 'COUNT' },
+  { code: 'PACKAGE', symbol: 'pacote', dimension: 'PACKAGE_COUNT' },
 ];
 
-const cafe: Sku = {
-  id: '20000000-0000-0000-0000-000000000001',
-  productId: '30000000-0000-0000-0000-000000000001',
-  productName: 'Café torrado e moído',
+const cafe: CatalogSku = {
+  id: 'sku-cafe',
+  name: 'Café torrado e moído',
   brand: 'Pilão',
   variant: 'Extraforte',
-  packageQuantity: '500',
-  packageUnitId: UNIT_IDS.gram,
+  packageContent: { quantity: '500.000000', unit: 'G' },
   sellingMode: 'FIXED_PACKAGE',
-  catalogStatus: 'CANONICAL',
-  identifiers: [
-    {
-      type: 'GTIN_13',
-      value: '7891234567895',
-      normalizedValue: '07891234567895',
-    },
-  ],
+};
+
+const cartLine: CartItem = {
+  id: 'item-1',
+  skuId: 'sku-cafe',
+  name: 'Café torrado e moído',
+  brand: 'Pilão',
+  variant: 'Extraforte',
+  packageContent: { quantity: '500.000000', unit: 'G' },
+  quantity: '4.000000',
+  unit: 'PACKAGE',
+  priceAmount: '13.90',
+  lineTotal: '55.60',
+  addedAt: '2026-10-11T10:00:00Z',
+  updatedAt: '2026-10-11T10:00:00Z',
 };
 
 type Overrides = Partial<React.ComponentProps<typeof CartItemForm>>;
@@ -74,8 +51,6 @@ async function renderForm(overrides: Overrides = {}) {
     <CartItemForm
       draft={EMPTY_DRAFT}
       onSubmit={onSubmit}
-      scannedCode={null}
-      sku={null}
       units={UNITS}
       {...overrides}
     />,
@@ -94,11 +69,11 @@ const fromCatalog = (overrides: Overrides = {}) =>
 
 const priceField = () => screen.getByLabelText('Preço por embalagem (R$) *');
 const typePrice = (text: string) => fireEvent.changeText(priceField(), text);
-const submit = () =>
-  fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
+const submit = (label = 'Adicionar ao carrinho') =>
+  fireEvent.press(screen.getByLabelText(label));
 
 describe('CartItemForm', () => {
-  it('fills identity and package contents from a resolved presentation', async () => {
+  it('fills identity and contents from a catalog presentation', async () => {
     await fromCatalog();
 
     expect(screen.getByDisplayValue('Café torrado e moído')).toBeTruthy();
@@ -107,21 +82,7 @@ describe('CartItemForm', () => {
     expect(screen.getByDisplayValue('500')).toBeTruthy();
   });
 
-  it('shows what the catalog knows as read-only context', async () => {
-    await fromCatalog();
-
-    expect(screen.getByText('Encontrado no catálogo')).toBeTruthy();
-    expect(screen.getByText('Código 7891234567895')).toBeTruthy();
-  });
-
-  it('says so when nothing resolved the code', async () => {
-    await renderForm({ scannedCode: '0000000000001' });
-
-    expect(screen.getByText('Produto sem cadastro')).toBeTruthy();
-    expect(screen.getByText('Código 0000000000001')).toBeTruthy();
-  });
-
-  it('never prefills the price, even for a known presentation', async () => {
+  it('never prefills the price when adding', async () => {
     await fromCatalog();
 
     expect(priceField().props.value).toBe('');
@@ -137,7 +98,7 @@ describe('CartItemForm', () => {
     expect(screen.getByText('Informe o preço da prateleira.')).toBeTruthy();
   });
 
-  it('submits the snapshot payload the API expects', async () => {
+  it('submits the payload the API accepts', async () => {
     const { onSubmit } = await fromCatalog();
 
     await fireEvent.changeText(screen.getByLabelText('Quantidade *'), '4');
@@ -147,13 +108,13 @@ describe('CartItemForm', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
     // handleSubmit also forwards the press event, so only the payload is read.
     expect(onSubmit.mock.calls[0][0]).toEqual({
-      nameSnapshot: 'Café torrado e moído',
-      brandSnapshot: 'Pilão',
-      variantSnapshot: 'Extraforte',
-      packageQuantitySnapshot: '500.000000',
-      packageUnitIdSnapshot: UNIT_IDS.gram,
+      name: 'Café torrado e moído',
+      brand: 'Pilão',
+      variant: 'Extraforte',
+      packageQuantity: '500.000000',
+      packageUnit: 'G',
       quantity: '4.000000',
-      quantityUnitId: UNIT_IDS.package,
+      unit: 'PACKAGE',
       priceAmount: '13.90',
     });
   });
@@ -173,7 +134,7 @@ describe('CartItemForm', () => {
       expect(screen.getByText('Informe o conteúdo')).toBeTruthy();
     });
 
-    it('prices the package per kilo once contents and price are known', async () => {
+    it('prices the package per kilo', async () => {
       await fromCatalog();
 
       await typePrice('13,90');
@@ -182,7 +143,6 @@ describe('CartItemForm', () => {
     });
 
     it('ranks the two packages in the brief', async () => {
-      // 50 g for R$ 2,00 is R$ 40,00/kg.
       await fromCatalog();
 
       await fireEvent.changeText(screen.getByLabelText('Conteúdo'), '50');
@@ -192,13 +152,48 @@ describe('CartItemForm', () => {
     });
 
     it('prices the larger package lower per kilo', async () => {
-      // 300 g for R$ 8,00 is R$ 26,67/kg, so it beats the 50 g one.
       await fromCatalog();
 
       await fireEvent.changeText(screen.getByLabelText('Conteúdo'), '300');
       await typePrice('8,00');
 
       expect(screen.getByText(/26,67 por kg/)).toBeTruthy();
+    });
+  });
+
+  describe('editing a line already in the cart', () => {
+    const renderEdit = () =>
+      renderForm({
+        draft: draftFromCartItem(cartLine),
+        showSummary: false,
+        submitLabel: 'Salvar alterações',
+      });
+
+    it('prefills every field, price included', async () => {
+      await renderEdit();
+
+      expect(screen.getByDisplayValue('Café torrado e moído')).toBeTruthy();
+      expect(screen.getByDisplayValue('4')).toBeTruthy();
+      expect(priceField().props.value).toBe('13,90');
+    });
+
+    it('hides the catalog card, since the line is already identified', async () => {
+      await renderEdit();
+
+      expect(screen.queryByText('Encontrado no catálogo')).toBeNull();
+      expect(screen.queryByText('Produto sem cadastro')).toBeNull();
+    });
+
+    it('submits only what the shopper changed into the same payload', async () => {
+      const { onSubmit } = await renderEdit();
+
+      await fireEvent.changeText(screen.getByLabelText('Quantidade *'), '2');
+      await submit('Salvar alterações');
+
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({
+        quantity: '2.000000',
+        priceAmount: '13.90',
+      });
     });
   });
 
@@ -211,18 +206,6 @@ describe('CartItemForm', () => {
     await fireEvent.changeText(screen.getByLabelText('Quantidade *'), '4');
 
     expect(screen.getByText(/55,60$/)).toBeTruthy();
-  });
-
-  it('reports the line total on the add action', async () => {
-    await fromCatalog();
-
-    expect(screen.getByText('Adicionar ao carrinho')).toBeTruthy();
-
-    await typePrice('13,90');
-
-    expect(
-      screen.getByText(/Adicionar ao carrinho \(R\$.13,90\)/),
-    ).toBeTruthy();
   });
 
   it('blocks a second submit while one is in flight', async () => {

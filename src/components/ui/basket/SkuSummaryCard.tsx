@@ -1,12 +1,12 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import type { Sku } from '@/services/domains/catalog';
+import type { CatalogSku } from '@/services/domains/catalog';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 
 type SkuSummaryCardProps = {
   /** The presentation the catalog resolved, or null when nothing matched. */
-  sku: Sku | null;
+  sku: CatalogSku | null;
   /** Code read from the package, kept even when the catalog missed it. */
   scannedCode: string | null;
 };
@@ -16,22 +16,24 @@ type SkuSummaryCardProps = {
  * package in their hand before touching the editable fields.
  */
 export function SkuSummaryCard({ sku, scannedCode }: SkuSummaryCardProps) {
-  const code = scannedCode ?? sku?.identifiers[0]?.value ?? null;
+  const details = sku
+    ? [sku.brand, sku.variant].filter(Boolean).join(' · ') || sku.name
+    : null;
 
   return (
     <View style={styles.card}>
       <Text style={styles.status}>
         {sku ? 'Encontrado no catálogo' : 'Produto sem cadastro'}
       </Text>
-      {sku ? (
-        <Text style={styles.details}>
-          {[sku.brand, sku.variant].filter(Boolean).join(' · ') ||
-            sku.productName}
+      {details ? <Text style={styles.details}>{details}</Text> : null}
+      <Text style={styles.code}>
+        {scannedCode ? `Código ${scannedCode}` : 'Sem código de barras'}
+      </Text>
+      {sku?.source?.displayName ? (
+        <Text style={styles.attribution}>
+          Dados de {sku.source.displayName}
         </Text>
       ) : null}
-      <Text style={styles.code}>
-        {code ? `Código ${code}` : 'Sem código de barras'}
-      </Text>
     </View>
   );
 }
@@ -50,7 +52,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.family.display,
     fontSize: typography.size.label,
     fontWeight: typography.weight.heavy,
-    letterSpacing: typography.letterSpacing.wide,
+    letterSpacing: typography.letterSpacing.caps,
     lineHeight: typography.lineHeight.label,
     textTransform: 'uppercase',
   },
@@ -64,5 +66,11 @@ const styles = StyleSheet.create({
     color: colors.text.subtle,
     fontFamily: typography.family.body,
     fontSize: typography.size.micro,
+  },
+  attribution: {
+    color: colors.text.subtle,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.micro,
+    fontStyle: 'italic',
   },
 });

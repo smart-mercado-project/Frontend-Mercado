@@ -20,10 +20,10 @@ const nameOf = (unit: MeasurementUnit) => UNIT_NAMES[unit.code] ?? unit.code;
 
 type UnitPickerProps = {
   label: string;
-  /** Identifier of the selected unit, matching a reference-data row. */
+  /** Code of the selected unit, which is how the API identifies units. */
   value: string;
   units: MeasurementUnit[];
-  onChange: (unitId: string) => void;
+  onChange: (unitCode: string) => void;
 };
 
 /**
@@ -32,10 +32,10 @@ type UnitPickerProps = {
  */
 export function UnitPicker({ label, value, units, onChange }: UnitPickerProps) {
   const [open, setOpen] = useState(false);
-  const selected = units.find((unit) => unit.id === value);
+  const selected = units.find((unit) => unit.code === value);
 
-  const select = (unitId: string) => {
-    onChange(unitId);
+  const select = (unitCode: string) => {
+    onChange(unitCode);
     setOpen(false);
   };
 
@@ -59,14 +59,14 @@ export function UnitPicker({ label, value, units, onChange }: UnitPickerProps) {
       >
         <View style={styles.options}>
           {units.map((unit) => {
-            const isSelected = unit.id === value;
+            const isSelected = unit.code === value;
 
             return (
               <Pressable
                 accessibilityRole="radio"
                 accessibilityState={{ selected: isSelected }}
-                key={unit.id}
-                onPress={() => select(unit.id)}
+                key={unit.code}
+                onPress={() => select(unit.code)}
                 style={({ pressed }) => [
                   styles.option,
                   isSelected && styles.selectedOption,
