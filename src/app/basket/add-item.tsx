@@ -8,6 +8,7 @@ import {
   CartItemForm,
   EMPTY_DRAFT,
   EntryHeader,
+  ItemAddedSheet,
   ModeSwitchPill,
   ProductSearchSheet,
   draftFromSku,
@@ -201,13 +202,14 @@ export default function AddCartItemScreen() {
         priceUnit: values.unit,
       });
 
+      // The sheet that opens here asks where the shopper goes next, so the
+      // screen stays put instead of guessing.
       setAddedLabel(item.name);
       setDraft(EMPTY_DRAFT);
       setSku(null);
       setScannedCode(null);
       setNotice(null);
       formRef.current?.fillIdentity(EMPTY_DRAFT);
-      setMode('scanner');
     } catch (error) {
       setErrorMessage(
         describeRequestError(error, {
@@ -222,6 +224,25 @@ export default function AddCartItemScreen() {
       setBusy(false);
     }
   };
+
+  /** Each route out of the confirmation closes it first. */
+  const continueWith = (next: EntryMode) => {
+    setAddedLabel(null);
+    setMode(next);
+  };
+
+  const addedSheet = (
+    <ItemAddedSheet
+      itemName={addedLabel}
+      onClose={() => setAddedLabel(null)}
+      onFillAnother={() => continueWith('manual')}
+      onOpenCart={() => {
+        setAddedLabel(null);
+        router.push('/basket');
+      }}
+      onScanAnother={() => continueWith('scanner')}
+    />
+  );
 
   const searchSheet = (
     <ProductSearchSheet
@@ -255,15 +276,8 @@ export default function AddCartItemScreen() {
             busy={busy}
             onDetected={({ data }) => void lookUp(data)}
             onManualEntry={() => setSearchOpen(true)}
-            paused={busy || searchOpen}
+            paused={busy || searchOpen || addedLabel !== null}
           />
-          {addedLabel ? (
-            <View style={styles.added}>
-              <Text style={styles.addedText}>
-                {addedLabel} entrou no carrinho. Leia o próximo produto.
-              </Text>
-            </View>
-          ) : null}
           {errorMessage ? (
             <Text accessibilityRole="alert" style={styles.scannerError}>
               {errorMessage}
@@ -272,6 +286,7 @@ export default function AddCartItemScreen() {
         </ScrollView>
         <ModeSwitchPill onPress={() => setSearchOpen(true)} target="manual" />
         {searchSheet}
+        {addedSheet}
       </SafeAreaView>
     );
   }
@@ -312,6 +327,7 @@ export default function AddCartItemScreen() {
 
       <ModeSwitchPill onPress={() => setMode('scanner')} target="scanner" />
       {searchSheet}
+      {addedSheet}
     </SafeAreaView>
   );
 }
@@ -319,19 +335,6 @@ export default function AddCartItemScreen() {
 const styles = StyleSheet.create({
   scannerScreen: { backgroundColor: colors.surface.inverse, flex: 1 },
   scannerContent: { paddingBottom: 96 },
-  added: {
-    backgroundColor: colors.statusSurface.success,
-    borderRadius: radii.md,
-    marginHorizontal: spacing.xl,
-    marginTop: spacing.xl,
-    padding: spacing.md,
-  },
-  addedText: {
-    color: colors.status.success,
-    fontFamily: typography.family.body,
-    fontSize: typography.size.caption,
-    fontWeight: typography.weight.bold,
-  },
   scannerError: {
     color: colors.gold.champagne,
     fontFamily: typography.family.body,

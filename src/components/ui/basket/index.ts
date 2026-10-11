@@ -5,6 +5,7 @@ export { CartItemEditSheet } from '@/components/ui/basket/CartItemEditSheet';
 export { CartItemForm } from '@/components/ui/basket/CartItemForm';
 export { EntryField } from '@/components/ui/basket/EntryField';
 export { EntryHeader } from '@/components/ui/basket/EntryHeader';
+export { ItemAddedSheet } from '@/components/ui/basket/ItemAddedSheet';
 export { ModeSwitchPill } from '@/components/ui/basket/ModeSwitchPill';
 export { ProductSearchSheet } from '@/components/ui/basket/ProductSearchSheet';
 export { SkuSummaryCard } from '@/components/ui/basket/SkuSummaryCard';
