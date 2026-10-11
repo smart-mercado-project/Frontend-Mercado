@@ -1,4 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
+import { useRouter } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -291,7 +292,12 @@ function OfferCard({ offer }: { offer: Offer }) {
   );
 }
 
+/** Tiles that open the item entry flow; the rest wait for their screens. */
+const ITEM_ENTRY_ACTIONS = ['scan', 'add'];
+
 function QuickActions({ actions }: { actions: QuickAction[] }) {
+  const router = useRouter();
+
   return (
     <View style={styles.section}>
       <SectionHeader title="Ações rápidas" />
@@ -300,7 +306,11 @@ function QuickActions({ actions }: { actions: QuickAction[] }) {
           <Card
             key={action.id}
             variant="muted"
-            onPress={() => undefined}
+            onPress={
+              ITEM_ENTRY_ACTIONS.includes(action.id)
+                ? () => router.push('/basket/add-item')
+                : () => undefined
+            }
             accessibilityLabel={action.label}
             style={styles.tile}
           >
