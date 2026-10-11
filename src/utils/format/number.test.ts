@@ -1,6 +1,7 @@
 import {
   formatCurrencyBRL,
   formatQuantity,
+  formatStoredDecimal,
   parseDecimalInput,
 } from '@/utils/format/number';
 
@@ -76,5 +77,27 @@ describe('formatQuantity', () => {
 
   it('groups thousands', () => {
     expect(formatQuantity(1500)).toBe('1.500');
+  });
+});
+
+describe('formatStoredDecimal', () => {
+  it('drops the padding the API stores', () => {
+    expect(formatStoredDecimal('500.000000')).toBe('500');
+    expect(formatStoredDecimal('4.000000')).toBe('4');
+  });
+
+  it('keeps a whole number whose zeros are not padding', () => {
+    expect(formatStoredDecimal('500')).toBe('500');
+    expect(formatStoredDecimal('100')).toBe('100');
+  });
+
+  it('keeps the decimals that carry a value, with a comma', () => {
+    expect(formatStoredDecimal('1.500000')).toBe('1,5');
+    expect(formatStoredDecimal('0.250000')).toBe('0,25');
+  });
+
+  it('answers empty for nothing stored', () => {
+    expect(formatStoredDecimal(undefined)).toBe('');
+    expect(formatStoredDecimal('')).toBe('');
   });
 });

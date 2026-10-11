@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { CartItemCard } from '@/components/ui/basket/CartItemCard';
+import type { MeasurementUnit } from '@/services/domains/referenceData';
 import type { CartItem } from '@/services/domains/shopping';
 
 const item: CartItem = {
@@ -19,6 +20,11 @@ const item: CartItem = {
   updatedAt: '2026-10-11T10:00:00Z',
 };
 
+const UNITS: MeasurementUnit[] = [
+  { code: 'G', symbol: 'g', dimension: 'MASS' },
+  { code: 'PACKAGE', symbol: 'pacote', dimension: 'PACKAGE_COUNT' },
+];
+
 type Overrides = Partial<React.ComponentProps<typeof CartItemCard>>;
 
 async function renderCard(overrides: Overrides = {}) {
@@ -32,6 +38,7 @@ async function renderCard(overrides: Overrides = {}) {
       onCompare={onCompare}
       onEdit={onEdit}
       onRemove={onRemove}
+      units={UNITS}
       {...overrides}
     />,
   );
@@ -62,6 +69,14 @@ describe('CartItemCard', () => {
     await renderCard();
 
     expect(
+      screen.getByText('Pilão • Extraforte • 500 g • 4 pacote'),
+    ).toBeTruthy();
+  });
+
+  it('falls back to the stored code before the units load', async () => {
+    await renderCard({ units: [] });
+
+    expect(
       screen.getByText('Pilão • Extraforte • 500 g • 4 package'),
     ).toBeTruthy();
   });
@@ -76,7 +91,7 @@ describe('CartItemCard', () => {
       },
     });
 
-    expect(screen.getByText('4 package')).toBeTruthy();
+    expect(screen.getByText('4 pacote')).toBeTruthy();
   });
 
   it.each([

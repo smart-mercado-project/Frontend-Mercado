@@ -6,25 +6,36 @@ import CoffeeIcon from '@assets/svg/basket/coffee.svg';
 import PenLineIcon from '@assets/svg/basket/pen-line.svg';
 import ScaleIcon from '@assets/svg/basket/scale.svg';
 import TrashIcon from '@assets/svg/basket/trash.svg';
+import type { MeasurementUnit } from '@/services/domains/referenceData';
 import type { CartItem } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
-import { formatCurrencyBRL } from '@/utils/format/number';
+import { formatCurrencyBRL, formatStoredDecimal } from '@/utils/format/number';
 
 type CartItemCardProps = {
   item: CartItem;
+  /** Reference units, which carry the symbol to show for each stored code. */
+  units?: MeasurementUnit[];
   busy?: boolean;
   onEdit: () => void;
   onCompare: () => void;
   onRemove: () => void;
 };
 
-/** Brand, variant, contents and how many, as one line of supporting text. */
-function describe(item: CartItem): string {
+/**
+ * Brand, variant, contents and how many, as one line of supporting text.
+ *
+ * The API stores a unit as its code, so 'PACKAGE' only becomes 'pacote' by
+ * looking it up; without the reference list the code is all there is to show.
+ */
+function describe(item: CartItem, units: MeasurementUnit[]): string {
+  const symbolOf = (code: string) =>
+    units.find((unit) => unit.code === code)?.symbol ?? code.toLowerCase();
+
   const content = item.packageContent
-    ? `${item.packageContent.quantity.replace(/\.?0+$/, '')} ${item.packageContent.unit.toLowerCase()}`
+    ? `${formatStoredDecimal(item.packageContent.quantity)} ${symbolOf(item.packageContent.unit)}`
     : null;
-  const amount = `${item.quantity.replace(/\.?0+$/, '')} ${item.unit.toLowerCase()}`;
+  const amount = `${formatStoredDecimal(item.quantity)} ${symbolOf(item.unit)}`;
 
   return [item.brand, item.variant, content, amount]
     .filter(Boolean)
@@ -33,6 +44,7 @@ function describe(item: CartItem): string {
 
 export function CartItemCard({
   item,
+  units = [],
   busy = false,
   onEdit,
   onCompare,
@@ -46,7 +58,7 @@ export function CartItemCard({
         </View>
         <View style={styles.copy}>
           <Text style={styles.name}>{item.name}</Text>
-          <Text style={styles.details}>{describe(item)}</Text>
+          <Text style={styles.details}>{describe(item, units)}</Text>
           {item.comparablePrice ? (
             <Text style={styles.comparable}>
               {formatCurrencyBRL(Number(item.comparablePrice.amount))} por{' '}

@@ -22,7 +22,11 @@ import {
   spacing,
   typography,
 } from '@/theme/tokens';
-import { formatCurrencyBRL, parseDecimalInput } from '@/utils/format/number';
+import {
+  formatCurrencyBRL,
+  formatStoredDecimal,
+  parseDecimalInput,
+} from '@/utils/format/number';
 import { getUnitPrice } from '@/utils/pricing/unitPrice';
 import {
   cartItemSchema,
@@ -44,20 +48,6 @@ export const EMPTY_DRAFT: CartItemDraft = {
   priceAmount: '',
 };
 
-/**
- * A stored quantity for display: padding zeroes go and the separator becomes
- * the comma the shopper types, so '500.000000' reads as '500'.
- */
-function quantityForDisplay(value: string | undefined): string {
-  if (!value) return '';
-  // Only zeroes after the point are padding; '500' must not become '5'.
-  const trimmed = value.includes('.')
-    ? value.replace(/0+$/, '').replace(/\.$/, '')
-    : value;
-
-  return trimmed.replace('.', ',');
-}
-
 /** Money keeps both decimals, so a price reads '13,90' and never '13,9'. */
 function priceForDisplay(value: string | undefined): string {
   if (!value) return '';
@@ -74,7 +64,7 @@ export function draftFromSku(sku: CatalogSku): CartItemDraft {
     name: sku.name,
     brand: sku.brand ?? '',
     variant: sku.variant ?? '',
-    packageQuantity: quantityForDisplay(sku.packageContent?.quantity),
+    packageQuantity: formatStoredDecimal(sku.packageContent?.quantity),
     packageUnit: sku.packageContent?.unit ?? '',
   };
 }
@@ -85,9 +75,9 @@ export function draftFromCartItem(item: CartItem): CartItemDraft {
     name: item.name,
     brand: item.brand ?? '',
     variant: item.variant ?? '',
-    packageQuantity: quantityForDisplay(item.packageContent?.quantity),
+    packageQuantity: formatStoredDecimal(item.packageContent?.quantity),
     packageUnit: item.packageContent?.unit ?? '',
-    quantity: quantityForDisplay(item.quantity),
+    quantity: formatStoredDecimal(item.quantity),
     unit: item.unit,
     priceAmount: priceForDisplay(item.priceAmount),
   };

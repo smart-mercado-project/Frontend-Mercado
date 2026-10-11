@@ -203,6 +203,7 @@ export default function BasketScreen() {
                   onCompare={() => undefined}
                   onEdit={() => setEditing(item)}
                   onRemove={() => void remove(item)}
+                  units={units}
                 />
               ))
             )}

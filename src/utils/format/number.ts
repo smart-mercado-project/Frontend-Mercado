@@ -55,3 +55,18 @@ export function formatQuantity(value: number): string {
 export function toDecimalString(value: number, scale: number): string {
   return value.toFixed(scale);
 }
+
+/**
+ * A decimal the API stores, such as '500.000000', as the shopper reads it:
+ * '500'. Only zeroes after the point are padding, so '500' never becomes '5',
+ * and the separator becomes the comma pt-BR uses.
+ */
+export function formatStoredDecimal(value: string | undefined): string {
+  if (!value) return '';
+
+  const trimmed = value.includes('.')
+    ? value.replace(/0+$/, '').replace(/\.$/, '')
+    : value;
+
+  return trimmed.replace('.', ',');
+}
