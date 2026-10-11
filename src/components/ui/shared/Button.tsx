@@ -24,6 +24,7 @@ type ButtonProps = Omit<PressableProps, 'children' | 'style' | 'onPress'> & {
   loading?: boolean;
   fullWidth?: boolean;
   leading?: ReactNode;
+  trailing?: ReactNode;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -36,6 +37,7 @@ export function Button({
   disabled = false,
   fullWidth = false,
   leading,
+  trailing,
   style,
   ...pressableProps
 }: ButtonProps) {
@@ -74,6 +76,7 @@ export function Button({
         <View style={styles.content}>
           {leading}
           <Text style={[styles.title, palette.title]}>{title}</Text>
+          {trailing}
         </View>
       )}
     </Pressable>

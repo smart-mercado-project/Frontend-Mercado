@@ -26,12 +26,22 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
+        name="home"
+        options={{
+          title: 'Início',
+          tabBarAccessibilityLabel: 'Abrir início',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="home-outline" color={color} size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="index"
         options={{
           title: 'UI Kit',
           tabBarAccessibilityLabel: 'Open the Mercado UI Kit',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home-outline" color={color} size={size} />
+            <Ionicons name="color-palette-outline" color={color} size={size} />
           ),
         }}
       />
