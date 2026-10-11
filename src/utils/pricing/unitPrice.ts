@@ -1,12 +1,17 @@
-import type {
-  MeasurementDimension,
-  MeasurementUnit,
-} from '@/services/domains/referenceData';
-
-/** The unit a dimension is compared in, which is not always its base unit. */
-const COMPARISON_CODE: Partial<Record<MeasurementDimension, string>> = {
-  MASS: 'KG',
-  VOLUME: 'L',
+/**
+ * How each unit relates to the one its dimension is compared in. These are SI
+ * definitions, not product rules, and the API does not expose conversion
+ * factors, so they live here.
+ *
+ * The server is the authority once a line exists: it returns `comparablePrice`
+ * on every cart item. This only powers the live preview while the shopper is
+ * still typing, before anything is added.
+ */
+const COMPARISON_BASIS: Record<string, { unit: string; perUnit: number }> = {
+  G: { unit: 'kg', perUnit: 1000 },
+  KG: { unit: 'kg', perUnit: 1 },
+  ML: { unit: 'L', perUnit: 1000 },
+  L: { unit: 'L', perUnit: 1 },
 };
 
 export type UnitPrice = {
@@ -20,44 +25,24 @@ export type UnitPrice = {
  * Price of one kilo or litre, so two package sizes can be ranked on the shelf:
  * 50 g for R$ 2,00 is R$ 40,00/kg while 300 g for R$ 8,00 is R$ 26,67/kg.
  *
- * Only converts inside one dimension, following the rule in the backend model
- * that mass and volume have no universal conversion. Returns null for a
- * dimension with no comparison basis, such as COUNT, and for inputs that cannot
- * produce a rate. WASH and SERVING need a stored measure per presentation, so
- * they are out of reach here.
+ * Returns null for a unit with no comparison basis, such as a count, and for
+ * inputs that cannot produce a rate.
  */
 export function getUnitPrice(
   packagePrice: number,
   packageQuantity: number,
-  packageUnit: MeasurementUnit,
-  units: MeasurementUnit[],
+  packageUnitCode: string,
 ): UnitPrice | null {
   if (!Number.isFinite(packagePrice) || !Number.isFinite(packageQuantity)) {
     return null;
   }
   if (packagePrice <= 0 || packageQuantity <= 0) return null;
 
-  const comparisonCode = COMPARISON_CODE[packageUnit.dimension];
+  const basis = COMPARISON_BASIS[packageUnitCode];
 
-  if (!comparisonCode) return null;
+  if (!basis) return null;
 
-  const comparisonUnit = units.find(
-    (unit) =>
-      unit.dimension === packageUnit.dimension && unit.code === comparisonCode,
-  );
+  const amount = (packagePrice / packageQuantity) * basis.perUnit;
 
-  if (!comparisonUnit) return null;
-
-  const packageFactor = Number(packageUnit.factorToBase);
-  const comparisonFactor = Number(comparisonUnit.factorToBase);
-
-  if (!(packageFactor > 0) || !(comparisonFactor > 0)) return null;
-
-  // Contents in base units, then the price of one comparison unit of them.
-  const baseQuantity = packageQuantity * packageFactor;
-  const amount = (packagePrice / baseQuantity) * comparisonFactor;
-
-  return Number.isFinite(amount)
-    ? { amount, unitSymbol: comparisonUnit.symbol }
-    : null;
+  return Number.isFinite(amount) ? { amount, unitSymbol: basis.unit } : null;
 }
