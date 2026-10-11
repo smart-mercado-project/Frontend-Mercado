@@ -292,8 +292,12 @@ function OfferCard({ offer }: { offer: Offer }) {
   );
 }
 
-/** Tiles that open the item entry flow; the rest wait for their screens. */
-const ITEM_ENTRY_ACTIONS = ['scan', 'add'];
+/** Where each tile leads. The rest wait for their own screens. */
+const ACTION_ROUTES: Record<string, '/basket' | '/basket/add-item'> = {
+  scan: '/basket/add-item',
+  add: '/basket/add-item',
+  cart: '/basket',
+};
 
 function QuickActions({ actions }: { actions: QuickAction[] }) {
   const router = useRouter();
@@ -302,30 +306,30 @@ function QuickActions({ actions }: { actions: QuickAction[] }) {
     <View style={styles.section}>
       <SectionHeader title="Ações rápidas" />
       <View style={styles.grid}>
-        {actions.map((action) => (
-          <Card
-            key={action.id}
-            variant="muted"
-            onPress={
-              ITEM_ENTRY_ACTIONS.includes(action.id)
-                ? () => router.push('/basket/add-item')
-                : () => undefined
-            }
-            accessibilityLabel={action.label}
-            style={styles.tile}
-          >
-            <View style={styles.tileContent}>
-              <View style={styles.tileIcon}>
-                <Ionicons
-                  name={action.icon}
-                  size={22}
-                  color={colors.brand.primary}
-                />
+        {actions.map((action) => {
+          const target = ACTION_ROUTES[action.id];
+
+          return (
+            <Card
+              key={action.id}
+              variant="muted"
+              onPress={target ? () => router.push(target) : () => undefined}
+              accessibilityLabel={action.label}
+              style={styles.tile}
+            >
+              <View style={styles.tileContent}>
+                <View style={styles.tileIcon}>
+                  <Ionicons
+                    name={action.icon}
+                    size={22}
+                    color={colors.brand.primary}
+                  />
+                </View>
+                <Text style={styles.tileLabel}>{action.label}</Text>
               </View>
-              <Text style={styles.tileLabel}>{action.label}</Text>
-            </View>
-          </Card>
-        ))}
+            </Card>
+          );
+        })}
       </View>
     </View>
   );
