@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { parseDecimalInput, toDecimalString } from '@/utils/format/number';
 
-/** Column scales from the backend model: money is 14,2 and quantity is 18,6. */
+/** Column scales the API carries: money is 14,2 and quantity is 18,6. */
 const MONEY_SCALE = 2;
 const QUANTITY_SCALE = 6;
 
@@ -52,12 +52,12 @@ function decimalField({
   });
 }
 
-/** Trimmed free text that becomes null when the shopper leaves it empty. */
+/** Trimmed free text that becomes undefined when the shopper leaves it empty. */
 function optionalText(max: number, maxError: string) {
   return z.string().transform((text, ctx) => {
     const trimmed = text.trim();
 
-    if (!trimmed) return null;
+    if (!trimmed) return undefined;
 
     if (trimmed.length > max) {
       ctx.addIssue({ code: 'custom', message: maxError });
@@ -79,7 +79,7 @@ export function isSupportedIdentifier(value: string): boolean {
 }
 
 /**
- * One search box serves both lookups: a run of digits is read as an identifier,
+ * One search box serves both lookups: a run of digits is read as a barcode,
  * anything else searches the catalog by text.
  */
 export const productSearchSchema = z.object({
@@ -120,27 +120,24 @@ export const productSearchSchema = z.object({
 });
 
 /**
- * What the shopper confirms before a line enters the cart. Field names follow
- * the cart_items snapshot columns, so the payload maps straight onto the API.
+ * What the shopper confirms before a line enters the cart, shaped as the API's
+ * add and update payloads. Units travel as codes, which is how the API
+ * identifies them.
  *
- * Package contents are optional but paired: the database rejects a quantity
- * without its unit. They are what makes a shelf comparison possible later, so
- * the form asks for them whenever the product has them.
+ * Package contents are optional but paired: a quantity without its unit is not
+ * a content. They are what lets the server derive a price per kilo.
  */
 export const cartItemSchema = z
   .object({
-    nameSnapshot: z
+    name: z
       .string()
       .trim()
       .min(2, { error: 'Informe o nome do produto.' })
       .max(200, { error: 'Use no máximo 200 caracteres.' }),
-    brandSnapshot: optionalText(120, 'Use no máximo 120 caracteres na marca.'),
-    variantSnapshot: optionalText(
-      160,
-      'Use no máximo 160 caracteres na variação.',
-    ),
-    packageQuantitySnapshot: z.string().transform((text, ctx) => {
-      if (!text.trim()) return null;
+    brand: optionalText(120, 'Use no máximo 120 caracteres na marca.'),
+    variant: optionalText(160, 'Use no máximo 160 caracteres na variação.'),
+    packageQuantity: z.string().transform((text, ctx) => {
+      if (!text.trim()) return undefined;
 
       const value = parseDecimalInput(text);
 
@@ -164,7 +161,7 @@ export const cartItemSchema = z
 
       return toDecimalString(value, QUANTITY_SCALE);
     }),
-    packageUnitIdSnapshot: z.string().nullable(),
+    packageUnit: z.string(),
     quantity: decimalField({
       requiredError: 'Informe a quantidade.',
       invalidError: 'Informe uma quantidade válida.',
@@ -173,7 +170,7 @@ export const cartItemSchema = z
       max: 9999,
       scale: QUANTITY_SCALE,
     }),
-    quantityUnitId: z.string().min(1, { error: 'Selecione a unidade.' }),
+    unit: z.string().min(1, { error: 'Selecione a unidade.' }),
     priceAmount: decimalField({
       requiredError: 'Informe o preço da prateleira.',
       invalidError: 'Informe um preço válido.',
@@ -183,14 +180,12 @@ export const cartItemSchema = z
       scale: MONEY_SCALE,
     }),
   })
-  // The database pairs package quantity with its unit; neither stands alone.
+  // Quantity and unit form one content; neither stands alone.
   .refine(
-    (values) =>
-      (values.packageQuantitySnapshot === null) ===
-      (values.packageUnitIdSnapshot === null),
+    (values) => Boolean(values.packageQuantity) === Boolean(values.packageUnit),
     {
       error: 'Informe o conteúdo e a unidade juntos.',
-      path: ['packageQuantitySnapshot'],
+      path: ['packageQuantity'],
     },
   );
 
