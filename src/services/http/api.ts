@@ -22,6 +22,11 @@ export function clearAccessToken(): void {
   accessToken = null;
 }
 
+/** Whether a request would be sent signed, which is what "signed in" means. */
+export function hasAccessToken(): boolean {
+  return accessToken !== null;
+}
+
 export function setUnauthorizedHandler(
   handler: UnauthorizedHandler | undefined,
 ): void {
