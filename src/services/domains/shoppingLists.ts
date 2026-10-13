@@ -1,22 +1,25 @@
+import type { Quantity } from '@/services/domains/catalog';
+import { api } from '@/services/http/api';
+
+const BASE = '/api/shopping-lists';
+
 /**
- * MOCKED: Backend-Mercado has no shopping-list endpoint. `shoppingListId` and
- * `sessionListItemId` are reserved, and `SHOPPING_LISTS_NOT_SUPPORTED` exists.
- * The paths below are proposals only: GET/POST /api/shopping-lists and
- * PUT/DELETE /api/shopping-lists/{id}.
+ * A planned entry. It carries no price and no barcode: a list is an intention,
+ * and what a product costs is only known at the shelf.
  */
-const MOCKED = true;
-const MOCK_DELAY_MS = 500;
-const MOCK_SCENARIO: 'populated' | 'empty' | 'error' | 'slow' = 'populated'; // Change to test loading, empty, and error states; slow waits 3000 ms.
-
-const delay = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
-
 export type ShoppingListItem = {
   id: string;
+  /** Set when the entry points at a catalog presentation. */
+  skuId?: string;
   name: string;
-  category: string | null;
+  brand?: string;
+  variant?: string;
+  packageContent?: Quantity;
+  /** The API's `plannedQuantity`, which is how much the shopper plans to buy. */
   quantity: string;
   unit: string;
+  /** Saved display order, which the API owns. */
+  position: number;
 };
 
 export type ShoppingList = {
@@ -28,207 +31,200 @@ export type ShoppingList = {
   lastUsedAt: string | null;
 };
 
+/** An entry as the editor hands it over: no id yet when it is new. */
+export type PlannedItemInput = {
+  id?: string;
+  skuId?: string;
+  name: string;
+  brand?: string;
+  variant?: string;
+  quantity: string;
+  unit: string;
+};
+
 export type SaveShoppingListInput = {
   id?: string;
   name?: string;
-  items: (Omit<ShoppingListItem, 'id'> & { id?: string })[];
+  items: PlannedItemInput[];
 };
 
-type MockScenario = 'populated' | 'empty' | 'error' | 'slow';
+type ItemResponse = {
+  id: string;
+  skuId: string | null;
+  name: string;
+  brand: string | null;
+  variant: string | null;
+  packageContent: Quantity | null;
+  plannedQuantity: string;
+  plannedUnit: string;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+};
 
-const mockScenario = (): MockScenario => MOCK_SCENARIO;
+type ListResponse = {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  lastUsedAt: string | null;
+  itemCount: number;
+  items: ItemResponse[];
+};
 
-function shouldSeedMockData(): boolean {
-  const scenario = mockScenario();
+/** Payload of both the add and the replace item requests. */
+type ItemRequest = {
+  skuId?: string;
+  name: string;
+  brand?: string;
+  variant?: string;
+  plannedQuantity: string;
+  plannedUnit: string;
+};
 
-  return MOCKED && scenario !== 'empty' && scenario !== 'error';
+const toItem = (item: ItemResponse): ShoppingListItem => ({
+  id: item.id,
+  skuId: item.skuId ?? undefined,
+  name: item.name,
+  brand: item.brand ?? undefined,
+  variant: item.variant ?? undefined,
+  packageContent: item.packageContent ?? undefined,
+  quantity: item.plannedQuantity,
+  unit: item.plannedUnit,
+  position: item.position,
+});
+
+const toList = (list: ListResponse): ShoppingList => ({
+  id: list.id,
+  name: list.name,
+  createdAt: list.createdAt,
+  updatedAt: list.updatedAt,
+  lastUsedAt: list.lastUsedAt,
+  items: list.items.map(toItem),
+});
+
+const toItemRequest = (item: PlannedItemInput): ItemRequest => ({
+  skuId: item.skuId,
+  name: item.name,
+  brand: item.brand,
+  variant: item.variant,
+  // The API takes the amount and its unit together or not at all.
+  plannedQuantity: item.quantity,
+  plannedUnit: item.unit,
+});
+
+/** True when the entry still holds what the server has, so it can be left be. */
+function matchesSaved(item: PlannedItemInput, saved: ShoppingListItem) {
+  return (
+    item.name === saved.name &&
+    (item.brand ?? undefined) === saved.brand &&
+    (item.variant ?? undefined) === saved.variant &&
+    (item.skuId ?? undefined) === saved.skuId &&
+    item.quantity === saved.quantity &&
+    item.unit === saved.unit
+  );
 }
 
-function copyList(list: ShoppingList): ShoppingList {
-  return { ...list, items: list.items.map((item) => ({ ...item })) };
-}
-
-function createSeedLists(): ShoppingList[] {
-  const now = new Date();
-  const daysAgo = (days: number) =>
-    new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
-
-  return [
-    {
-      id: 'mock-shopping-list-week',
-      name: 'Compras da semana',
-      createdAt: daysAgo(7),
-      updatedAt: daysAgo(0),
-      lastUsedAt: daysAgo(2),
-      items: [
-        {
-          id: 'mock-shopping-list-week-item-1',
-          name: 'Arroz agulhinha',
-          category: 'Mercearia',
-          quantity: '2.000000',
-          unit: 'KG',
-        },
-        {
-          id: 'mock-shopping-list-week-item-2',
-          name: 'Café torrado',
-          category: 'Mercearia',
-          quantity: '1.000000',
-          unit: 'KG',
-        },
-        {
-          id: 'mock-shopping-list-week-item-3',
-          name: 'Leite integral',
-          category: 'Laticínios',
-          quantity: '2.000000',
-          unit: 'L',
-        },
-        {
-          id: 'mock-shopping-list-week-item-4',
-          name: 'Sabão em pó',
-          category: 'Limpeza',
-          quantity: '2.000000',
-          unit: 'KG',
-        },
-      ],
-    },
-    {
-      id: 'mock-shopping-list-month',
-      name: 'Compras do mês',
-      createdAt: daysAgo(30),
-      updatedAt: daysAgo(1),
-      lastUsedAt: null,
-      items: [
-        {
-          id: 'mock-shopping-list-month-item-1',
-          name: 'Feijão carioca',
-          category: 'Mercearia',
-          quantity: '2.000000',
-          unit: 'KG',
-        },
-        {
-          id: 'mock-shopping-list-month-item-2',
-          name: 'Óleo de soja',
-          category: 'Mercearia',
-          quantity: '3.000000',
-          unit: 'L',
-        },
-        {
-          id: 'mock-shopping-list-month-item-3',
-          name: 'Macarrão',
-          category: 'Mercearia',
-          quantity: '4.000000',
-          unit: 'PACKAGE',
-        },
-        {
-          id: 'mock-shopping-list-month-item-4',
-          name: 'Detergente',
-          category: 'Limpeza',
-          quantity: '4.000000',
-          unit: 'UNIT',
-        },
-        {
-          id: 'mock-shopping-list-month-item-5',
-          name: 'Papel higiênico',
-          category: 'Higiene',
-          quantity: '1.000000',
-          unit: 'PACKAGE',
-        },
-      ],
-    },
-  ];
-}
-
-let mockLists: ShoppingList[] = shouldSeedMockData() ? createSeedLists() : [];
-let nextMockId = 1;
-
-async function prepareMockRequest(): Promise<void> {
-  const scenario = mockScenario();
-  await delay(scenario === 'slow' ? 3000 : MOCK_DELAY_MS);
-
-  if (scenario === 'error') {
-    throw new Error('Não foi possível acessar as listas simuladas.');
-  }
-}
-
-/** Returns reusable plans, with the most recently changed list first. */
+/** The owner's lists, most recently changed first, as the API orders them. */
 export async function listShoppingLists(): Promise<ShoppingList[]> {
-  if (MOCKED) {
-    await prepareMockRequest();
+  const { data } = await api.get<ListResponse[]>(BASE);
 
-    return mockLists
-      .slice()
-      .sort(
-        (left, right) =>
-          new Date(right.updatedAt).getTime() -
-          new Date(left.updatedAt).getTime(),
-      )
-      .map(copyList);
-  }
-
-  throw new Error('Listas de compras não suportadas.');
+  return data.map(toList);
 }
 
-/** Creates a list or replaces its reusable name and planned items. */
+export async function getShoppingList(id: string): Promise<ShoppingList> {
+  const { data } = await api.get<ListResponse>(`${BASE}/${id}`);
+
+  return toList(data);
+}
+
+/**
+ * Creates a list or brings an existing one in line with the draft.
+ *
+ * The API has no whole-list write: the name and each entry are their own
+ * request, so this walks the difference between the draft and what is saved.
+ * Every entry request answers with the whole list, so the last answer is the
+ * current one. A request that fails partway leaves the earlier ones applied,
+ * which the screen's refetch then shows.
+ */
 export async function saveShoppingList(
   input: SaveShoppingListInput,
 ): Promise<ShoppingList> {
-  if (MOCKED) {
-    await prepareMockRequest();
+  const name = input.name?.trim() || buildDefaultListName();
 
-    const now = new Date().toISOString();
-    const name = input.name?.trim() || buildDefaultListName();
-    const items = input.items.map((item) => ({
-      ...item,
-      id: item.id ?? `mock-shopping-list-item-${nextMockId++}`,
-    }));
+  if (!input.id) {
+    const { data } = await api.post<ListResponse>(BASE, { name });
+    let latest = data;
 
-    if (input.id) {
-      const index = mockLists.findIndex((list) => list.id === input.id);
-
-      if (index < 0) {
-        throw new Error(`Lista não encontrada: ${input.id}`);
-      }
-
-      const existing = mockLists[index];
-      const updated: ShoppingList = {
-        ...existing,
-        name,
-        items,
-        updatedAt: now,
-      };
-      mockLists = mockLists.map((list, listIndex) =>
-        listIndex === index ? updated : list,
+    for (const item of input.items) {
+      const added = await api.post<ListResponse>(
+        `${BASE}/${data.id}/items`,
+        toItemRequest(item),
       );
 
-      return copyList(updated);
+      latest = added.data;
     }
 
-    const created: ShoppingList = {
-      id: `mock-shopping-list-${nextMockId++}`,
-      name,
-      items,
-      createdAt: now,
-      updatedAt: now,
-      lastUsedAt: null,
-    };
-    mockLists = [...mockLists, created];
-
-    return copyList(created);
+    return toList(latest);
   }
 
-  return Promise.reject(new Error('Listas de compras não suportadas.'));
+  const listId = input.id;
+  const saved = await getShoppingList(listId);
+  let latest: ListResponse | null = null;
+
+  if (saved.name !== name) {
+    const renamed = await api.patch<ListResponse>(`${BASE}/${listId}`, {
+      name,
+    });
+
+    latest = renamed.data;
+  }
+
+  const keptIds = new Set(
+    input.items.map((item) => item.id).filter(Boolean) as string[],
+  );
+
+  for (const item of saved.items) {
+    if (keptIds.has(item.id)) continue;
+
+    const removed = await api.delete<ListResponse>(
+      `${BASE}/${listId}/items/${item.id}`,
+    );
+
+    latest = removed.data;
+  }
+
+  for (const item of input.items) {
+    const existing = item.id
+      ? saved.items.find((candidate) => candidate.id === item.id)
+      : undefined;
+
+    if (!existing) {
+      const added = await api.post<ListResponse>(
+        `${BASE}/${listId}/items`,
+        toItemRequest(item),
+      );
+
+      latest = added.data;
+      continue;
+    }
+
+    if (matchesSaved(item, existing)) continue;
+
+    const updated = await api.put<ListResponse>(
+      `${BASE}/${listId}/items/${existing.id}`,
+      toItemRequest(item),
+    );
+
+    latest = updated.data;
+  }
+
+  return latest ? toList(latest) : await getShoppingList(listId);
 }
 
-/** Deleting an already absent list is intentionally safe to retry. */
+/** The API soft-deletes, so repeating this is safe. */
 export async function deleteShoppingList(id: string): Promise<void> {
-  if (MOCKED) {
-    await prepareMockRequest();
-    mockLists = mockLists.filter((list) => list.id !== id);
-
-    return;
-  }
-
-  throw new Error('Listas de compras não suportadas.');
+  await api.delete(`${BASE}/${id}`);
 }
 
 export function buildDefaultListName(now = new Date()): string {
@@ -239,10 +235,4 @@ export function buildDefaultListName(now = new Date()): string {
   }).format(now);
 
   return `Compras - ${date}`;
-}
-
-/** Restores fixture data and ID generation for isolated tests. */
-export function resetShoppingListsMock(): void {
-  mockLists = shouldSeedMockData() ? createSeedLists() : [];
-  nextMockId = 1;
 }

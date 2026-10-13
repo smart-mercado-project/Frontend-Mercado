@@ -50,7 +50,6 @@ export const shoppingListItemSchema = z.object({
   unit: z.enum(SHOPPING_LIST_UNITS, {
     error: 'Selecione uma unidade válida.',
   }),
-  category: z.string().trim().nullable().optional(),
 });
 
 export type ShoppingListItemInput = z.input<typeof shoppingListItemSchema>;
