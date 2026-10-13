@@ -78,6 +78,8 @@ export const colors = {
     captureFrame: 'rgba(248, 211, 106, 0.75)',
     /** Outline around an information panel. */
     info: '#E8D9D0',
+    /** Hairline above the bottom bar. */
+    navigation: '#EAE6DF',
   },
   status: {
     success: '#28704F',

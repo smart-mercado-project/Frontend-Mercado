@@ -36,7 +36,7 @@ export default function LoginScreen() {
   const submitLogin = handleSubmit(async ({ email, password }) => {
     try {
       await login({ email, password });
-      router.replace('/ui-kit');
+      router.replace('/home');
     } catch (error) {
       let message = 'Não foi possível entrar. Tente novamente.';
 
