@@ -293,11 +293,14 @@ function OfferCard({ offer }: { offer: Offer }) {
 }
 
 /** Where each tile leads. The rest wait for their own screens. */
-const ACTION_ROUTES: Record<string, '/basket' | '/basket/add-item'> = {
-  scan: '/basket/add-item',
-  add: '/basket/add-item',
-  cart: '/basket',
-};
+const ACTION_ROUTES: Record<string, '/basket' | '/basket/add-item' | '/lists'> =
+  {
+    scan: '/basket/add-item',
+    add: '/basket/add-item',
+    cart: '/basket',
+    start: '/basket',
+    list: '/lists',
+  };
 
 function QuickActions({ actions }: { actions: QuickAction[] }) {
   const router = useRouter();
