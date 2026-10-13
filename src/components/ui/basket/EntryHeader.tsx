@@ -6,12 +6,17 @@ import { colors } from '@/theme/colors';
 import { radii, spacing, typography } from '@/theme/tokens';
 
 type EntryHeaderProps = {
+  title?: string;
   /** Names the active mode, such as 'leitura por câmera'. */
   subtitle: string;
   onBack: () => void;
 };
 
-export function EntryHeader({ subtitle, onBack }: EntryHeaderProps) {
+export function EntryHeader({
+  title = 'Adicionar produto',
+  subtitle,
+  onBack,
+}: EntryHeaderProps) {
   return (
     <View style={styles.header}>
       <View style={styles.lead}>
@@ -25,7 +30,7 @@ export function EntryHeader({ subtitle, onBack }: EntryHeaderProps) {
         </Pressable>
         <View style={styles.titles}>
           <Text accessibilityRole="header" style={styles.title}>
-            Adicionar produto
+            {title}
           </Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
         </View>

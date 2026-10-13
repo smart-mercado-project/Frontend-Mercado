@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 
 import { EntryField } from '@/components/ui/basket/EntryField';
 import { BottomSheet } from '@/components/ui/shared';
-import type { Sku } from '@/services/domains/catalog';
+import type { CatalogSku } from '@/services/domains/catalog';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import {
@@ -17,9 +17,9 @@ type ProductSearchSheetProps = {
   onClose: () => void;
   /** A code or a name; the caller routes it to the right lookup. */
   onSearch: (query: string) => void;
-  onSelect: (sku: Sku) => void;
+  onSelect: (sku: CatalogSku) => void;
   onManualEntry: () => void;
-  results: Sku[];
+  results: CatalogSku[];
   searching?: boolean;
   searched?: boolean;
   errorMessage?: string;
@@ -112,15 +112,23 @@ export function ProductSearchSheet({
 
       {results.map((sku) => (
         <Pressable
-          accessibilityLabel={`Preencher com ${sku.productName}`}
+          accessibilityLabel={`Preencher com ${sku.name}`}
           accessibilityRole="button"
           key={sku.id}
           onPress={() => onSelect(sku)}
           style={({ pressed }) => [styles.result, pressed && styles.pressed]}
         >
-          <Text style={styles.resultName}>{sku.productName}</Text>
+          <Text style={styles.resultName}>{sku.name}</Text>
           <Text style={styles.resultDetails}>
-            {[sku.brand, sku.variant].filter(Boolean).join(' · ')}
+            {[
+              sku.brand,
+              sku.variant,
+              sku.packageContent
+                ? sku.packageContent.quantity + ' ' + sku.packageContent.unit
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </Text>
         </Pressable>
       ))}

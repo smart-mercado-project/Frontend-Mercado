@@ -26,6 +26,8 @@ export const colors = {
     inverseDeep: '#140210',
     /** Translucent control resting on a dark surface. */
     inverseControl: 'rgba(255, 255, 255, 0.1)',
+    /** Track behind the budget bar on the wine header. */
+    budgetTrack: '#42142B',
     /** Scrim behind the capture reticle. */
     scrim: 'rgba(0, 0, 0, 0.45)',
     /** Warm neutral panel for supporting information. */
@@ -44,6 +46,8 @@ export const colors = {
     subtle: 'rgba(36, 5, 27, 0.6)',
     /** Body copy on dark surfaces. */
     inverseMuted: 'rgba(250, 245, 232, 0.85)',
+    /** Labels over the wine budget header. */
+    inverseFaint: 'rgba(250, 245, 232, 0.6)',
     /** Supporting copy on dark surfaces. */
     inverseSubtle: 'rgba(250, 245, 232, 0.75)',
   },

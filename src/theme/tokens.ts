@@ -53,6 +53,10 @@ export const typography = {
     display: 28,
     hero: 40,
     amount: 52,
+    /** Cart total on the budget header. */
+    total: 34,
+    /** Remaining balance beside it. */
+    balance: 26,
   },
   lineHeight: {
     micro: 15,
@@ -66,6 +70,8 @@ export const typography = {
     display: 34,
     hero: 46,
     amount: 58,
+    total: 34,
+    balance: 26,
   },
   weight: {
     regular: '400',
@@ -78,6 +84,8 @@ export const typography = {
     snug: -0.4,
     tight: -0.3,
     loose: 0.35,
+    /** Tightening the large budget figures carry in the design. */
+    hero: -0.85,
     /** Tracking for the small uppercase labels on the entry screens. */
     caps: 0.5,
     wide: 1,

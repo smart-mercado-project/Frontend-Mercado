@@ -8,11 +8,12 @@ import { EntryField } from '@/components/ui/basket/EntryField';
 import { SkuSummaryCard } from '@/components/ui/basket/SkuSummaryCard';
 import { UnitPicker } from '@/components/ui/basket/UnitPicker';
 import { UnitPricePanel } from '@/components/ui/basket/UnitPricePanel';
-import type { Sku } from '@/services/domains/catalog';
+import type { CatalogSku } from '@/services/domains/catalog';
 import {
-  UNIT_IDS,
+  UNIT_CODES,
   type MeasurementUnit,
 } from '@/services/domains/referenceData';
+import type { CartItem } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
 import {
   borderWidths,
@@ -21,7 +22,11 @@ import {
   spacing,
   typography,
 } from '@/theme/tokens';
-import { formatCurrencyBRL, parseDecimalInput } from '@/utils/format/number';
+import {
+  formatCurrencyBRL,
+  formatStoredDecimal,
+  parseDecimalInput,
+} from '@/utils/format/number';
 import { getUnitPrice } from '@/utils/pricing/unitPrice';
 import {
   cartItemSchema,
@@ -29,36 +34,52 @@ import {
   type CartItemValues,
 } from '@/utils/validation/cartItem.schema';
 
-/** Identity a lookup can fill in. The price is never part of it. */
-export type CartItemDraft = Omit<
-  CartItemInput,
-  'quantity' | 'quantityUnitId' | 'priceAmount'
->;
+/** Every field as the form holds it, which is all text plus the unit codes. */
+export type CartItemDraft = CartItemInput;
 
 export const EMPTY_DRAFT: CartItemDraft = {
-  nameSnapshot: '',
-  brandSnapshot: '',
-  variantSnapshot: '',
-  packageQuantitySnapshot: '',
-  packageUnitIdSnapshot: null,
+  name: '',
+  brand: '',
+  variant: '',
+  packageQuantity: '',
+  packageUnit: '',
+  quantity: '1',
+  unit: UNIT_CODES.package,
+  priceAmount: '',
 };
 
-/** Trims a stored decimal string for display, so '500.000000' reads as '500'. */
-function forDisplay(value: string | null): string {
+/** Money keeps both decimals, so a price reads '13,90' and never '13,9'. */
+function priceForDisplay(value: string | undefined): string {
   if (!value) return '';
-  // Only zeroes after the point are padding; '500' must not become '5'.
-  if (!value.includes('.')) return value;
 
-  return value.replace(/0+$/, '').replace(/\.$/, '');
+  const amount = Number(value);
+
+  return Number.isFinite(amount) ? amount.toFixed(2).replace('.', ',') : '';
 }
 
-export function draftFromSku(sku: Sku): CartItemDraft {
+/** Identity from the catalog. The price stays with the shopper. */
+export function draftFromSku(sku: CatalogSku): CartItemDraft {
   return {
-    nameSnapshot: sku.productName,
-    brandSnapshot: sku.brand ?? '',
-    variantSnapshot: sku.variant ?? '',
-    packageQuantitySnapshot: forDisplay(sku.packageQuantity),
-    packageUnitIdSnapshot: sku.packageUnitId,
+    ...EMPTY_DRAFT,
+    name: sku.name,
+    brand: sku.brand ?? '',
+    variant: sku.variant ?? '',
+    packageQuantity: formatStoredDecimal(sku.packageContent?.quantity),
+    packageUnit: sku.packageContent?.unit ?? '',
+  };
+}
+
+/** Everything from a line already in the cart, for editing it. */
+export function draftFromCartItem(item: CartItem): CartItemDraft {
+  return {
+    name: item.name,
+    brand: item.brand ?? '',
+    variant: item.variant ?? '',
+    packageQuantity: formatStoredDecimal(item.packageContent?.quantity),
+    packageUnit: item.packageContent?.unit ?? '',
+    quantity: formatStoredDecimal(item.quantity),
+    unit: item.unit,
+    priceAmount: priceForDisplay(item.priceAmount),
   };
 }
 
@@ -70,20 +91,25 @@ export type CartItemFormHandle = {
 type CartItemFormProps = {
   draft: CartItemDraft;
   /** The catalog hit behind the draft, shown as read-only context. */
-  sku: Sku | null;
-  scannedCode: string | null;
+  sku?: CatalogSku | null;
+  scannedCode?: string | null;
   units: MeasurementUnit[];
   submitting?: boolean;
+  submitLabel?: string;
+  /** Hides the catalog card when the form edits a line already in the cart. */
+  showSummary?: boolean;
   onSubmit: (values: CartItemValues) => void;
   ref?: Ref<CartItemFormHandle>;
 };
 
 export function CartItemForm({
   draft,
-  sku,
-  scannedCode,
+  sku = null,
+  scannedCode = null,
   units,
   submitting = false,
+  submitLabel = 'Adicionar ao carrinho',
+  showSummary = true,
   onSubmit,
   ref,
 }: CartItemFormProps) {
@@ -93,47 +119,34 @@ export function CartItemForm({
     setValue,
     formState: { errors },
   } = useForm<CartItemInput, unknown, CartItemValues>({
-    // The price is never prefilled: UC016 keeps it with the shopper.
-    defaultValues: {
-      ...draft,
-      quantity: '1',
-      quantityUnitId: UNIT_IDS.package,
-      priceAmount: '',
-    },
+    defaultValues: draft,
     mode: 'onBlur',
     resolver: zodResolver(cartItemSchema),
   });
 
   useImperativeHandle(ref, () => ({
     fillIdentity: (next) => {
-      setValue('nameSnapshot', next.nameSnapshot, { shouldValidate: true });
-      setValue('brandSnapshot', next.brandSnapshot);
-      setValue('variantSnapshot', next.variantSnapshot);
-      setValue('packageQuantitySnapshot', next.packageQuantitySnapshot);
-      setValue('packageUnitIdSnapshot', next.packageUnitIdSnapshot);
+      setValue('name', next.name, { shouldValidate: true });
+      setValue('brand', next.brand);
+      setValue('variant', next.variant);
+      setValue('packageQuantity', next.packageQuantity);
+      setValue('packageUnit', next.packageUnit);
     },
   }));
 
-  const [packageQuantityText, packageUnitId, quantityText, priceText] =
-    useWatch({
-      control,
-      name: [
-        'packageQuantitySnapshot',
-        'packageUnitIdSnapshot',
-        'quantity',
-        'priceAmount',
-      ],
-    });
+  const [packageQuantityText, packageUnit, quantityText, priceText] = useWatch({
+    control,
+    name: ['packageQuantity', 'packageUnit', 'quantity', 'priceAmount'],
+  });
 
   const price = parseDecimalInput(priceText);
   const packageQuantity = parseDecimalInput(packageQuantityText);
-  const packageUnit = units.find((unit) => unit.id === packageUnitId);
   const quantity = parseDecimalInput(quantityText);
 
   const unitPrice =
     price === null || packageQuantity === null || !packageUnit
       ? null
-      : getUnitPrice(price, packageQuantity, packageUnit, units);
+      : getUnitPrice(price, packageQuantity, packageUnit);
 
   /** Names the one thing still blocking the comparison, rather than guessing. */
   const missingForComparison =
@@ -142,6 +155,7 @@ export function CartItemForm({
       : packageQuantity === null || !packageUnit
         ? 'Informe o conteúdo'
         : 'Sem base de comparação';
+
   const lineTotal =
     price === null || quantity === null ? null : price * quantity;
 
@@ -150,21 +164,23 @@ export function CartItemForm({
     (unit) => unit.dimension === 'MASS' || unit.dimension === 'VOLUME',
   );
   const quantityUnits = units.filter(
-    (unit) => unit.dimension === 'PACKAGE_COUNT' || unit.dimension === 'COUNT',
+    (unit) => unit.dimension !== 'LENGTH' && unit.dimension !== 'SERVING',
   );
 
   return (
     <View style={styles.container}>
-      <SkuSummaryCard scannedCode={scannedCode} sku={sku} />
+      {showSummary ? (
+        <SkuSummaryCard scannedCode={scannedCode} sku={sku} />
+      ) : null}
 
       <View style={styles.card}>
         <Controller
           control={control}
-          name="nameSnapshot"
+          name="name"
           render={({ field: { onBlur, onChange, value } }) => (
             <EntryField
               autoCapitalize="sentences"
-              errorMessage={errors.nameSnapshot?.message}
+              errorMessage={errors.name?.message}
               label="Nome do produto *"
               onBlur={onBlur}
               onChangeText={onChange}
@@ -178,11 +194,11 @@ export function CartItemForm({
         <View style={styles.row}>
           <Controller
             control={control}
-            name="brandSnapshot"
+            name="brand"
             render={({ field: { onBlur, onChange, value } }) => (
               <EntryField
                 containerStyle={styles.rowItem}
-                errorMessage={errors.brandSnapshot?.message}
+                errorMessage={errors.brand?.message}
                 label="Marca"
                 onBlur={onBlur}
                 onChangeText={onChange}
@@ -196,11 +212,11 @@ export function CartItemForm({
           />
           <Controller
             control={control}
-            name="variantSnapshot"
+            name="variant"
             render={({ field: { onBlur, onChange, value } }) => (
               <EntryField
                 containerStyle={styles.rowItem}
-                errorMessage={errors.variantSnapshot?.message}
+                errorMessage={errors.variant?.message}
                 label="Variação / Tipo"
                 onBlur={onBlur}
                 onChangeText={onChange}
@@ -225,11 +241,11 @@ export function CartItemForm({
             <View style={styles.pair}>
               <Controller
                 control={control}
-                name="packageQuantitySnapshot"
+                name="packageQuantity"
                 render={({ field: { onBlur, onChange, value } }) => (
                   <EntryField
                     containerStyle={styles.pairValue}
-                    errorMessage={errors.packageQuantitySnapshot?.message}
+                    errorMessage={errors.packageQuantity?.message}
                     keyboardType="decimal-pad"
                     label="Conteúdo"
                     onBlur={onBlur}
@@ -241,13 +257,13 @@ export function CartItemForm({
               />
               <Controller
                 control={control}
-                name="packageUnitIdSnapshot"
+                name="packageUnit"
                 render={({ field: { onChange, value } }) => (
                   <UnitPicker
                     label="Unidade do conteúdo"
                     onChange={onChange}
                     units={contentUnits}
-                    value={value ?? ''}
+                    value={value}
                   />
                 )}
               />
@@ -274,7 +290,7 @@ export function CartItemForm({
               />
               <Controller
                 control={control}
-                name="quantityUnitId"
+                name="unit"
                 render={({ field: { onChange, value } }) => (
                   <UnitPicker
                     label="Unidade da quantidade"
@@ -318,7 +334,7 @@ export function CartItemForm({
       </View>
 
       <Pressable
-        accessibilityLabel="Adicionar ao carrinho"
+        accessibilityLabel={submitLabel}
         accessibilityRole="button"
         accessibilityState={{ busy: submitting, disabled: submitting }}
         disabled={submitting}
@@ -332,8 +348,8 @@ export function CartItemForm({
         <PlusIcon />
         <Text style={styles.primaryActionLabel}>
           {lineTotal === null
-            ? 'Adicionar ao carrinho'
-            : `Adicionar ao carrinho (${formatCurrencyBRL(lineTotal)})`}
+            ? submitLabel
+            : `${submitLabel} (${formatCurrencyBRL(lineTotal)})`}
         </Text>
       </Pressable>
     </View>
@@ -373,6 +389,7 @@ const styles = StyleSheet.create({
   },
   primaryActionLabel: {
     color: colors.text.inverse,
+    flexShrink: 1,
     fontFamily: typography.family.display,
     fontSize: typography.size.bodySmall,
     fontWeight: typography.weight.heavy,
