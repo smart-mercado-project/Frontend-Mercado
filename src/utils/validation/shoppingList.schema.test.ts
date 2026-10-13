@@ -28,7 +28,6 @@ describe('shoppingListItemSchema', () => {
     name: '  Arroz  ',
     quantity: '2,5',
     unit: 'KG',
-    category: ' Mercearia ',
   };
 
   it('trims item text and normalizes quantity to a decimal string', () => {
@@ -36,7 +35,6 @@ describe('shoppingListItemSchema', () => {
       name: 'Arroz',
       quantity: '2.500000',
       unit: 'KG',
-      category: 'Mercearia',
     });
   });
 

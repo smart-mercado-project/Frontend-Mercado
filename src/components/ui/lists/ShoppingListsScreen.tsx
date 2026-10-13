@@ -29,6 +29,7 @@ import {
   spacing,
   typography,
 } from '@/theme/tokens';
+import { describeRequestError } from '@/utils/errors/describeRequestError';
 
 export function ShoppingListsScreen() {
   const { data: lists = [], isError, isLoading, refetch } = useShoppingLists();
@@ -68,9 +69,13 @@ export function ShoppingListsScreen() {
       setSaveError(undefined);
     } catch (error) {
       setSaveError(
-        error instanceof Error
-          ? error.message
-          : 'Não foi possível salvar a lista. Tente novamente.',
+        describeRequestError(error, {
+          fallback: 'Não foi possível salvar a lista. Tente novamente.',
+          httpStatusMessages: {
+            400: 'Os dados da lista não foram aceitos. Revise e tente novamente.',
+            404: 'Esta lista não existe mais. Atualize a tela.',
+          },
+        }),
       );
     }
   };
@@ -84,9 +89,9 @@ export function ShoppingListsScreen() {
       setDeleteError(undefined);
     } catch (error) {
       setDeleteError(
-        error instanceof Error
-          ? error.message
-          : 'Não foi possível excluir a lista. Tente novamente.',
+        describeRequestError(error, {
+          fallback: 'Não foi possível excluir a lista. Tente novamente.',
+        }),
       );
     }
   };

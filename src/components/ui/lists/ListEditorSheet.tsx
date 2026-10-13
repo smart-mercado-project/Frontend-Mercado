@@ -132,7 +132,6 @@ export function ListEditorSheet({
       name: itemName,
       quantity: itemQuantity,
       unit: itemUnit,
-      category: null,
     });
 
     if (!parsed.success) {
@@ -147,8 +146,9 @@ export function ListEditorSheet({
         ...current.items,
         {
           ...parsed.data,
+          // A draft entry has no id until the API gives it one on save.
           id: `draft-item-${Date.now()}-${current.items.length}`,
-          category: parsed.data.category ?? null,
+          position: current.items.length,
         },
       ],
     }));
@@ -224,9 +224,7 @@ export function ListEditorSheet({
               <Text numberOfLines={1} style={styles.itemName}>
                 {item.name}
               </Text>
-              <Text style={styles.itemCategory}>
-                {item.category || 'Geral'}
-              </Text>
+              <Text style={styles.itemCategory}>{item.brand || 'Geral'}</Text>
             </View>
             <Pressable
               accessibilityLabel={`Remover ${item.name}`}
