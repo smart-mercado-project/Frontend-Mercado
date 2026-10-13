@@ -306,12 +306,12 @@ export function ListEditorSheet({
                 <Text style={styles.unitLabel}>Unidade</Text>
                 <UnitPicker
                   label="Unidade"
-                  onChange={(unitId) => {
-                    const chosen = units.find((unit) => unit.id === unitId);
+                  onChange={(unitCode) => {
+                    const chosen = units.find((unit) => unit.code === unitCode);
                     if (chosen) setItemUnit(chosen.code);
                   }}
                   units={itemFormUnits}
-                  value={selectedUnit.id}
+                  value={selectedUnit.code}
                 />
               </View>
             ) : null}
