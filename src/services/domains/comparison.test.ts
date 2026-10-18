@@ -52,6 +52,17 @@ describe('listAlternatives', () => {
     }
   });
 
+  it('varies the package size with the price, so the rate holds up', async () => {
+    const alternatives = await listAlternatives(item);
+
+    for (const alternative of alternatives) {
+      const quantity = Number(alternative.packageContent?.quantity);
+      const rate = (Number(alternative.price.amount) / quantity) * 1000; // 500 g → per kg
+
+      expect(rate).toBeCloseTo(Number(alternative.comparablePrice?.amount), 1);
+    }
+  });
+
   it('ranks the cheapest package first', async () => {
     const prices = (await listAlternatives(item)).map((alternative) =>
       Number(alternative.price.amount),

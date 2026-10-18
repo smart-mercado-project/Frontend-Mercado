@@ -37,7 +37,17 @@ const BASKET_ID = 'basket';
 /** What the shopper may correct on the shelf, per option. */
 type Draft = { price: string; packageQuantity: string };
 
-const asText = (value: string | undefined) => {
+/** Money keeps both decimals, so a price reads '13,90' and never '13,9'. */
+const priceText = (value: string | undefined) => {
+  if (!value) return '';
+
+  const amount = Number(value);
+
+  return Number.isFinite(amount) ? amount.toFixed(2).replace('.', ',') : '';
+};
+
+/** Contents drop the stored padding, so '500.000000' reads as '500'. */
+const quantityText = (value: string | undefined) => {
   if (!value) return '';
 
   const amount = Number(value);
@@ -107,15 +117,17 @@ export default function CompareScreen() {
           setAlternatives(options);
           setDrafts({
             [BASKET_ID]: {
-              price: asText(line.priceAmount),
-              packageQuantity: asText(line.packageContent?.quantity),
+              price: priceText(line.priceAmount),
+              packageQuantity: quantityText(line.packageContent?.quantity),
             },
             ...Object.fromEntries(
               options.map((option) => [
                 option.id,
                 {
-                  price: asText(option.price.amount),
-                  packageQuantity: asText(option.packageContent?.quantity),
+                  price: priceText(option.price.amount),
+                  packageQuantity: quantityText(
+                    option.packageContent?.quantity,
+                  ),
                 },
               ]),
             ),

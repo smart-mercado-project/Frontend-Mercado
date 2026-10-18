@@ -69,31 +69,31 @@ function mockAlternatives(item: CartItem): ComparisonAlternative[] {
     ? Number(item.comparablePrice.amount)
     : null;
   const comparableUnit = item.comparablePrice?.unit ?? 'kg';
+  const baseQuantity = item.packageContent
+    ? Number(item.packageContent.quantity)
+    : null;
 
+  /**
+   * Package size and price move together, so the rate an option implies is
+   * the same whether it is read from `comparablePrice` or recomputed from the
+   * price and the contents the shopper sees on screen.
+   */
   const drafts = [
-    {
-      label: 'Embalagem maior',
-      priceFactor: 1.78,
-      comparableFactor: 0.89,
-      days: 1,
-    },
-    {
-      label: 'Marca própria',
-      priceFactor: 0.82,
-      comparableFactor: 0.82,
-      days: 3,
-    },
+    { label: 'Embalagem maior', packageFactor: 2, priceFactor: 1.78, days: 1 },
+    { label: 'Marca própria', packageFactor: 1, priceFactor: 0.82, days: 3 },
     {
       label: 'Embalagem menor',
+      packageFactor: 0.5,
       priceFactor: 0.61,
-      comparableFactor: 1.22,
       days: 9,
     },
   ];
 
   return drafts.map((draft, index) => {
     const comparable =
-      baseComparable === null ? null : baseComparable * draft.comparableFactor;
+      baseComparable === null
+        ? null
+        : (baseComparable * draft.priceFactor) / draft.packageFactor;
 
     return {
       id: `mock-alt-${index + 1}`,
@@ -101,7 +101,13 @@ function mockAlternatives(item: CartItem): ComparisonAlternative[] {
       name: item.name,
       brand: draft.label,
       variant: item.variant,
-      packageContent: item.packageContent,
+      packageContent:
+        item.packageContent && baseQuantity !== null
+          ? {
+              ...item.packageContent,
+              quantity: (baseQuantity * draft.packageFactor).toFixed(6),
+            }
+          : item.packageContent,
       unit: item.unit,
       price: {
         amount: money(basePrice * draft.priceFactor),
