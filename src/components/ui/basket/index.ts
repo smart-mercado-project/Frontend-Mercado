@@ -4,6 +4,7 @@ export { BudgetSheet } from '@/components/ui/basket/BudgetSheet';
 export { CartItemCard } from '@/components/ui/basket/CartItemCard';
 export { CartItemEditSheet } from '@/components/ui/basket/CartItemEditSheet';
 export { CartItemForm } from '@/components/ui/basket/CartItemForm';
+export { CompareSheet } from '@/components/ui/basket/CompareSheet';
 export { EntryField } from '@/components/ui/basket/EntryField';
 export { EntryHeader } from '@/components/ui/basket/EntryHeader';
 export { ItemAddedSheet } from '@/components/ui/basket/ItemAddedSheet';
