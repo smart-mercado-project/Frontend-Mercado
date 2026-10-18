@@ -17,14 +17,8 @@ import {
   BudgetSheet,
   CartItemCard,
   CartItemEditSheet,
-  CompareSheet,
   EntryHeader,
 } from '@/components/ui/basket';
-import {
-  listAlternatives,
-  substituteCartItem,
-  type ComparisonAlternative,
-} from '@/services/domains/comparison';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 import type { MeasurementUnit } from '@/services/domains/referenceData';
 import {
@@ -51,12 +45,6 @@ export default function BasketScreen() {
   const [errorMessage, setErrorMessage] = useState<string>();
   const [editing, setEditing] = useState<CartItem | null>(null);
   const [budgetOpen, setBudgetOpen] = useState(false);
-  const [comparing, setComparing] = useState<CartItem | null>(null);
-  const [alternatives, setAlternatives] = useState<ComparisonAlternative[]>([]);
-  const [comparisonLoading, setComparisonLoading] = useState(false);
-  const [comparisonError, setComparisonError] = useState<string>();
-  const [substitutingId, setSubstitutingId] = useState<string | null>(null);
-  const [substituteError, setSubstituteError] = useState<string>();
 
   /**
    * Every change refetches the session, because the server owns the totals and
@@ -188,54 +176,6 @@ export default function BasketScreen() {
     }
   };
 
-  const openComparison = async (item: CartItem) => {
-    setComparing(item);
-    setAlternatives([]);
-    setSubstituteError(undefined);
-    setComparisonError(undefined);
-    setComparisonLoading(true);
-
-    try {
-      setAlternatives(await listAlternatives(item));
-    } catch (error) {
-      setComparisonError(
-        describeRequestError(error, {
-          fallback: 'Não foi possível comparar agora. Tente novamente.',
-        }),
-      );
-    } finally {
-      setComparisonLoading(false);
-    }
-  };
-
-  /**
-   * The API answers a substitution with the whole session, so the totals come
-   * from it rather than from a second request.
-   */
-  const substitute = async (alternative: ComparisonAlternative) => {
-    if (!session || !comparing) return;
-
-    setSubstitutingId(alternative.id);
-    setSubstituteError(undefined);
-
-    try {
-      setSession(await substituteCartItem(session.id, comparing, alternative));
-      setComparing(null);
-    } catch (error) {
-      setSubstituteError(
-        describeRequestError(error, {
-          fallback: 'Não foi possível trocar o item. Tente novamente.',
-          httpStatusMessages: {
-            404: 'Este item não está mais na compra. Recarregue o carrinho.',
-            409: 'A compra mudou enquanto você comparava. Recarregue e tente de novo.',
-          },
-        }),
-      );
-    } finally {
-      setSubstitutingId(null);
-    }
-  };
-
   const items = session?.items ?? [];
   // Before the first item there is no session, and so no summary to show.
   const summary: CartSummary = session?.summary ?? {
@@ -302,7 +242,12 @@ export default function BasketScreen() {
                   busy={busy}
                   item={item}
                   key={item.id}
-                  onCompare={() => void openComparison(item)}
+                  onCompare={() =>
+                    router.push({
+                      pathname: '/basket/compare',
+                      params: { itemId: item.id },
+                    })
+                  }
                   onEdit={() => setEditing(item)}
                   onRemove={() => void remove(item)}
                   units={units}
@@ -338,18 +283,6 @@ export default function BasketScreen() {
           </>
         )}
       </ScrollView>
-
-      <CompareSheet
-        alternatives={alternatives}
-        item={comparing}
-        loadError={comparisonError}
-        loading={comparisonLoading}
-        onClose={() => setComparing(null)}
-        onRetry={() => comparing && void openComparison(comparing)}
-        onSubstitute={(alternative) => void substitute(alternative)}
-        substituteError={substituteError}
-        substitutingId={substitutingId}
-      />
 
       <BudgetSheet
         budgetAmount={session?.budgetAmount}
