@@ -186,6 +186,41 @@ export async function updateCartItem(
   return data;
 }
 
+/**
+ * The purchase a finished session became. Every figure is the server's, so the
+ * completion screen shows them as they come. `remainingAmount` is the budget
+ * minus the total: null without a budget and negative once the cart passed it.
+ */
+export type PurchaseResponse = {
+  id: string;
+  sessionId: string;
+  completedAt: string;
+  currency: string;
+  budgetAmount: string | null;
+  totalAmount: string;
+  remainingAmount: string | null;
+  /** How many cart lines the purchase holds, as the server counts them. */
+  lineCount: number;
+};
+
+/** Conflicts the completion answers with, each one needing its own copy. */
+export type CompleteSessionConflict =
+  'EMPTY_CART' | 'SHOPPING_SESSION_NOT_ACTIVE' | 'CATALOG_ITEM_UNAVAILABLE';
+
+/**
+ * Records the purchase. A session already finished answers 200 with the same
+ * purchase instead of 201, so retrying after a lost response never doubles it.
+ */
+export async function completeSession(
+  sessionId: string,
+): Promise<PurchaseResponse> {
+  const { data } = await api.post<PurchaseResponse>(
+    `/api/shopping-sessions/${sessionId}/complete`,
+  );
+
+  return data;
+}
+
 export async function removeCartItem(
   sessionId: string,
   itemId: string,
