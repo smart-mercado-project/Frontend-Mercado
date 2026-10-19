@@ -242,7 +242,12 @@ export default function BasketScreen() {
                   busy={busy}
                   item={item}
                   key={item.id}
-                  onCompare={() => undefined}
+                  onCompare={() =>
+                    router.push({
+                      pathname: '/basket/compare',
+                      params: { itemId: item.id },
+                    })
+                  }
                   onEdit={() => setEditing(item)}
                   onRemove={() => void remove(item)}
                   units={units}
