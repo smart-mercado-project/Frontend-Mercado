@@ -49,6 +49,7 @@
     "start": "node .devcontainer/prepare-devtools-sandbox.mjs && expo start --host lan --port 8081",
     "start:tunnel": "node .devcontainer/prepare-devtools-sandbox.mjs && expo start --tunnel --port 8081",
     "web": "node .devcontainer/prepare-devtools-sandbox.mjs && expo start --web --port 8081",
+    "prototype": "node docs/prototype/serve.mjs",
     "doctor": "expo-doctor",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",

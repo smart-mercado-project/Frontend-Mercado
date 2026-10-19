@@ -1,0 +1,1855 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Mercadô — proposta de fluxo</title>
+<style>
+  :root{
+    /* Tokens reais do app (src/theme/colors.ts e tokens.ts) */
+    --brand:#2B0722; --brand-2:#511730; --brand-deep:#3D0F32;
+    --gold:#F8D36A; --gold-champagne:#E0D68A; --gold-deep:#BA9F45; --gold-hi:#FFE885;
+    --canvas:#FAF5E8; --muted:#F7F5F0; --raised:#FFFFFF; --inverse:#24051B; --inverse-deep:#140210;
+    --info:#F5E8E1; --info-icon:#E5D2C8;
+    --text:#24051B; --text-2:#511730; --label:#7D2947; --subtle:rgba(36,5,27,.6);
+    --on-dark:#FAF5E8; --on-dark-muted:rgba(250,245,232,.85); --on-dark-faint:rgba(250,245,232,.6);
+    --border:#EBDCD3; --border-subtle:rgba(43,7,34,.08); --field:rgba(43,7,34,.15); --nav-border:#EAE6DF;
+    --track:#42142B;
+    --ok:#28704F; --ok-bg:#E8F4EC; --warn:#946000; --warn-bg:#FFF3D5; --danger:#B42318;
+    --r-sm:10px; --r-md:14px; --r-lg:18px; --r-xl:24px; --r-2xl:32px; --r-pill:999px;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --page-bg:#E9EAF2;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){ --page-bg:#15121a; }
+  }
+  :root[data-theme="dark"]{ --page-bg:#15121a; }
+
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:var(--font); background:var(--page-bg); color:var(--text);
+    min-height:100vh; display:flex; justify-content:center; align-items:flex-start; gap:28px;
+    padding:24px 16px 40px;
+  }
+
+  /* ---------- Moldura do telefone ---------- */
+  .stage{display:flex;flex-direction:column;align-items:center;gap:14px}
+  .phone{
+    width:390px; height:844px; max-height:calc(100vh - 110px);
+    background:var(--canvas); border-radius:42px; overflow:hidden; position:relative;
+    box-shadow:0 0 0 11px #1d2430, 0 0 0 13px #343d4c, 0 28px 60px rgba(10,6,20,.45);
+    display:flex; flex-direction:column;
+  }
+  @media (max-width:900px){
+    body{display:block;padding:0}
+    .phone{width:100%;height:100vh;height:100dvh;max-height:none;border-radius:0;box-shadow:none}
+    .sidebar{display:none}
+    .stage{gap:0}
+    .stagebar{display:none}
+  }
+
+  .statusbar{
+    flex:0 0 auto; display:flex; justify-content:space-between; align-items:center;
+    padding:12px 24px 4px; font-size:13px; font-weight:700; color:var(--text);
+  }
+  .statusbar.on-dark{color:var(--on-dark)}
+  .statusbar .dots{display:flex;gap:4px;align-items:center;opacity:.9}
+  .screen{flex:1 1 auto; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; position:relative}
+  .screen::-webkit-scrollbar{width:0}
+
+  /* ---------- Blocos genéricos ---------- */
+  .topbar{
+    background:var(--brand); color:var(--on-dark); padding:14px 16px;
+    display:flex; align-items:center; gap:12px; position:sticky; top:0; z-index:5;
+  }
+  .topbar h1{font-size:16px;font-weight:800;margin:0;letter-spacing:-.4px}
+  .topbar p{margin:0;font-size:11px;line-height:16px;color:rgba(250,245,232,.75)}
+  .iconbtn{
+    width:36px;height:36px;border-radius:var(--r-md);border:0;flex:0 0 auto;
+    background:rgba(255,255,255,.1); color:var(--on-dark);
+    display:grid;place-items:center;cursor:pointer;
+  }
+  .iconbtn:active{opacity:.6}
+  .chip-cart{
+    margin-left:auto;display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.1);
+    border-radius:var(--r-pill);padding:7px 13px 7px 10px;color:var(--gold);font-weight:800;font-size:13px;
+    border:0;cursor:pointer;font-family:inherit;
+  }
+  .body{padding:20px 20px 120px;display:flex;flex-direction:column;gap:18px}
+  .eyebrow{
+    font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--label);margin:0;
+  }
+  .h2{font-size:28px;line-height:34px;font-weight:800;margin:0;letter-spacing:-.6px}
+  .h3{font-size:18px;font-weight:800;margin:0;letter-spacing:-.3px}
+  .sub{font-size:13px;line-height:19px;color:var(--subtle);margin:0}
+  .card{
+    background:var(--raised);border:1px solid var(--border-subtle);border-radius:var(--r-xl);
+    padding:18px;box-shadow:0 4px 14px rgba(43,7,34,.06);
+  }
+  .btn{
+    border:0;border-radius:var(--r-lg);min-height:52px;width:100%;font-family:inherit;
+    font-size:14px;font-weight:800;letter-spacing:.35px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:9px;
+  }
+  .btn:active{opacity:.85}
+  .btn-primary{background:var(--brand);color:var(--on-dark)}
+  .btn-gold{background:var(--gold);color:var(--text)}
+  .btn-ghost{background:var(--canvas);color:var(--text);border:1px solid var(--field);min-height:46px;font-size:13px}
+  .btn-sm{min-height:40px;font-size:13px;border-radius:var(--r-md)}
+  .field{
+    width:100%;background:var(--canvas);border:1px solid var(--field);border-radius:var(--r-md);
+    padding:14px 14px;font-family:inherit;font-size:16px;color:var(--text);
+  }
+  .field::placeholder{color:rgba(36,5,27,.38)}
+  .field:focus{outline:2px solid var(--gold-deep);outline-offset:-1px}
+  .flabel{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--label);display:block;margin:0 0 6px}
+
+  /* ---------- Barra inferior ---------- */
+  .tabbar{
+    position:absolute;left:0;right:0;bottom:0;background:var(--raised);border-top:1px solid var(--nav-border);
+    box-shadow:0 -4px 10px rgba(0,0,0,.04); height:68px; z-index:20;
+  }
+  .tabrow{display:flex;align-items:center;justify-content:space-between;height:64px;padding:0 32px}
+  .tab{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-family:inherit;padding:0}
+  .tab span{font-size:10px;line-height:15px;font-weight:700;color:var(--text)}
+  .tab[aria-selected="false"]{opacity:.4}
+  .fab-slot{position:absolute;left:0;right:0;top:-20px;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+  .fab{
+    width:56px;height:56px;border-radius:var(--r-pill);background:var(--gold);border:2px solid var(--raised);
+    display:grid;place-items:center;box-shadow:0 6px 10px rgba(248,211,106,.6);cursor:pointer;pointer-events:auto;
+  }
+  .fab-slot span{font-size:10px;line-height:15px;font-weight:800;padding-top:2px;color:var(--text)}
+
+  /* ---------- Cabeçalho de orçamento ---------- */
+  .budget{background:var(--brand-2);border-bottom:1px solid var(--brand-deep);padding:14px 20px 22px;color:var(--on-dark)}
+  .budget .row{display:flex;justify-content:space-between;align-items:flex-end}
+  .budget .cap{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--on-dark-faint);margin:0}
+  .budget .total{font-size:34px;font-weight:800;letter-spacing:-.85px;margin:0;color:#fff}
+  .budget .left{font-size:26px;font-weight:800;margin:0;text-align:right}
+  .budget .over{color:var(--gold)}
+  .bar{height:10px;border-radius:var(--r-pill);background:var(--track);overflow:hidden;margin-top:14px}
+  .bar i{display:block;height:100%;background:var(--gold);border-radius:var(--r-pill);transition:width .35s ease}
+  .bar i.over{background:var(--gold-deep)}
+  .budget .note{font-size:11px;line-height:16.5px;color:var(--on-dark-muted);margin:8px 0 0;display:flex;justify-content:space-between;gap:12px;align-items:center}
+  .budget .note b{color:var(--gold-champagne);font-weight:800}
+  .pill-edit{background:rgba(255,255,255,.1);border:0;border-radius:var(--r-pill);padding:5px 12px;color:var(--gold-champagne);font-weight:800;font-size:11px;cursor:pointer;font-family:inherit;flex:0 0 auto}
+
+  /* ---------- Tela de captura ---------- */
+  .capture{background:var(--inverse);padding:16px 16px 0}
+  .viewfinder{
+    position:relative;height:208px;border-radius:var(--r-xl);overflow:hidden;
+    background:
+      radial-gradient(120% 90% at 50% 0%, #3a2030 0%, #1a0714 60%, #120109 100%);
+    border:1px solid rgba(248,211,106,.3);display:grid;place-items:center;
+  }
+  .viewfinder .reticle{
+    width:72%;height:104px;border-radius:14px;border:2px solid rgba(248,211,106,.75);
+    position:relative;display:grid;place-items:center;
+  }
+  .viewfinder .reticle::after{
+    content:"";position:absolute;left:8%;right:8%;height:2px;background:var(--gold-hi);
+    box-shadow:0 0 12px var(--gold-hi);animation:scan 2.4s ease-in-out infinite;
+  }
+  @keyframes scan{0%,100%{top:14%}50%{top:82%}}
+  .barcode{display:flex;gap:3px;align-items:flex-end;height:42px;opacity:.85}
+  .barcode i{display:block;width:3px;background:var(--gold-champagne);border-radius:1px}
+  .capture .hint{color:var(--on-dark-faint);font-size:12px;text-align:center;margin:10px 0 14px}
+
+  .searchrow{display:flex;gap:8px;align-items:center}
+  .searchrow .field{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.14);color:var(--on-dark)}
+  .searchrow .field::placeholder{color:rgba(250,245,232,.42)}
+  .chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 16px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{
+    flex:0 0 auto;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:var(--on-dark);
+    border-radius:var(--r-pill);padding:9px 14px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;
+    display:flex;align-items:center;gap:6px;
+  }
+  .chip[aria-pressed="true"]{background:var(--gold);color:var(--text);border-color:var(--gold)}
+
+  .results{background:var(--canvas);border-radius:var(--r-xl) var(--r-xl) 0 0;margin-top:4px;padding:16px 16px 130px;min-height:260px}
+  .result{
+    display:flex;align-items:center;gap:12px;background:var(--raised);border:1px solid var(--border-subtle);
+    border-radius:var(--r-lg);padding:12px;width:100%;text-align:left;font-family:inherit;cursor:pointer;margin-bottom:10px;
+  }
+  .thumb{width:42px;height:42px;border-radius:var(--r-md);background:var(--info);border:1px solid var(--info-icon);display:grid;place-items:center;flex:0 0 auto}
+  .result b{display:block;font-size:14px;font-weight:800}
+  .result small{display:block;font-size:12px;color:var(--subtle);margin-top:2px}
+
+  /* ---------- Adição rápida ---------- */
+  .quickadd{
+    position:absolute;left:0;right:0;bottom:0;z-index:30;background:var(--raised);
+    border-radius:var(--r-2xl) var(--r-2xl) 0 0;padding:16px 18px 22px;
+    box-shadow:0 -12px 34px rgba(22,4,18,.28);
+    transform:translateY(110%);transition:transform .32s cubic-bezier(.2,.8,.25,1);
+  }
+  .quickadd.show{transform:translateY(0)}
+  .quickadd .grab{width:44px;height:4px;border-radius:2px;background:var(--border);margin:0 auto 14px}
+  .qa-head{display:flex;gap:12px;align-items:center;margin-bottom:14px}
+  .qa-head b{font-size:15px;font-weight:800;display:block}
+  .qa-head small{font-size:12px;color:var(--subtle)}
+  .tag-ok{font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--ok);background:var(--ok-bg);border-radius:var(--r-pill);padding:4px 9px;margin-left:auto;flex:0 0 auto}
+  .tag-new{color:var(--warn);background:var(--warn-bg)}
+  .qa-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;align-items:end}
+  .stepper{display:flex;align-items:center;gap:8px;background:var(--canvas);border:1px solid var(--field);border-radius:var(--r-md);padding:6px}
+  .stepper button{width:34px;height:34px;border-radius:9px;border:1px solid var(--field);background:var(--raised);font-size:18px;font-weight:800;cursor:pointer;color:var(--text);font-family:inherit;line-height:1}
+  .stepper span{flex:1;text-align:center;font-size:16px;font-weight:800}
+  .qa-foot{display:flex;align-items:center;justify-content:space-between;margin:14px 0 12px;font-size:12px;color:var(--subtle)}
+  .qa-foot b{font-size:16px;color:var(--text)}
+  .linkbtn{background:none;border:0;color:var(--label);font-weight:800;font-size:12px;cursor:pointer;font-family:inherit;padding:8px 0;text-decoration:underline;text-underline-offset:3px}
+
+  /* ---------- Itens do carrinho ---------- */
+  .item{background:var(--raised);border:1px solid var(--border-subtle);border-radius:var(--r-xl);padding:16px;margin-bottom:12px}
+  .item .top{display:flex;gap:12px;align-items:flex-start}
+  .item b{font-size:16px;font-weight:800;display:block}
+  .item .meta{font-size:12px;line-height:16px;color:var(--subtle);margin-top:3px}
+  .item .rate{font-size:10px;font-weight:800;color:var(--label);margin-top:4px}
+  .item .price{margin-left:auto;font-size:16px;font-weight:800;white-space:nowrap}
+  .item .acts{display:flex;gap:8px;border-top:1px solid var(--border-subtle);margin-top:12px;padding-top:10px}
+  .item .acts button{flex:1;min-height:38px;border-radius:var(--r-md);border:1px solid var(--field);background:var(--canvas);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;color:var(--text);display:flex;align-items:center;justify-content:center;gap:6px}
+
+  .empty{text-align:center;padding:38px 10px;display:flex;flex-direction:column;align-items:center;gap:10px}
+  .empty .ico{width:68px;height:68px;border-radius:var(--r-pill);background:var(--info);display:grid;place-items:center;border:1px solid var(--info-icon)}
+
+  .toast{
+    position:absolute;left:16px;right:16px;bottom:84px;z-index:40;background:var(--inverse);color:var(--on-dark);
+    border-radius:var(--r-lg);padding:13px 16px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:10px;
+    box-shadow:0 12px 28px rgba(10,2,8,.4);opacity:0;transform:translateY(14px);pointer-events:none;transition:.26s ease;
+  }
+  .toast.show{opacity:1;transform:translateY(0)}
+  .toast b{color:var(--gold)}
+
+  .seg{display:flex;gap:8px;background:var(--muted);padding:5px;border-radius:var(--r-md);border:1px solid var(--border-subtle)}
+  .seg button{flex:1;border:0;background:none;padding:10px;border-radius:10px;font-family:inherit;font-weight:800;font-size:12px;color:var(--subtle);cursor:pointer}
+  .seg button[aria-pressed="true"]{background:var(--raised);color:var(--text);box-shadow:0 2px 6px rgba(43,7,34,.08)}
+
+  .sugs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .sug{background:var(--info);border:1px solid var(--info-icon);border-radius:var(--r-pill);padding:8px 13px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;color:var(--text)}
+  .sug[aria-pressed="true"]{background:var(--gold);border-color:var(--gold-deep)}
+
+  .rowlink{display:flex;align-items:center;gap:12px;width:100%;background:var(--canvas);border:1px solid var(--field);border-radius:var(--r-md);padding:14px;font-family:inherit;cursor:pointer;text-align:left}
+  .rowlink b{font-size:14px;font-weight:800;flex:1}
+
+  .tile{background:var(--muted);border:1px solid var(--border-subtle);border-radius:var(--r-lg);padding:14px;display:flex;flex-direction:column;gap:9px;align-items:flex-start;cursor:pointer;font-family:inherit;text-align:left}
+  .tile .ic{width:38px;height:38px;border-radius:var(--r-pill);background:var(--info);display:grid;place-items:center;border:1px solid var(--info-icon)}
+  .tile b{font-size:13px;font-weight:800}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+  .listcard{background:var(--raised);border:1px solid var(--border);border-radius:var(--r-xl);padding:16px;margin-bottom:12px}
+  .listcard .tags{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+  .listcard .tags i{font-style:normal;font-size:11px;font-weight:700;background:var(--muted);border:1px solid var(--border-subtle);border-radius:var(--r-pill);padding:5px 10px;color:var(--text-2)}
+
+  .checkrow{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--border-subtle)}
+  .checkbox{width:24px;height:24px;border-radius:8px;border:2px solid var(--field);display:grid;place-items:center;flex:0 0 auto;cursor:pointer;background:var(--raised)}
+  .checkbox[aria-checked="true"]{background:var(--ok);border-color:var(--ok)}
+  .checkrow.done b{text-decoration:line-through;opacity:.45}
+
+  /* ---------- Perfil ---------- */
+  .avatar{width:54px;height:54px;border-radius:var(--r-pill);background:var(--brand);color:var(--gold);display:grid;place-items:center;font-weight:800;font-size:18px;flex:0 0 auto}
+  .prefrow{display:flex;align-items:center;gap:12px;padding:15px 18px;border-bottom:1px solid var(--border-subtle);width:100%;background:none;border-left:0;border-right:0;border-top:0;font-family:inherit;text-align:left}
+  .prefrow b{font-size:14px;font-weight:700;display:block;color:var(--text)}
+  .prefrow small{font-size:11.5px;color:var(--subtle);display:block;margin-top:2px}
+  .linkrow{cursor:pointer}
+  .valuebtn{background:var(--info);border:1px solid var(--info-icon);border-radius:var(--r-pill);padding:8px 14px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;color:var(--text)}
+  .switch{width:46px;height:27px;border-radius:999px;border:0;background:var(--border);position:relative;cursor:pointer;flex:0 0 auto;transition:background .2s}
+  .switch i{position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .2s}
+  .switch[aria-checked="true"]{background:var(--ok)}
+  .switch[aria-checked="true"] i{left:22px}
+
+  /* ---------- Listas / variações ---------- */
+  .varrow{display:flex;gap:8px;overflow-x:auto;padding-top:12px;margin-top:10px;border-top:1px solid var(--border-subtle);scrollbar-width:none}
+  .varrow::-webkit-scrollbar{display:none}
+  .varrow .sug{flex:0 0 auto}
+
+  /* ---------- Carregando, erro e offline ---------- */
+  .skel{
+    background:linear-gradient(90deg,var(--muted) 25%,#efe9e2 50%,var(--muted) 75%);
+    background-size:200% 100%;animation:shimmer 1.3s linear infinite;
+    border-radius:var(--r-xl);margin-bottom:12px;border:1px solid var(--border-subtle);
+  }
+  @keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+  .errorbox{
+    text-align:center;padding:30px 16px;display:flex;flex-direction:column;align-items:center;gap:8px;
+    background:var(--raised);border:1px solid var(--border);border-radius:var(--r-xl);
+  }
+  .errorbox-ic{display:grid;place-items:center;width:46px;height:46px;border-radius:999px;background:var(--statusdanger-bg,#FDECEB);color:var(--danger);margin-bottom:2px}
+  .errorbox b{font-size:16px;font-weight:800}
+  .errorbox p{margin:0;max-width:260px;font-size:12.5px;line-height:18px;color:var(--subtle)}
+  .netbar{
+    display:flex;align-items:center;gap:9px;padding:9px 16px;font-size:11.5px;line-height:16px;font-weight:600;
+    background:var(--warn-bg);color:var(--warn);border-bottom:1px solid rgba(148,96,0,.18);
+  }
+  .netbar b{font-weight:800}
+  .netbar.syncing{background:var(--info);color:var(--label);border-bottom-color:var(--info-icon)}
+  .inlineerr{
+    display:flex;align-items:flex-start;gap:8px;margin:0 0 12px;padding:10px 12px;
+    background:var(--statusdanger-bg,#FDECEB);border-radius:var(--r-sm);
+    color:var(--danger);font-size:12px;line-height:17px;font-weight:600;
+  }
+  .btn[disabled]{opacity:.6;cursor:default}
+  .pendtag{
+    font-size:9px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;
+    background:var(--info);color:var(--label);border-radius:999px;padding:3px 7px;margin-left:6px;
+  }
+
+  /* Estouro do teto: visível, nunca bloqueante. */
+  .overline{
+    display:flex;align-items:center;gap:7px;margin:10px 0 0;padding:8px 10px;
+    background:rgba(248,211,106,.14);border:1px solid rgba(248,211,106,.35);border-radius:var(--r-sm);
+    color:var(--gold);font-size:11.5px;font-weight:700;line-height:16px;
+  }
+
+  /* ---------- Câmera sem permissão ---------- */
+  .denied{
+    border:1.5px dashed rgba(248,211,106,.45);border-radius:var(--r-xl);padding:22px 18px;text-align:center;
+    background:rgba(255,255,255,.04);margin-bottom:14px;
+  }
+  .denied-ic{display:grid;place-items:center;width:46px;height:46px;margin:0 auto 10px;border-radius:999px;background:rgba(248,211,106,.12);border:1px solid rgba(248,211,106,.35);color:var(--gold)}
+  .denied b{display:block;color:var(--on-dark);font-size:15px;font-weight:800;margin-bottom:6px}
+  .denied p{margin:0 auto;max-width:280px;font-size:12.5px;line-height:18px;color:var(--on-dark-faint)}
+  .denied-acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+
+  /* ---------- Controles do protótipo ---------- */
+  .simrow{display:flex;gap:7px;flex-wrap:wrap}
+  .navbtn.sim{font-size:11px;padding:6px 11px}
+  .simdiv{
+    width:100%;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;
+    color:rgba(255,255,255,.45);padding:6px 2px 2px;border-top:1px solid rgba(255,255,255,.14);margin-top:4px;
+  }
+
+  /* ---------- Resumo de gastos na Home ---------- */
+  .statscard{
+    display:block;width:100%;text-align:left;font-family:inherit;cursor:pointer;
+    background:var(--raised);border:1px solid var(--border-subtle);border-radius:var(--r-xl);
+    padding:16px 18px;box-shadow:0 4px 14px rgba(43,7,34,.06);
+  }
+  .statscard:active{opacity:.9}
+  .statshead{display:flex;align-items:center;gap:10px;color:var(--text)}
+  .statshead b{font-size:20px;font-weight:800;letter-spacing:-.4px;display:block;margin-top:2px}
+  .statshead small{font-size:11.5px;font-weight:600;color:var(--subtle)}
+  .spark{display:flex;align-items:flex-end;gap:7px;height:52px;margin:14px 0 10px}
+  .spark .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
+  .spark i{display:block;width:100%;background:var(--gold);border-radius:5px 5px 2px 2px}
+  .spark .col:last-child i{background:var(--brand-2)}
+  .spark small{font-size:9px;color:var(--subtle);font-weight:700}
+  .statsfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11.5px;color:var(--subtle);border-top:1px solid var(--border-subtle);padding-top:10px}
+  .statsfoot b{color:var(--ok);font-weight:800}
+  .statsfoot .up{color:var(--danger);font-weight:800}
+
+  /* ---------- Histórico ---------- */
+  .chart{display:flex;align-items:flex-end;gap:10px;height:120px;margin-top:16px}
+  .chart .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+  .chart i{display:block;width:100%;background:linear-gradient(180deg,var(--gold) 0%, var(--gold-deep) 100%);border-radius:7px 7px 3px 3px}
+  .chart small{font-size:10px;color:var(--subtle);font-weight:700}
+
+  /* ---------- Comparador ---------- */
+  .cmp{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--border-subtle);position:relative}
+  .cmp:last-of-type{border-bottom:0}
+  .cmp b{display:block;font-size:14px;font-weight:800}
+  .cmp small{display:block;font-size:11.5px;color:var(--subtle);margin-top:2px}
+  .cmp.best{background:var(--ok-bg);margin:0 -18px;padding:13px 18px;border-radius:var(--r-md);border-bottom:0}
+  .best-tag{position:absolute;top:-7px;right:14px;background:var(--ok);color:#fff;font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;border-radius:999px;padding:3px 8px}
+
+  /* ---------- Autenticação ---------- */
+  .auth{
+    min-height:100%;padding:22px 22px 60px;display:flex;flex-direction:column;align-items:center;
+    background:radial-gradient(120% 70% at 50% -10%, #5d1b38 0%, var(--brand) 55%, var(--inverse-deep) 100%);
+  }
+  .auth-back{position:absolute;left:16px;top:52px;z-index:3}
+  .auth-brand{display:flex;align-items:center;gap:9px;color:var(--gold);margin:22px 0 22px}
+  .auth-brand b{font-size:24px;font-weight:800;color:var(--on-dark);letter-spacing:-.5px}
+  .auth-mark{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--r-md);background:rgba(248,211,106,.14);border:1px solid rgba(248,211,106,.35)}
+  .auth-card{
+    width:100%;background:var(--raised);border-radius:var(--r-2xl);padding:24px 20px;
+    box-shadow:0 22px 46px rgba(8,2,8,.42);
+  }
+  .auth-foot{margin:18px 0 0;font-size:13px;color:var(--on-dark-muted);display:flex;gap:6px;align-items:center}
+  .auth-foot .linkbtn{color:var(--gold);font-size:13px}
+  .authrow{display:flex;align-items:center;justify-content:space-between;margin-top:14px;gap:10px}
+  .checkline{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--text-2)}
+  .checkline .checkbox{width:20px;height:20px;border-radius:6px;background:var(--ok);border-color:var(--ok)}
+  .pwrap{position:relative}
+  .pwrap .field{padding-right:78px}
+  .pweye{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--label);font-weight:800;font-size:11px;cursor:pointer;font-family:inherit;text-transform:uppercase;letter-spacing:.4px}
+  .pwbar{height:5px;border-radius:999px;background:var(--border);margin-top:9px;overflow:hidden}
+  .pwbar i{display:block;height:100%;background:var(--ok);border-radius:999px;transition:width .3s}
+  .otp{display:flex;gap:8px;margin:18px 0 20px}
+  .otpbox{
+    flex:1;min-width:0;aspect-ratio:1/1.15;text-align:center;font-size:22px;font-weight:800;color:var(--text);
+    background:var(--canvas);border:1.5px solid var(--field);border-radius:var(--r-md);font-family:inherit;padding:0;
+  }
+  .otpbox:focus{outline:2px solid var(--gold-deep);outline-offset:-1px;background:#fff}
+  .ring-sm{width:72px;height:72px;margin:0 auto;border-radius:var(--r-pill);background:rgba(40,112,79,.1);border:2px solid var(--ok);display:grid;place-items:center}
+  .ring-sm svg{stroke:var(--ok) !important;width:34px;height:34px}
+
+  .success{background:linear-gradient(180deg,var(--brand) 0%, var(--brand-2) 100%);color:var(--on-dark);min-height:100%;padding:36px 24px 120px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px}
+  .success .ring{width:92px;height:92px;border-radius:var(--r-pill);background:rgba(248,211,106,.16);border:2px solid var(--gold);display:grid;place-items:center}
+  .success h2{font-size:28px;font-weight:800;margin:6px 0 0;letter-spacing:-.6px}
+  .success p{margin:0;color:var(--on-dark-muted);font-size:14px;line-height:21px}
+  .stat{display:flex;justify-content:space-between;width:100%;padding:13px 0;border-bottom:1px solid rgba(250,245,232,.12);font-size:14px}
+  .stat b{font-weight:800}
+
+  /* ---------- Notas / barra lateral ---------- */
+  .stagebar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:390px}
+  .navbtn{border:1px solid rgba(130,120,150,.35);background:rgba(255,255,255,.65);color:#2c2740;border-radius:var(--r-pill);padding:7px 13px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
+  .navbtn[aria-pressed="true"]{background:var(--brand);color:#fff;border-color:var(--brand)}
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]) .navbtn{background:rgba(255,255,255,.08);color:#ded8ea;border-color:rgba(255,255,255,.18)}
+  }
+  .sidebar{width:340px;flex:0 0 auto;position:sticky;top:24px;max-height:calc(100vh - 60px);overflow:auto}
+  .panel{background:rgba(255,255,255,.75);border:1px solid rgba(120,110,145,.22);border-radius:18px;padding:18px;color:#241f33;margin-bottom:14px}
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]) .panel{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12);color:#e6e1f0}
+  }
+  .panel h3{margin:0 0 10px;font-size:15px}
+  .panel ul{margin:0;padding-left:18px;font-size:13px;line-height:20px}
+  .panel li{margin-bottom:7px}
+  .panel .kpi{display:flex;gap:10px;margin:12px 0 2px}
+  .kpibox{flex:1;background:rgba(43,7,34,.06);border-radius:12px;padding:10px;text-align:center}
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]) .kpibox{background:rgba(255,255,255,.07)}
+  }
+  .kpibox b{display:block;font-size:22px;font-weight:800;line-height:1.1}
+  .kpibox small{font-size:11px;opacity:.7}
+  .was{color:#9a3b3b}.now{color:#1f7a52}
+  .hidden{display:none !important}
+
+  /* Seletor de telas: barra no desktop, botão flutuante no celular */
+  .fabmenu,.sheetnav{display:none}
+  @media (max-width:900px){
+    .stagebar{display:none !important}
+    /* Fica na faixa decorativa de status, longe de qualquer controle do app */
+    .fabmenu{
+      display:block;position:fixed;right:6px;top:4px;z-index:90;
+      width:30px;height:30px;border-radius:999px;border:0;cursor:pointer;
+      background:rgba(120,120,140,.28);color:currentColor;
+      font-size:13px;line-height:1;font-family:inherit;opacity:.65;
+    }
+    .sheetnav{
+      display:none;position:fixed;left:12px;right:12px;top:40px;z-index:90;
+      background:#1d2430;border-radius:18px;padding:12px;gap:8px;flex-wrap:wrap;
+      box-shadow:0 14px 34px rgba(0,0,0,.4);
+    }
+    .sheetnav.open{display:flex}
+    .sheetnav .navbtn{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)}
+    .sheetnav .navbtn[aria-pressed="true"]{background:var(--gold);color:var(--text);border-color:var(--gold)}
+  }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="phone">
+    <div class="statusbar" id="statusbar">
+      <span>17:30</span>
+      <span class="dots">
+        <svg width="15" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5.5 5.5 0 0 1 7 0M12 20h.01"/></svg>
+        <b style="font-size:11px">5G</b>
+        <svg width="20" height="12" viewBox="0 0 26 14" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="1" y="1" width="20" height="12" rx="3.5"/><rect x="3" y="3" width="13" height="8" rx="2" fill="currentColor" stroke="none"/><path d="M23.5 5.5v3" stroke-linecap="round"/></svg>
+      </span>
+    </div>
+    <div id="netbar"></div>
+    <div class="screen" id="screen"></div>
+    <div id="tabbar"></div>
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <div class="stagebar" id="stagebar"></div>
+</div>
+
+<div class="sheetnav" id="sheetnav"></div>
+<button class="fabmenu" id="fabmenu" aria-label="Trocar de tela" onclick="document.getElementById('sheetnav').classList.toggle('open')">☰</button>
+
+<aside class="sidebar">
+  <div class="panel">
+    <h3>O que muda nesta tela</h3>
+    <div id="notes"></div>
+  </div>
+  <div class="panel">
+    <h3>Simular estado</h3>
+    <p style="font-size:12px;line-height:18px;opacity:.75;margin:0 0 10px">
+      Controles do protótipo, não do produto.</p>
+    <div class="simrow" id="simrow"></div>
+  </div>
+  <div class="panel">
+    <h3>Superfícies por tarefa</h3>
+    <div class="kpi">
+      <div class="kpibox"><b class="was" id="kpi-was">6</b><small>hoje</small></div>
+      <div class="kpibox"><b class="now" id="kpi-now">2</b><small>proposta</small></div>
+    </div>
+    <p style="font-size:12px;line-height:18px;opacity:.8;margin:10px 0 0" id="kpi-label">
+      Adicionar um produto digitando.
+    </p>
+  </div>
+</aside>
+
+<script>
+/* ============================================================
+   Estado do protótipo
+   ============================================================ */
+const BRL = n => 'R$ ' + n.toFixed(2).replace('.', ',');
+
+const state = {
+  screen: 'home',
+  budget: 300,
+  items: [
+    { name:'Arroz agulhinha', brand:'Tio João', pack:'5 kg', qty:1, price:28.90, rate:'R$ 5,78 por kg', checked:true },
+    { name:'Café torrado e moído', brand:'Pilão • Extraforte', pack:'500 g', qty:2, price:13.90, rate:'R$ 27,80 por kg', checked:true },
+    { name:'Leite integral', brand:'Italac', pack:'1 L', qty:6, price:4.79, rate:'R$ 4,79 por L', checked:false },
+  ],
+  qa: null,          // produto na adição rápida
+  qaQty: 1,
+  qaPrice: '',
+  manual: false,     // formulário manual aberto
+  query: '',
+  showPw: false,     // senha visível
+  otp: [],           // dígitos do código
+  net: 'online',     // 'online' | 'offline'
+  loading: false,
+  error: false,
+  saving: false,
+  qaError: null,     // falha ao adicionar, sem perder o que foi digitado
+  pending: 0,        // itens salvos no aparelho esperando subir
+  camera: 'live',    // 'live' | 'denied'
+  qaName: '',        // nome digitado para produto sem cadastro
+  sheet: null,       // folha aberta sobre o carrinho: 'budget' | índice do item
+  hist: 'recibos',   // aba do histórico
+  newList: ['Arroz agulhinha','Café torrado'],
+  warnOver: true,
+  camFirst: true,
+};
+
+/** "Sem teto" é um estado de verdade, não um número gigante. */
+const hasBudget = () => state.budget > 0 && state.budget < 999999;
+const total = () => state.items.reduce((s,i) => s + i.price * i.qty, 0);
+const count = () => state.items.reduce((s,i) => s + i.qty, 0);
+
+const CATALOG = [
+  { name:'Café torrado e moído', brand:'Pilão • Extraforte', pack:'500 g', price:13.90, rate:'R$ 27,80 por kg' },
+  { name:'Café em cápsulas',     brand:'3 Corações',        pack:'10 un',  price:19.90, rate:'R$ 1,99 por un' },
+  { name:'Café solúvel',         brand:'Nescafé',           pack:'160 g',  price:17.50, rate:'R$ 109,37 por kg' },
+];
+
+/* ============================================================
+   Ícones
+   ============================================================ */
+const I = {
+  back:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
+  basket:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11h14l-1.2 8.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 11Z"/><path d="m9 11-1-5M15 11l1-5"/></svg>',
+  home:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5Z"/></svg>',
+  cart:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h2.2l2.3 11.4a1.6 1.6 0 0 0 1.6 1.3h8.7a1.6 1.6 0 0 0 1.6-1.3L20 7H5.4"/></svg>',
+  user:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  plus:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  search:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>',
+  keyboard:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>',
+  clock:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  list:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+  pen:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  scale:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 7h10M5 21h14"/><path d="m7 7-4 7h8ZM17 7l-4 7h8Z"/></svg>',
+  trash:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
+  chev:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+  check:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>',
+  flag:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7D2947" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h10l-1.5 3L15 10H5"/></svg>',
+  flagAlert:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>',
+  checkbig:'<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#F8D36A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5.5 5.5L20 7"/></svg>',
+  box:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7D2947" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 9-5 9 5v8l-9 5-9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>',
+  target:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/></svg>',
+};
+
+const bars = () => Array.from({length:11}, () =>
+  `<i style="height:${28 + Math.round(Math.random()*14)}px"></i>`).join('');
+
+/* ============================================================
+   Telas
+   ============================================================ */
+const screens = {};
+
+/* ============================================================
+   Estados de sistema: carregando, erro e offline
+   ============================================================ */
+
+/** Esqueleto no formato do conteúdo que vem, para a tela não saltar. */
+const skelLines = (n, h = 76) =>
+  Array.from({length:n}, () => `<div class="skel" style="height:${h}px"></div>`).join('');
+
+const errorState = (what, onRetry = 'retry()') => `
+  <div class="errorbox">
+    <span class="errorbox-ic">${I.flagAlert}</span>
+    <b>Não deu para carregar ${what}</b>
+    <p>Pode ser a sua conexão ou o servidor. Seus dados continuam salvos.</p>
+    <button class="btn btn-ghost" style="width:auto;padding:0 20px;margin-top:4px" onclick="${onRetry}">
+      Tentar de novo
+    </button>
+  </div>
+`;
+
+/**
+ * No mercado o sinal cai. A compra não pode parar por isso: os itens entram
+ * no aparelho e sobem depois, então a barra informa em vez de bloquear.
+ */
+const netBar = () => {
+  if (state.net === 'online') {
+    return state.pending > 0
+      ? `<div class="netbar syncing">${I.clock} Sincronizando ${state.pending} ${state.pending===1?'item':'itens'}…</div>`
+      : '';
+  }
+  return `<div class="netbar">
+    ${I.flagAlert} <span><b>Sem conexão.</b> Pode continuar: os itens ficam no aparelho e sobem depois.</span>
+  </div>`;
+};
+
+/* Resumo de gastos: o sinal fica na Home, o aprofundamento no Histórico. */
+const statsBlock = () => `
+  <button class="statscard" onclick="go('history')">
+    <div class="statshead">
+      <span style="flex:1">
+        <p class="eyebrow">Seus gastos</p>
+        <b>R$ 273,80 <small>por compra, em média</small></b>
+      </span>
+      ${I.chev}
+    </div>
+    <div class="spark">
+      ${[62,48,75,55,83,70].map((h,i) => `
+        <span class="col"><i style="height:${h}%"></i><small>${['mai','jun','jul','ago','set','out'][i]}</small></span>`).join('')}
+    </div>
+    <div class="statsfoot">
+      <span><b>5 de 6</b> compras dentro do teto</span>
+      <span class="up">Café +14%</span>
+    </div>
+  </button>
+`;
+
+/* ---------- Home ---------- */
+screens.home = () => `
+  <div class="topbar">
+    <span style="color:var(--gold)">${I.basket}</span>
+    <h1 style="font-size:19px">Mercadô</h1>
+    <button class="chip-cart" onclick="go('cart')">${I.cart} ${BRL(total())}</button>
+  </div>
+  <div class="body">
+    <div>
+      <h2 class="h2">Olá, Carlos</h2>
+      <p class="sub">Acompanhe seus gastos em tempo real.</p>
+    </div>
+
+    <div class="card" style="padding:0;overflow:hidden">
+      <div style="background:var(--brand-2);color:var(--on-dark);padding:16px 18px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <p class="eyebrow" style="color:var(--on-dark-faint)">Em andamento</p>
+          <span style="font-size:11px;font-weight:800;background:rgba(255,255,255,.12);border-radius:999px;padding:4px 10px">${count()} itens</span>
+        </div>
+        <p style="margin:8px 0 0;font-size:32px;font-weight:800;letter-spacing:-.8px">${BRL(total())}</p>
+        ${hasBudget() ? `
+          <p style="margin:2px 0 0;font-size:12px;color:var(--on-dark-faint)">
+            do teto de <b style="color:var(--gold-champagne)">${BRL(state.budget)}</b></p>
+          <div class="bar" style="margin-top:12px">
+            <i class="${total() > state.budget ? 'over' : ''}" style="width:${Math.min(100, total()/state.budget*100)}%"></i>
+          </div>
+          ${total() > state.budget ? `
+            <p class="overline">${I.flagAlert} ${BRL(total()-state.budget)} acima do teto — você escolhe se continua.</p>` : ''}`
+        : `<p style="margin:2px 0 0;font-size:12px;color:var(--on-dark-faint)">Sem teto definido para esta compra.</p>`}
+      </div>
+      <div style="padding:14px 18px 18px">
+        <button class="btn btn-primary" onclick="go('add')">${I.plus} Continuar comprando</button>
+      </div>
+    </div>
+
+    <div>
+      <h3 class="h3" style="margin-bottom:12px">Ações rápidas</h3>
+      <div class="grid2">
+        <button class="tile" onclick="go('add')"><span class="ic">${I.target}</span><b>Escanear produto</b></button>
+        <button class="tile" onclick="goAdd(true)"><span class="ic">${I.keyboard}</span><b>Digitar produto</b></button>
+        <button class="tile" onclick="go('lists')"><span class="ic">${I.list}</span><b>Minhas listas</b></button>
+        <button class="tile" onclick="go('review')"><span class="ic">${I.flag}</span><b>Finalizar compra</b></button>
+      </div>
+    </div>
+
+    ${statsBlock()}
+  </div>
+`;
+
+/* ---------- Nova compra ---------- */
+screens.nova = () => `
+  <div class="topbar">
+    <button class="iconbtn" onclick="go('home')">${I.back}</button>
+    <div><h1>Nova compra</h1><p>defina o ponto de partida</p></div>
+  </div>
+  <div class="body">
+    <div class="card">
+      <p class="eyebrow">Nova compra</p>
+      <h2 class="h2" style="margin:4px 0 6px">Defina seu ponto de partida.</h2>
+      <p class="sub">Um teto e uma lista ajudam, mas nenhum é obrigatório.</p>
+
+      <div style="margin-top:20px">
+        <label class="flabel">Teto de gastos</label>
+        <input class="field" style="font-size:24px;font-weight:800" value="${BRL(state.budget)}" readonly />
+        <div class="sugs">
+          ${[150,250,300,350].map(v => `<button class="sug" aria-pressed="${state.budget===v}" onclick="setBudget(${v})">R$ ${v}</button>`).join('')}
+          <button class="sug" aria-pressed="${state.budget===0}" onclick="setBudget(0)">Sem teto</button>
+        </div>
+      </div>
+
+      <div style="margin-top:20px">
+        <label class="flabel">Lista de compras</label>
+        <button class="rowlink" onclick="go('lists')">
+          <span class="thumb" style="width:34px;height:34px">${I.list}</span>
+          <b>Selecionar uma lista</b>${I.chev}
+        </button>
+      </div>
+    </div>
+
+    <button class="btn btn-primary" onclick="go('add')">Iniciar compra ${I.chev}</button>
+    <button class="linkbtn" style="align-self:center" onclick="go('add')">Pular e só adicionar produtos</button>
+  </div>
+`;
+
+/* ---------- Adicionar produto (a tela central) ---------- */
+screens.add = () => `
+  <div class="topbar">
+    <button class="iconbtn" onclick="go('cart')">${I.back}</button>
+    <div><h1>Adicionar produto</h1><p>câmera, busca e digitação juntas</p></div>
+    <button class="chip-cart" onclick="go('cart')">${I.cart} ${BRL(total())}</button>
+  </div>
+
+  <div class="capture">
+    ${state.camera === 'denied' ? cameraDenied() : `
+      <div class="viewfinder">
+        <div class="reticle"><div class="barcode">${bars()}</div></div>
+      </div>
+      <p class="hint">Aponte para o código de barras — ou use a busca abaixo.</p>`}
+
+    <div class="searchrow">
+      <input class="field" id="q" placeholder="Nome ou código de barras" value="${state.query}"
+             oninput="onQuery(this.value)" />
+      <button class="iconbtn" style="width:48px;height:48px;background:var(--gold);color:var(--text)"
+              aria-label="Buscar" onclick="toast('Busque digitando — o resultado aparece abaixo')">${I.search}</button>
+    </div>
+
+    <div class="chips">
+      <button class="chip" aria-pressed="${state.manual}" onclick="toggleManual()">${I.keyboard} Sem código de barras</button>
+      <button class="chip" onclick="fromHistory()">${I.clock} Do histórico</button>
+      <button class="chip" onclick="go('lists')">${I.list} Da minha lista</button>
+    </div>
+  </div>
+
+  <div class="results">
+    ${state.manual ? manualForm() : (state.query ? resultList() : emptySearch())}
+  </div>
+
+  ${quickAdd()}
+`;
+
+/* Permissão negada não pode ser beco sem saída: a tela segue servindo. */
+const cameraDenied = () => `
+  <div class="denied">
+    <span class="denied-ic">${I.target}</span>
+    <b>Câmera sem permissão</b>
+    <p>Você ainda pode adicionar tudo por aqui: busque pelo nome, traga do histórico ou digite os dados.</p>
+    <div class="denied-acts">
+      <button class="chip" onclick="toast('Abre os ajustes do sistema')">Permitir câmera</button>
+      <button class="chip" aria-pressed="true" onclick="toggleManual()">${I.keyboard} Digitar produto</button>
+    </div>
+  </div>
+`;
+
+const emptySearch = () => `
+  <div class="empty">
+    <span class="ic" style="width:60px;height:60px;border-radius:999px;background:var(--info);display:grid;place-items:center;border:1px solid var(--info-icon)">${I.box}</span>
+    <b style="font-size:15px">Leia, busque ou digite</b>
+    <p class="sub" style="max-width:250px">Tudo acontece nesta tela: o produto lido aparece aqui embaixo para você só confirmar o preço.</p>
+  </div>
+`;
+
+const resultList = () => {
+  const hits = CATALOG.filter(p => p.name.toLowerCase().includes(state.query.toLowerCase()));
+  if (!hits.length) return `
+    <div class="empty">
+      <b style="font-size:15px">Nada no catálogo</b>
+      <p class="sub" style="max-width:250px">Sem problema: preencha os dados e siga a compra.</p>
+      <button class="btn btn-ghost" style="width:auto;padding:0 18px" onclick="toggleManual()">${I.keyboard} Preencher manualmente</button>
+    </div>`;
+  return `
+    <p class="eyebrow" style="margin-bottom:10px">${hits.length} resultado${hits.length>1?'s':''}</p>
+    ${hits.map((p,i) => `
+      <button class="result" onclick="pick(${CATALOG.indexOf(p)})">
+        <span class="thumb">${I.box}</span>
+        <span style="flex:1"><b>${p.name}</b><small>${p.brand} • ${p.pack}</small></span>
+        ${I.chev}
+      </button>`).join('')}
+    <button class="linkbtn" onclick="toggleManual()">Não é nenhum destes — preencher manualmente</button>
+  `;
+};
+
+const manualForm = () => `
+  <p class="eyebrow" style="margin-bottom:12px">Preenchimento manual</p>
+  <div style="display:flex;flex-direction:column;gap:14px">
+    <div><label class="flabel">Nome do produto *</label><input class="field" placeholder="Café torrado e moído" /></div>
+    <div class="grid2">
+      <div><label class="flabel">Marca</label><input class="field" placeholder="Pilão" /></div>
+      <div><label class="flabel">Conteúdo</label><input class="field" placeholder="500 g" /></div>
+    </div>
+    <div class="grid2">
+      <div><label class="flabel">Preço *</label><input class="field" placeholder="0,00" inputmode="decimal" /></div>
+      <div><label class="flabel">Quantidade *</label><input class="field" value="1" inputmode="decimal" /></div>
+    </div>
+    <button class="btn btn-primary" onclick="addManual()">${I.plus} Adicionar ao carrinho</button>
+    <button class="linkbtn" style="align-self:center" onclick="toggleManual()">Voltar para a busca</button>
+  </div>
+`;
+
+const quickAdd = () => {
+  const p = state.qa;
+  if (!p) return '<div class="quickadd" id="qa"></div>';
+  const line = (parseFloat(state.qaPrice.replace(',', '.')) || 0) * state.qaQty;
+  return `
+    <div class="quickadd show" id="qa">
+      <div class="grab"></div>
+      <div class="qa-head">
+        <span class="thumb">${I.box}</span>
+        <span style="flex:1">
+          ${p.unknown
+            ? `<b>Produto sem cadastro</b><small>código ${p.code} — preencha o nome</small>`
+            : `<b>${p.name}</b><small>${p.brand} • ${p.pack}</small>`}
+        </span>
+        <span class="tag-ok ${p.unknown ? 'tag-new' : ''}">${p.unknown ? 'Novo' : 'No catálogo'}</span>
+      </div>
+
+      ${p.unknown ? `
+        <div style="margin-bottom:12px">
+          <label class="flabel">Nome do produto *</label>
+          <input class="field" id="qaname" placeholder="Café torrado e moído"
+                 value="${state.qaName}" oninput="state.qaName=this.value" />
+        </div>` : ''}
+
+      <div class="qa-grid">
+        <div>
+          <label class="flabel">Preço na prateleira *</label>
+          <input class="field" id="qaprice" inputmode="decimal" placeholder="0,00" value="${state.qaPrice}"
+                 oninput="state.qaPrice=this.value;refreshQA()" autofocus />
+        </div>
+        <div>
+          <label class="flabel">Quantidade</label>
+          <div class="stepper">
+            <button onclick="qaQty(-1)">−</button><span id="qaqty">${state.qaQty}</span><button onclick="qaQty(1)">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="qa-foot">
+        <span>${p.unknown ? 'Entra na sua lista de produtos' : p.rate}</span>
+        <span>Total do item <b id="qatotal">${line ? BRL(line) : '--'}</b></span>
+      </div>
+      ${state.qaError ? `
+        <p class="inlineerr">${I.flagAlert} <span>${state.qaError} <b>O que você digitou continua aqui.</b></span></p>` : ''}
+      <button class="btn btn-gold" ${state.saving ? 'disabled' : ''} onclick="confirmQA()">
+        ${state.saving ? 'Adicionando…' : `${I.plus} Adicionar e continuar lendo`}
+      </button>
+      <div style="display:flex;gap:14px;justify-content:center;margin-top:4px">
+        ${p.unknown ? `<button class="linkbtn" onclick="toggleManual()">Preencher mais detalhes</button>` : ''}
+        <button class="linkbtn" onclick="closeQA()">Cancelar</button>
+      </div>
+    </div>`;
+};
+
+/* ============================================================
+   AUTENTICAÇÃO
+   ============================================================ */
+const authShell = (inner, back) => `
+  <div class="auth">
+    ${back ? `<button class="iconbtn auth-back" onclick="go('${back}')">${I.back}</button>` : ''}
+    <div class="auth-brand">
+      <span class="auth-mark">${I.basket}</span>
+      <b>Mercadô</b>
+    </div>
+    ${inner}
+  </div>
+`;
+
+screens.login = () => authShell(`
+  <div class="auth-card">
+    <p class="eyebrow">Bem-vindo de volta</p>
+    <h2 class="h2" style="margin:4px 0 18px">Entrar</h2>
+
+    <label class="flabel">E-mail</label>
+    <input class="field" placeholder="seuemail@exemplo.com" inputmode="email" style="margin-bottom:14px" />
+
+    <label class="flabel">Senha</label>
+    <div class="pwrap">
+      <input class="field" id="pw1" type="${state.showPw ? 'text' : 'password'}" placeholder="Sua senha" value="minhasenha" />
+      <button class="pweye" onclick="togglePw()">${state.showPw ? 'ocultar' : 'mostrar'}</button>
+    </div>
+
+    <div class="authrow">
+      <label class="checkline"><span class="checkbox" aria-checked="true">${I.check}</span> Lembrar acesso</label>
+      <button class="linkbtn" onclick="go('recover')">Esqueci a senha</button>
+    </div>
+
+    <button class="btn btn-gold" style="margin-top:18px" onclick="go('home')">Entrar ${I.chev}</button>
+  </div>
+
+  <p class="auth-foot">Não tem conta? <button class="linkbtn" onclick="go('signup')">Criar conta</button></p>
+`);
+
+screens.signup = () => authShell(`
+  <div class="auth-card">
+    <p class="eyebrow">Uma etapa só</p>
+    <h2 class="h2" style="margin:4px 0 6px">Criar sua conta</h2>
+    <p class="sub" style="margin-bottom:18px">Leva menos de um minuto.</p>
+
+    <label class="flabel">Nome</label>
+    <input class="field" placeholder="Carlos Andrade" style="margin-bottom:14px" />
+
+    <label class="flabel">E-mail</label>
+    <input class="field" placeholder="seuemail@exemplo.com" inputmode="email" style="margin-bottom:14px" />
+
+    <label class="flabel">Senha</label>
+    <div class="pwrap">
+      <input class="field" type="${state.showPw ? 'text' : 'password'}" placeholder="Mínimo de 8 caracteres" value="minhasenha" oninput="pwStrength(this.value)" />
+      <button class="pweye" onclick="togglePw()">${state.showPw ? 'ocultar' : 'mostrar'}</button>
+    </div>
+    <div class="pwbar"><i style="width:72%"></i></div>
+    <p class="sub" style="font-size:11px;margin-top:6px">Boa senha. Sem campo de confirmação: use o "mostrar" para conferir.</p>
+
+    <button class="btn btn-gold" style="margin-top:18px" onclick="go('code')">Criar conta ${I.chev}</button>
+    <p class="sub" style="font-size:11px;text-align:center;margin-top:12px">Ao continuar você aceita os termos de uso.</p>
+  </div>
+
+  <p class="auth-foot">Já tem conta? <button class="linkbtn" onclick="go('login')">Entrar</button></p>
+`, 'login');
+
+screens.code = () => authShell(`
+  <div class="auth-card">
+    <p class="eyebrow">Confirme o e-mail</p>
+    <h2 class="h2" style="margin:4px 0 6px">Digite o código</h2>
+    <p class="sub">Enviamos 6 dígitos para <b style="color:var(--text)">carlos@exemplo.com</b>.</p>
+
+    <div class="otp">
+      ${[0,1,2,3,4,5].map(i => `<input class="otpbox" maxlength="1" inputmode="numeric" value="${state.otp[i] ?? ''}" oninput="otpType(${i}, this.value)" />`).join('')}
+    </div>
+
+    <button class="btn btn-gold" onclick="go('welcome')">Confirmar ${I.chev}</button>
+    <div class="authrow" style="justify-content:center;gap:6px;margin-top:14px">
+      <span class="sub" style="font-size:12px">Não chegou?</span>
+      <button class="linkbtn" onclick="toast('Código reenviado')">Reenviar em 0:45</button>
+    </div>
+  </div>
+
+  <p class="auth-foot">Errou o e-mail? <button class="linkbtn" onclick="go('signup')">Corrigir</button></p>
+`, 'signup');
+
+screens.welcome = () => authShell(`
+  <div class="auth-card" style="text-align:center">
+    <div class="ring-sm">${I.checkbig}</div>
+    <h2 class="h2" style="margin:14px 0 6px">Conta criada</h2>
+    <p class="sub">Quer já definir um teto para a primeira compra? Dá para fazer depois, a qualquer momento.</p>
+
+    <div class="sugs" style="justify-content:center;margin:18px 0 4px">
+      ${[150,250,300,350].map(v => `<button class="sug" aria-pressed="${state.budget===v}" onclick="setBudget(${v})">R$ ${v}</button>`).join('')}
+    </div>
+
+    <button class="btn btn-gold" style="margin-top:16px" onclick="go('home')">Começar a usar ${I.chev}</button>
+    <button class="linkbtn" style="margin-top:6px" onclick="go('home')">Agora não</button>
+  </div>
+`);
+
+screens.recover = () => authShell(`
+  <div class="auth-card">
+    <p class="eyebrow">Recuperar senha</p>
+    <h2 class="h2" style="margin:4px 0 6px">Qual é o seu e-mail?</h2>
+    <p class="sub" style="margin-bottom:18px">Enviamos um código de 6 dígitos para você criar uma senha nova.</p>
+
+    <label class="flabel">E-mail cadastrado</label>
+    <input class="field" placeholder="seuemail@exemplo.com" inputmode="email" />
+
+    <button class="btn btn-gold" style="margin-top:18px" onclick="go('reset')">Enviar código ${I.chev}</button>
+  </div>
+
+  <p class="auth-foot">Lembrou? <button class="linkbtn" onclick="go('login')">Voltar ao login</button></p>
+`, 'login');
+
+screens.reset = () => authShell(`
+  <div class="auth-card">
+    <p class="eyebrow">Recuperar senha</p>
+    <h2 class="h2" style="margin:4px 0 6px">Código e nova senha</h2>
+    <p class="sub">Enviado para <b style="color:var(--text)">carlos@exemplo.com</b>.</p>
+
+    <div class="otp">
+      ${[0,1,2,3,4,5].map(i => `<input class="otpbox" maxlength="1" inputmode="numeric" value="${state.otp[i] ?? ''}" oninput="otpType(${i}, this.value)" />`).join('')}
+    </div>
+
+    <label class="flabel">Nova senha</label>
+    <div class="pwrap">
+      <input class="field" type="${state.showPw ? 'text' : 'password'}" placeholder="Mínimo de 8 caracteres" value="novasenha" />
+      <button class="pweye" onclick="togglePw()">${state.showPw ? 'ocultar' : 'mostrar'}</button>
+    </div>
+    <div class="pwbar"><i style="width:60%"></i></div>
+
+    <button class="btn btn-gold" style="margin-top:18px" onclick="afterReset()">Salvar e entrar ${I.chev}</button>
+    <button class="linkbtn" style="display:block;margin:10px auto 0" onclick="toast('Código reenviado')">Reenviar código</button>
+  </div>
+`, 'recover');
+
+/* ---------- Carrinho ---------- */
+screens.cart = () => {
+  const t = total(), capped = hasBudget(), left = state.budget - t, over = capped && left < 0;
+  return `
+  <div class="topbar">
+    <button class="iconbtn" onclick="go('home')">${I.back}</button>
+    <div><h1>Compra atual</h1><p>acompanhe o seu total</p></div>
+  </div>
+
+  <div class="budget">
+    <div class="row">
+      <div><p class="cap">Compra atual</p><p class="total">${BRL(t)}</p></div>
+      ${capped ? `
+        <div><p class="cap" style="text-align:right">${over ? 'Excedido' : 'Restante'}</p>
+             <p class="left ${over?'over':''}">${BRL(Math.abs(left))}</p></div>` : ''}
+    </div>
+    ${capped ? `<div class="bar"><i class="${over?'over':''}" style="width:${Math.min(100, t/state.budget*100)}%"></i></div>` : ''}
+    <p class="note">
+      <span>${capped
+        ? `<b>${Math.round(t/state.budget*100)}% usado.</b> ${over ? 'Você passou do teto, mas pode continuar.' : 'O teto não bloqueia a compra.'}`
+        : 'Sem teto definido para esta compra.'}</span>
+      <button class="pill-edit" onclick="state.sheet='budget';render()">${capped ? 'Editar' : 'Definir teto'}</button>
+    </p>
+  </div>
+
+  <div class="body" style="padding-top:16px">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <p class="eyebrow">Itens no carrinho</p>
+      <span style="font-size:12px;font-weight:700;color:var(--subtle)">${count()} itens</span>
+    </div>
+
+    ${state.loading ? skelLines(3, 118) : state.error ? errorState('a compra') : `
+
+    ${state.items.map((it,ix) => `
+      <div class="item">
+        <div class="top">
+          <span class="thumb">${I.box}</span>
+          <span style="flex:1">
+            <b>${it.name}${it.pending ? '<span class="pendtag">a sincronizar</span>' : ''}</b>
+            <span class="meta">${it.brand} • ${it.pack} • ${it.qty} un</span>
+            <span class="rate">${it.rate}</span>
+          </span>
+          <span class="price">${BRL(it.price*it.qty)}</span>
+        </div>
+        <div class="acts">
+          <button onclick="openEdit(${ix})">${I.pen} Editar</button>
+          <button onclick="go('compare')">${I.scale} Comparar</button>
+          <button onclick="removeItem(${ix})">${I.trash} Remover</button>
+        </div>
+      </div>`).join('')}
+
+    <button class="btn btn-primary" onclick="go('add')">${I.plus} Adicionar produto</button>
+    <button class="btn btn-gold" onclick="go('review')">Revisar e finalizar ${I.chev}</button>
+    `}
+  </div>
+
+  ${cartSheet()}`;
+};
+
+/* Edição do item e teto acontecem sobre o carrinho, sem trocar de tela. */
+function cartSheet(){
+  if (state.sheet === 'budget') {
+    return `
+      <div class="quickadd show">
+        <div class="grab"></div>
+        <h3 class="h3" style="margin-bottom:4px">Teto desta compra</h3>
+        <p class="sub" style="margin-bottom:16px">Orienta a compra e não impede nenhum item.</p>
+        <label class="flabel">Valor</label>
+        <input class="field" id="bg" inputmode="decimal" value="${state.budget}" style="font-size:20px;font-weight:800" />
+        <div class="sugs">
+          ${[80,150,250,300,350].map(v => `<button class="sug" aria-pressed="${state.budget===v}" onclick="setBudget(${v});state.sheet=null;render()">R$ ${v}</button>`).join('')}
+        </div>
+        <button class="btn btn-primary" style="margin-top:16px" onclick="saveBudget()">Salvar teto</button>
+        <div style="display:flex;gap:14px;justify-content:center;margin-top:4px">
+          <button class="linkbtn" onclick="setBudget(0);state.sheet=null;render()">Remover teto</button>
+          <button class="linkbtn" onclick="state.sheet=null;render()">Cancelar</button>
+        </div>
+      </div>`;
+  }
+
+  if (typeof state.sheet === 'number') {
+    const it = state.items[state.sheet];
+    if (!it) return '';
+    return `
+      <div class="quickadd show">
+        <div class="grab"></div>
+        <div class="qa-head">
+          <span class="thumb">${I.box}</span>
+          <span style="flex:1"><b>${it.name}</b><small>${it.brand} • ${it.pack}</small></span>
+        </div>
+        <div class="qa-grid">
+          <div>
+            <label class="flabel">Preço</label>
+            <input class="field" id="edprice" inputmode="decimal" value="${it.price.toFixed(2).replace('.',',')}" />
+          </div>
+          <div>
+            <label class="flabel">Quantidade</label>
+            <div class="stepper">
+              <button onclick="editQty(-1)">−</button><span>${it.qty}</span><button onclick="editQty(1)">+</button>
+            </div>
+          </div>
+        </div>
+        <button class="btn btn-primary" style="margin-top:16px" onclick="saveEdit()">Salvar alterações</button>
+        <div style="display:flex;gap:14px;justify-content:center;margin-top:4px">
+          <button class="linkbtn" style="color:var(--danger)" onclick="removeItem(${state.sheet});state.sheet=null;render()">Remover item</button>
+          <button class="linkbtn" onclick="state.sheet=null;render()">Cancelar</button>
+        </div>
+      </div>`;
+  }
+
+  return '';
+}
+
+/* ---------- Listas ---------- */
+screens.lists = () => `
+  <div class="topbar">
+    <button class="iconbtn" onclick="go('home')">${I.back}</button>
+    <div><h1>Suas listas</h1><p>salvas para compras</p></div>
+  </div>
+  <div class="body">
+    <div class="card" style="background:var(--brand);color:var(--on-dark);border:0">
+      <p class="eyebrow" style="color:var(--gold-champagne)">Planejamento</p>
+      <h2 class="h2" style="margin:4px 0 6px;color:#fff;font-size:24px;line-height:30px">Planeje sua próxima compra.</h2>
+      <p style="margin:0;font-size:13px;line-height:19px;color:var(--on-dark-muted)">Listas reutilizáveis viram o checklist da compra.</p>
+    </div>
+
+    <button class="rowlink" onclick="go('newlist')">
+      <span class="thumb" style="width:34px;height:34px">${I.plus}</span>
+      <b>Criar uma nova lista</b>${I.chev}
+    </button>
+
+    <p class="eyebrow">Listas salvas</p>
+
+    ${state.loading ? skelLines(2, 132) : state.error ? errorState('suas listas') : `
+
+    <div class="listcard">
+      <div style="display:flex;align-items:center;gap:10px">
+        <b style="flex:1;font-size:16px;font-weight:800">Compras da semana</b>
+        <span style="font-size:11px;color:var(--subtle)">4 itens</span>
+      </div>
+      <div class="tags"><i>Arroz</i><i>Café</i><i>Leite</i><i>Sabão em pó</i></div>
+      <button class="btn btn-gold btn-sm" onclick="go('uselist')">Usar nesta compra</button>
+    </div>
+
+    <div class="listcard">
+      <div style="display:flex;align-items:center;gap:10px">
+        <b style="flex:1;font-size:16px;font-weight:800">Compras do mês</b>
+        <span style="font-size:11px;color:var(--subtle)">5 itens</span>
+      </div>
+      <div class="tags"><i>Feijão</i><i>Óleo</i><i>Macarrão</i><i>+2</i></div>
+      <button class="btn btn-gold btn-sm" onclick="go('uselist')">Usar nesta compra</button>
+    </div>
+    `}
+  </div>
+`;
+
+/* ---------- Revisar e finalizar ---------- */
+screens.review = () => {
+  const t = total();
+  return `
+  <div class="topbar">
+    <button class="iconbtn" onclick="go('cart')">${I.back}</button>
+    <div><h1>Revisar e finalizar</h1><p>confira antes de fechar</p></div>
+  </div>
+  <div class="body">
+    <div class="card" style="text-align:center">
+      <p class="eyebrow">Total da compra</p>
+      <p style="font-size:44px;font-weight:800;letter-spacing:-1.4px;margin:4px 0 0">${BRL(t)}</p>
+      <p class="sub">${count()} itens • teto de ${BRL(state.budget)}</p>
+      <div class="bar" style="background:var(--border);margin-top:14px"><i style="width:${Math.min(100,t/state.budget*100)}%"></i></div>
+      <p class="sub" style="margin-top:8px">${t<=state.budget ? `Sobrou ${BRL(state.budget-t)} do teto.` : `Passou ${BRL(t-state.budget)} do teto.`}</p>
+    </div>
+
+    <div>
+      <p class="eyebrow" style="margin-bottom:6px">Checklist da lista</p>
+      <p class="sub" style="margin-bottom:8px">O que você planejou e ainda não pegou.</p>
+      ${state.items.map((it,ix) => `
+        <div class="checkrow ${it.checked?'done':''}">
+          <span class="checkbox" aria-checked="${it.checked}" onclick="toggleCheck(${ix})">${it.checked?I.check:''}</span>
+          <span style="flex:1"><b style="font-size:14px;font-weight:700">${it.name}</b></span>
+          <span style="font-size:13px;font-weight:800">${BRL(it.price*it.qty)}</span>
+        </div>`).join('')}
+      <div class="checkrow">
+        <span class="checkbox" aria-checked="false" onclick="toast('Item planejado que ficou de fora')"></span>
+        <span style="flex:1"><b style="font-size:14px;font-weight:700">Sabão em pó</b>
+          <small style="display:block;font-size:11px;color:var(--warn)">da lista, ainda não pego</small></span>
+        <button class="btn btn-ghost btn-sm" style="width:auto;padding:0 12px" onclick="go('add')">Adicionar</button>
+      </div>
+    </div>
+
+    <button class="btn btn-gold" onclick="go('done')">Finalizar compra ${I.chev}</button>
+    <button class="linkbtn" style="align-self:center" onclick="go('cart')">Voltar ao carrinho</button>
+  </div>`;
+};
+
+/* ---------- Concluída ---------- */
+screens.done = () => `
+  <div class="success">
+    <div class="ring">${I.checkbig}</div>
+    <h2>Compra registrada</h2>
+    <p>Seu histórico já está atualizado.</p>
+    <div style="width:100%;margin-top:18px">
+      <div class="stat"><span>Total gasto</span><b>${BRL(total())}</b></div>
+      <div class="stat"><span>Teto definido</span><b>${BRL(state.budget)}</b></div>
+      <div class="stat"><span>Economia</span><b style="color:var(--gold)">${BRL(Math.max(0,state.budget-total()))}</b></div>
+      <div class="stat"><span>Itens</span><b>${count()}</b></div>
+    </div>
+    <button class="btn btn-gold" style="margin-top:22px" onclick="reset()">Voltar ao início</button>
+    <button class="linkbtn" style="color:var(--gold-champagne)" onclick="toast('Abre o recibo no histórico')">Ver recibo</button>
+  </div>
+`;
+
+/* ---------- Home sem compra ativa (tela 07) ---------- */
+screens.home2 = () => `
+  <div class="topbar">
+    <span style="color:var(--gold)">${I.basket}</span>
+    <h1 style="font-size:19px">Mercadô</h1>
+  </div>
+  <div class="body">
+    <div>
+      <h2 class="h2">Olá, Carlos</h2>
+      <p class="sub">Nenhuma compra em andamento.</p>
+    </div>
+
+    <div class="card" style="background:var(--brand);border:0;color:var(--on-dark)">
+      <p class="eyebrow" style="color:var(--gold-champagne)">Pronto para o mercado?</p>
+      <h3 class="h3" style="color:#fff;margin:6px 0 6px;font-size:21px">Comece uma compra</h3>
+      <p style="margin:0 0 16px;font-size:13px;line-height:19px;color:var(--on-dark-muted)">
+        Defina um teto, escolha uma lista — ou simplesmente comece a escanear.</p>
+      <button class="btn btn-gold" onclick="go('nova')">Nova compra ${I.chev}</button>
+    </div>
+
+    ${statsBlock()}
+
+    <div>
+      <h3 class="h3" style="margin-bottom:12px">Ações rápidas</h3>
+      <div class="grid2">
+        <button class="tile" onclick="go('lists')"><span class="ic">${I.list}</span><b>Minhas listas</b></button>
+        <button class="tile" onclick="go('history')"><span class="ic">${I.clock}</span><b>Histórico</b></button>
+        <button class="tile" onclick="go('compare')"><span class="ic">${I.scale}</span><b>Comparar preços</b></button>
+        <button class="tile" onclick="go('profile')"><span class="ic">${I.flag}</span><b>Teto padrão</b></button>
+      </div>
+    </div>
+
+    <div>
+      <p class="eyebrow" style="margin-bottom:10px">Última compra</p>
+      <div class="item" style="margin:0">
+        <div class="top">
+          <span class="thumb">${I.clock}</span>
+          <span style="flex:1"><b>08 de setembro</b><span class="meta">23 itens • dentro do teto</span></span>
+          <span class="price">R$ 286,40</span>
+        </div>
+      </div>
+    </div>
+  </div>
+`;
+
+/* ---------- Cesta vazia (tela 10) ---------- */
+screens.empty = () => `
+  <div class="topbar">
+    <button class="iconbtn" onclick="go('home')">${I.back}</button>
+    <div><h1>Compra atual</h1><p>acompanhe o seu total</p></div>
+  </div>
+  <div class="budget">
+    <div class="row">
+      <div><p class="cap">Compra atual</p><p class="total">R$ 0,00</p></div>
+      <div><p class="cap" style="text-align:right">Restante</p><p class="left">${BRL(state.budget)}</p></div>
+    </div>
+    <div class="bar"><i style="width:0%"></i></div>
+    <p class="note"><span><b>0% usado.</b> O teto não bloqueia a compra.</span>
+      <button class="pill-edit" onclick="go('nova')">Editar</button></p>
+  </div>
+  <div class="body">
+    <div class="empty" style="padding-top:26px">
+      <span class="ic" style="width:76px;height:76px;border-radius:999px;background:var(--info);display:grid;place-items:center;border:1px solid var(--info-icon)">${I.cart}</span>
+      <b style="font-size:19px">Carrinho vazio</b>
+      <p class="sub" style="max-width:270px">Leia um código de barras, digite o produto ou traga tudo de uma lista pronta.</p>
+    </div>
+    <button class="btn btn-primary" onclick="go('add')">${I.plus} Escanear ou digitar produto</button>
+    <button class="btn btn-ghost" onclick="go('lists')">${I.list} Trazer de uma lista</button>
+    <button class="linkbtn" style="align-self:center" onclick="go('history')">Repetir itens da última compra</button>
+  </div>
+`;
+
+/* ---------- Perfil (telas 17 + 18 em uma) ---------- */
+screens.profile = () => `
+  <div class="topbar">
+    <button class="iconbtn" onclick="go('home')">${I.back}</button>
+    <div><h1>Perfil</h1><p>seus dados e preferências</p></div>
+  </div>
+  <div class="body">
+    <div class="card" style="display:flex;gap:14px;align-items:center">
+      <span class="avatar">CA</span>
+      <span style="flex:1">
+        <b style="font-size:17px;font-weight:800;display:block">Carlos Andrade</b>
+        <span class="sub">carlos@exemplo.com</span>
+      </span>
+      <button class="iconbtn" style="background:var(--muted);color:var(--text)" onclick="toast('Edição dos dados abre aqui mesmo')">${I.pen}</button>
+    </div>
+
+    <div>
+      <p class="eyebrow" style="margin-bottom:10px">Preferências de compra</p>
+      <div class="card" style="padding:0">
+        <div class="prefrow">
+          <span style="flex:1"><b>Teto padrão</b><small>sugerido ao começar uma compra</small></span>
+          <button class="valuebtn" onclick="cycleBudget()">${BRL(state.budget)}</button>
+        </div>
+        <div class="prefrow">
+          <span style="flex:1"><b>Avisar ao passar do teto</b><small>só um aviso, nunca bloqueio</small></span>
+          <button class="switch" aria-checked="${state.warnOver}" onclick="state.warnOver=!state.warnOver;render()"><i></i></button>
+        </div>
+        <div class="prefrow" style="border-bottom:0">
+          <span style="flex:1"><b>Abrir a câmera ao adicionar</b><small>desligue se preferir digitar</small></span>
+          <button class="switch" aria-checked="${state.camFirst}" onclick="state.camFirst=!state.camFirst;render()"><i></i></button>
+        </div>
+      </div>
+      <p class="sub" style="font-size:11px;margin-top:8px">Hoje o teto padrão mora numa tela separada (18). Aqui ele é uma linha que você edita no lugar.</p>
+    </div>
+
+    <div>
+      <p class="eyebrow" style="margin-bottom:10px">Conta</p>
+      <div class="card" style="padding:0">
+        <button class="prefrow linkrow" onclick="go('history')"><span style="flex:1"><b>Histórico de compras</b></span>${I.chev}</button>
+        <button class="prefrow linkrow" onclick="go('lists')"><span style="flex:1"><b>Minhas listas</b></span>${I.chev}</button>
+        <button class="prefrow linkrow" onclick="toast('Troca de senha')"><span style="flex:1"><b>Alterar senha</b></span>${I.chev}</button>
+        <button class="prefrow linkrow" style="border-bottom:0" onclick="go('login')"><span style="flex:1"><b style="color:var(--danger)">Sair da conta</b></span></button>
+      </div>
+    </div>
+  </div>
+`;
+
+/* ---------- Criar lista (tela 20) ---------- */
+screens.newlist = () => `
+  <div class="topbar">
+    <button class="iconbtn" onclick="go('lists')">${I.back}</button>
+    <div><h1>Nova lista</h1><p>monte seu checklist</p></div>
+  </div>
+  <div class="body">
+    <div class="card">
+      <label class="flabel">Nome da lista</label>
+      <input class="field" placeholder="Compras da semana" />
+      <p class="sub" style="font-size:11px;margin-top:6px">Em branco vira "Compras — 18/10/2026".</p>
+    </div>
+
+    <div class="card">
+      <label class="flabel">Adicionar item</label>
+      <div style="display:flex;gap:8px">
+        <input class="field" id="li" placeholder="Arroz, café, leite..." />
+        <button class="btn btn-gold" style="width:52px;min-height:52px" onclick="addListItem()">${I.plus}</button>
+      </div>
+      <p class="eyebrow" style="margin:14px 0 8px">Do seu histórico</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${['Arroz agulhinha','Café torrado','Leite integral','Sabão em pó','Feijão carioca'].map(n =>
+          `<button class="sug" onclick="addListItem('${n}')">+ ${n}</button>`).join('')}
+      </div>
+    </div>
+
+    <div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <p class="eyebrow">Itens na lista</p>
+        <span class="sub" style="font-size:12px">${state.newList.length}</span>
+      </div>
+      ${state.newList.length === 0
+        ? `<div class="empty" style="padding:26px 10px"><b style="font-size:15px">Lista vazia</b><p class="sub">Use a busca ou os atalhos do histórico.</p></div>`
+        : state.newList.map((n,i) => `
+          <div class="checkrow">
+            <span class="thumb" style="width:34px;height:34px">${I.box}</span>
+            <span style="flex:1"><b style="font-size:14px;font-weight:700">${n}</b></span>
+            <button class="iconbtn" style="width:32px;height:32px;background:var(--muted);color:var(--danger)" onclick="state.newList.splice(${i},1);render()">${I.trash}</button>
+          </div>`).join('')}
+    </div>
+
+    <button class="btn btn-primary" onclick="saveList()">Salvar lista</button>
+  </div>
+`;
+
+/* ---------- Usar lista na compra (telas 21 + 22) ---------- */
+screens.uselist = () => `
+  <div class="topbar">
+    <button class="iconbtn" onclick="go('lists')">${I.back}</button>
+    <div><h1>Compras da semana</h1><p>confira antes de começar</p></div>
+  </div>
+  <div class="body">
+    <div class="card" style="background:var(--info);border-color:var(--info-icon)">
+      <p style="margin:0;font-size:13px;line-height:19px">
+        Os itens viram o <b>checklist</b> desta compra. O preço você confirma na prateleira — a lista não decide por você.</p>
+    </div>
+
+    <p class="eyebrow">4 itens planejados</p>
+
+    ${[
+      {n:'Arroz agulhinha', q:'1 pacote de 5 kg', v:['Tio João 5 kg','Camil 5 kg','Prato Fino 2 kg']},
+      {n:'Café torrado', q:'2 pacotes de 500 g', v:['Pilão Extraforte','3 Corações','Melitta']},
+      {n:'Leite integral', q:'6 caixas de 1 L', v:[]},
+      {n:'Sabão em pó', q:'1 caixa de 2 kg', v:[]},
+    ].map((it,i) => `
+      <div class="item">
+        <div class="top">
+          <span class="thumb">${I.box}</span>
+          <span style="flex:1">
+            <b>${it.n}</b>
+            <span class="meta">${it.q}</span>
+            ${it.v.length ? `<span class="rate">${it.v.length} variações no seu histórico</span>` : ''}
+          </span>
+          <span class="checkbox" aria-checked="true">${I.check}</span>
+        </div>
+        ${it.v.length ? `
+          <div class="varrow">
+            ${it.v.map((v,j) => `<button class="sug" aria-pressed="${j===0}" onclick="toast('Variação escolhida: ${v}')">${v}</button>`).join('')}
+          </div>` : ''}
+      </div>`).join('')}
+
+    <button class="btn btn-gold" onclick="useList()">Começar compra com esta lista ${I.chev}</button>
+    <button class="linkbtn" style="align-self:center" onclick="go('newlist')">Editar a lista antes</button>
+  </div>
+`;
+
+/* ---------- Histórico (telas 23 a 26 em uma) ---------- */
+const HIST = {
+  geral: () => `
+    <div class="card">
+      <p class="eyebrow">Gasto nos últimos 6 meses</p>
+      <p style="font-size:30px;font-weight:800;margin:4px 0 0;letter-spacing:-.8px">R$ 1.642,80</p>
+      <p class="sub">Média de R$ 273,80 por compra.</p>
+      <div class="chart">
+        ${[62,48,75,55,83,70].map((h,i) => `
+          <span class="col"><i style="height:${h}%"></i><small>${['mai','jun','jul','ago','set','out'][i]}</small></span>`).join('')}
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card" style="padding:14px"><p class="eyebrow">Dentro do teto</p><p style="font-size:24px;font-weight:800;margin:4px 0 0">5 de 6</p></div>
+      <div class="card" style="padding:14px"><p class="eyebrow">Economia</p><p style="font-size:24px;font-weight:800;margin:4px 0 0;color:var(--ok)">R$ 212</p></div>
+    </div>`,
+  recibos: () => [
+    {d:'08 set', i:23, v:286.40, ok:true},
+    {d:'24 ago', i:18, v:214.90, ok:true},
+    {d:'11 ago', i:27, v:331.10, ok:false},
+  ].map(r => `
+    <button class="result" onclick="toast('Abre o recibo de ${r.d}')">
+      <span class="thumb">${I.clock}</span>
+      <span style="flex:1"><b>${r.d}</b><small>${r.i} itens • ${r.ok ? 'dentro do teto' : 'passou do teto'}</small></span>
+      <b style="font-size:15px">${BRL(r.v)}</b>
+    </button>`).join(''),
+  categorias: () => `
+    ${[['Mercearia',38,'#511730'],['Laticínios',22,'#7D2947'],['Limpeza',18,'#BA9F45'],['Higiene',12,'#CB9173'],['Outros',10,'#E0D68A']]
+      .map(([n,p,c]) => `
+      <div style="margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:6px">
+          <span>${n}</span><span>${p}%</span>
+        </div>
+        <div class="bar" style="background:var(--border)"><i style="width:${p}%;background:${c}"></i></div>
+      </div>`).join('')}
+    <p class="sub" style="font-size:12px">Café subiu 14% desde agosto — o maior aumento da sua cesta.</p>`,
+  comparar: () => `
+    <div class="card">
+      <div style="display:flex;gap:12px">
+        <div style="flex:1"><p class="eyebrow">08 set</p><p style="font-size:22px;font-weight:800;margin:2px 0 0">R$ 286,40</p><p class="sub" style="font-size:12px">23 itens</p></div>
+        <div style="width:1px;background:var(--border)"></div>
+        <div style="flex:1"><p class="eyebrow">24 ago</p><p style="font-size:22px;font-weight:800;margin:2px 0 0">R$ 214,90</p><p class="sub" style="font-size:12px">18 itens</p></div>
+      </div>
+      <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border-subtle)">
+        <p style="margin:0;font-size:13px">Você gastou <b style="color:var(--danger)">R$ 71,50 a mais</b>, com 5 itens a mais.</p>
+      </div>
+    </div>
+    ${[['Café torrado','+R$ 4,00',true],['Carne bovina','+R$ 38,20',true],['Arroz','−R$ 2,10',false]]
+      .map(([n,v,up]) => `
+      <div class="checkrow"><span style="flex:1"><b style="font-size:14px;font-weight:700">${n}</b></span>
+        <b style="font-size:14px;color:${up?'var(--danger)':'var(--ok)'}">${v}</b></div>`).join('')}`,
+};
+
+screens.history = () => `
+  <div class="topbar">
+    <button class="iconbtn" onclick="go('home')">${I.back}</button>
+    <div><h1>Histórico</h1><p>o que você já gastou</p></div>
+  </div>
+  <div class="body">
+    <div class="seg">
+      ${[['recibos','Recibos'],['categorias','Categorias'],['comparar','Comparar']]
+        .map(([k,l]) => `<button aria-pressed="${state.hist===k}" onclick="state.hist='${k}';render()">${l}</button>`).join('')}
+    </div>
+    ${state.loading ? skelLines(3, 72) : state.error ? errorState('o histórico') : HIST[state.hist]()}
+  </div>
+`;
+
+/* ---------- Comparador inteligente (tela 28) ---------- */
+screens.compare = () => `
+  <div class="topbar">
+    <button class="iconbtn" onclick="go('cart')">${I.back}</button>
+    <div><h1>Comparar</h1><p>qual embalagem compensa</p></div>
+  </div>
+  <div class="body">
+    <div class="card" style="background:var(--info);border-color:var(--info-icon)">
+      <p style="margin:0;font-size:13px;line-height:19px">Compare tamanhos diferentes do mesmo produto pelo <b>preço por quilo ou litro</b>.</p>
+    </div>
+
+    <div class="card">
+      <p class="eyebrow">Café torrado e moído</p>
+      ${[
+        {n:'Pilão 500 g', p:13.90, kg:27.80, best:false},
+        {n:'Pilão 1 kg',  p:24.90, kg:24.90, best:true},
+        {n:'Pilão 250 g', p:8.50,  kg:34.00, best:false},
+      ].map(o => `
+        <div class="cmp ${o.best?'best':''}">
+          <span style="flex:1">
+            <b>${o.n}</b>
+            <small>${BRL(o.p)} a embalagem</small>
+          </span>
+          <span style="text-align:right">
+            <b style="font-size:17px">${BRL(o.kg)}</b>
+            <small>por kg</small>
+          </span>
+          ${o.best ? '<span class="best-tag">melhor</span>' : ''}
+        </div>`).join('')}
+      <p class="sub" style="font-size:12px;margin-top:12px">Levando o de 1 kg você economiza <b style="color:var(--ok)">R$ 2,90 por quilo</b> em relação ao de 500 g.</p>
+    </div>
+
+    <button class="btn btn-gold" onclick="go('add')">${I.plus} Adicionar o de 1 kg</button>
+    <button class="linkbtn" style="align-self:center" onclick="go('cart')">Voltar ao carrinho</button>
+  </div>
+`;
+
+/* ============================================================
+   Notas por tela (painel lateral)
+   ============================================================ */
+const NOTES = {
+  login: { was:1, now:1, label:'Entrar.', items:[
+    'Mesma quantidade de telas, mas a senha ganha "mostrar/ocultar" e o card de vidro some em favor de um cartão legível.',
+    '"Esqueci a senha" e "Criar conta" ficam visíveis sem rolar.',
+    'Hoje o login leva para o UI Kit — corrigido no app na semana passada; o sign-up ainda faz isso (sign-up.tsx:106).',
+  ]},
+  signup: { was:4, now:1, label:'Criar uma conta (até o código).', items:[
+    'As 4 etapas viram 1 formulário. Hoje: Acesso → Código → Teto → Sucesso.',
+    'O campo "confirme a senha" sai: "mostrar" resolve o mesmo problema sem dobrar a digitação.',
+    'Medidor de força em vez de regra escondida que só aparece no erro.',
+  ]},
+  code: { was:1, now:1, label:'Confirmar o e-mail.', items:[
+    'Seis caixas que avançam sozinhas, em vez de um campo de texto comum.',
+    'O contador de reenvio fica na tela; errar o e-mail tem saída direta.',
+  ]},
+  welcome: { was:2, now:1, label:'Primeiro acesso.', items:[
+    'Sucesso e teto inicial viram uma tela só — e o teto vira opcional de verdade, com "Agora não".',
+    'O teto também pode ser definido depois, na Nova compra ou no carrinho. Não faz sentido travar o cadastro nisso.',
+  ]},
+  recover: { was:1, now:1, label:'Pedir recuperação.', items:[
+    'Uma pergunta por tela: só o e-mail.',
+  ]},
+  reset: { was:2, now:1, label:'Código + nova senha.', items:[
+    'As telas de código e de nova senha viram uma: quem acabou de receber o código já cria a senha ali.',
+    'Recuperar senha cai de 3 telas para 2.',
+  ]},
+  home: { was:4, now:1, label:'Chegar ao que importa a partir da Home.', items:[
+    'Estouro do teto aparece já na Home, com o valor que passou e a lembrança de que nada bloqueia.',
+    'O resumo de gastos desceu do Histórico para cá: tendência dos 6 meses, quantas compras ficaram no teto e o que subiu de preço. Um toque abre o detalhe.',
+    'A compra em andamento vira o primeiro bloco, com total, teto e barra — não é mais só um número solto.',
+    '"Digitar produto" ganhou entrada própria: hoje, para digitar, o app abre a câmera primeiro.',
+    'Quatro atalhos cobrem o que o usuário realmente faz; o resto sai da tela.',
+  ]},
+  nova: { was:4, now:1, label:'Começar uma compra com teto.', items:[
+    'Teto e lista na mesma tela, com valores sugeridos — um toque em vez de digitar.',
+    '"Sem teto" é uma opção explícita, não um campo vazio.',
+    '"Pular" existe: adicionar o primeiro produto também começa a compra.',
+  ]},
+  add: { was:6, now:2, label:'Adicionar um produto digitando.', items:[
+    'Falha ao adicionar mostra o erro dentro da folha e preserva o que foi digitado — nunca devolve o formulário em branco.',
+    'Câmera negada não é beco sem saída: a tela explica, oferece liberar e segue servindo busca, histórico e digitação (requisito das US15/US16).',
+    'Código que o catálogo não conhece abre a mesma adição rápida pedindo só nome e preço, com o código preservado.',
+    'Câmera, busca e formulário na MESMA tela. Hoje são três superfícies em sequência.',
+    'Leu o código? A adição rápida sobe por cima: confirma o preço, ajusta a quantidade, adiciona — e segue lendo. Zero navegação entre produtos.',
+    '"Sem código de barras" abre o formulário aqui mesmo, em vez de empurrar para outra tela.',
+    'Atalhos de histórico e lista: o que já foi comprado antes não precisa ser digitado de novo.',
+    'O chip do carrinho no topo mostra o total crescendo, sempre visível.',
+  ]},
+  cart: { was:2, now:1, label:'Conferir total e mexer num item.', items:[
+    'Carregando mostra esqueleto no formato dos cartões, não spinner: a tela não salta quando os dados chegam.',
+    'Sem conexão, a compra continua: o item entra no aparelho com selo "a sincronizar" e sobe quando o sinal volta. Mercado é lugar de sinal ruim.',
+    'Editar item e definir teto acontecem em folhas sobre o carrinho — nenhuma troca de tela.',
+    'O cabeçalho de orçamento já existe hoje e foi mantido — é o que a US08 pede.',
+    '"Editar" abre no lugar, sem trocar de tela.',
+    '"Revisar e finalizar" deixa de ser um botão morto.',
+  ]},
+  lists: { was:'∞', now:1, label:'Usar uma lista na compra.', items:[
+    '"Usar nesta compra" passa a funcionar: a lista vira o checklist da compra.',
+    'Hoje esse botão está desabilitado no código — o fluxo lista → compra não existe.',
+  ]},
+  review: { was:'∞', now:1, label:'Fechar a compra.', items:[
+    'Tela que não existe hoje: o botão "Finalizar compra" não leva a lugar nenhum.',
+    'Mostra o que foi planejado e não foi pego, com atalho para adicionar na hora.',
+  ]},
+  done: { was:'∞', now:1, label:'Confirmação e histórico.', items:[
+    'Fecha o ciclo e conecta com o histórico, que hoje é um beco sem saída.',
+  ]},
+  home2: { was:1, now:1, label:'Home sem compra ativa.', items:[
+    'A Home tem dois estados; aqui o bloco principal convida a começar, em vez de mostrar um card vazio.',
+    'Os atalhos mudam com o estado: sem compra em andamento, listas e histórico vêm primeiro.',
+  ]},
+  empty: { was:1, now:1, label:'Carrinho vazio.', items:[
+    'Três saídas em vez de um texto solto: escanear, trazer de uma lista, ou repetir a última compra.',
+    'O cabeçalho de orçamento continua ali, zerado, para o teto já estar visível desde o começo.',
+  ]},
+  profile: { was:2, now:1, label:'Mexer no teto padrão.', items:[
+    'Telas 17 e 18 viram uma só: o teto padrão é uma linha editável no lugar, não outra tela.',
+    'Dois ajustes que o fluxo de compra pede: avisar ao passar do teto e abrir ou não a câmera ao adicionar.',
+    'A tela de perfil hoje é um stub em inglês do template.',
+  ]},
+  newlist: { was:2, now:1, label:'Criar uma lista com itens.', items:[
+    'Atalhos do histórico: os itens que você sempre compra entram com um toque, sem digitar.',
+    'O item entra na lista sem abrir sheet nenhuma.',
+  ]},
+  uselist: { was:'∞', now:1, label:'Começar uma compra a partir da lista.', items:[
+    'Telas 21 e 22 juntas: conferir a lista e escolher a variação do produto no mesmo lugar.',
+    'As variações vêm do seu histórico — é a resposta para "qual marca eu levei da última vez?".',
+    'Hoje esse caminho não existe: o botão "Usar na compra" está desabilitado.',
+  ]},
+  history: { was:4, now:0, label:'Consultar o histórico (0 = o resumo já está na Home).', items:[
+    'As quatro telas (23 a 26) viram uma. A "visão geral" saiu daqui e virou um bloco na Home: o sinal de quanto você gasta não deveria exigir que você fosse procurar.',
+    'Ficaram as três tarefas de pesquisa — recibos, categorias e comparação — que são intencionais e inchariam a Home.',
+    'Trocar de recorte é um toque; hoje é voltar e entrar em outra tela.',
+  ]},
+  compare: { was:2, now:1, label:'Comparar embalagens.', items:[
+    'O comparador deixa de ser uma tela à parte e vira um destino do carrinho e da adição.',
+    'A melhor opção vem marcada, com a economia por quilo em reais — não só a tabela.',
+  ]},
+};
+
+/* ============================================================
+   Navegação e ações
+   ============================================================ */
+const AUTH_SCREENS = ['login','signup','code','welcome','recover','reset'];
+const TABS = [...AUTH_SCREENS,'home','home2','nova','add','cart','empty','lists','newlist','uselist','review','done','profile','history','compare'];
+
+function tabbar(){
+  if (['done','add', ...AUTH_SCREENS].includes(state.screen)) return '';
+  const sel = s => state.screen === s;
+  return `
+    <div class="tabbar">
+      <div class="tabrow">
+        <button class="tab" aria-selected="${sel('home')}" onclick="go('home')">${I.home}<span>Início</span></button>
+        <button class="tab" aria-selected="false" onclick="toast('Perfil — fora do escopo desta proposta')">${I.user}<span>Perfil</span></button>
+      </div>
+      <div class="fab-slot">
+        <div class="fab" onclick="go('cart')">${I.cart}</div>
+        <span>Compra</span>
+      </div>
+    </div>`;
+}
+
+function render(){
+  document.getElementById('screen').innerHTML = screens[state.screen]();
+  document.getElementById('tabbar').innerHTML = tabbar();
+  // A barra de rede não aparece nas telas de autenticação: lá não há o que salvar.
+  document.getElementById('netbar').innerHTML =
+    AUTH_SCREENS.includes(state.screen) ? '' : netBar();
+  const dark = ['add','done', ...AUTH_SCREENS].includes(state.screen);
+  const bg = state.screen === 'add' ? 'var(--inverse)'
+    : AUTH_SCREENS.includes(state.screen) ? '#4a1530'
+    : state.screen === 'done' ? 'var(--brand)' : 'var(--canvas)';
+  document.getElementById('statusbar').className = 'statusbar' + (dark ? ' on-dark' : '');
+  document.getElementById('screen').style.background = bg;
+  // A faixa de status fica fora da área rolável, então acompanha o fundo da tela.
+  document.querySelector('.phone').style.background = bg;
+
+  const n = NOTES[state.screen];
+  document.getElementById('notes').innerHTML = '<ul>' + n.items.map(i => `<li>${i}</li>`).join('') + '</ul>';
+  document.getElementById('kpi-was').textContent = n.was;
+  document.getElementById('kpi-now').textContent = n.now;
+  document.getElementById('kpi-label').textContent = n.label;
+
+  document.querySelectorAll('.navbtn').forEach(b =>
+    b.setAttribute('aria-pressed', b.dataset.s === state.screen));
+  document.getElementById('sheetnav').classList.remove('open');
+}
+
+function go(s){
+  state.screen = s; state.qa = null; state.manual = false; state.query = '';
+  state.sheet = null; state.qaName = '';
+  render();
+  document.getElementById('screen').scrollTop = 0;
+}
+function togglePw(){ state.showPw = !state.showPw; render(); }
+function pwStrength(){ /* visual apenas no protótipo */ }
+function otpType(i, v){
+  state.otp[i] = v.replace(/\D/g,'').slice(-1);
+  const boxes = document.querySelectorAll('.otpbox');
+  boxes[i].value = state.otp[i] ?? '';
+  if (state.otp[i] && boxes[i+1]) boxes[i+1].focus();
+}
+function afterReset(){ state.otp = []; go('home'); toast('Senha alterada — você já está dentro'); }
+function cycleBudget(){
+  const opts = [150,250,300,350,500];
+  state.budget = opts[(opts.indexOf(state.budget) + 1) % opts.length];
+  render(); toast(`Teto padrão: ${BRL(state.budget)}`);
+}
+function addListItem(name){
+  const input = document.getElementById('li');
+  const value = name || (input && input.value.trim());
+  if (!value) return;
+  state.newList.push(value);
+  if (input) input.value = '';
+  render();
+}
+function saveList(){ go('lists'); toast(`Lista salva com ${state.newList.length} itens`); }
+function goAdd(manual){ state.screen='add'; state.manual=!!manual; state.qa=null; render(); }
+function toggleManual(){ state.manual = !state.manual; state.qa=null; render(); }
+function onQuery(v){ state.query = v; const r=document.querySelector('.results');
+  if(r) r.innerHTML = state.manual ? manualForm() : (v ? resultList() : emptySearch()); }
+
+function simulate(){ state.qa = CATALOG[0]; state.qaQty = 1; state.qaPrice = ''; state.manual=false; render();
+  setTimeout(()=>document.getElementById('qaprice')?.focus(), 340); }
+/* Leitura de um código que o catálogo não conhece: o código é preservado. */
+function simulateUnknown(){
+  if (state.screen !== 'add') state.screen = 'add';
+  state.qa = { unknown:true, code:'7891234567895', name:'', brand:'', pack:'', rate:'' };
+  state.qaQty = 1; state.qaPrice = ''; state.qaName = ''; state.manual = false; render();
+  setTimeout(()=>document.getElementById('qaname')?.focus(), 340);
+}
+function denyCamera(){ state.screen='add'; state.camera='denied'; state.qa=null; render(); }
+/* Estados de sistema, para a demo alcançar cada um de propósito. */
+function simLoading(){
+  state.loading = true; state.error = false;
+  if (!['cart','lists','history'].includes(state.screen)) go('cart'); else render();
+  setTimeout(() => { state.loading = false; render(); }, 2200);
+}
+function simError(){
+  state.loading = false; state.error = true;
+  if (!['cart','lists','history'].includes(state.screen)) go('cart'); else render();
+}
+function retry(){ state.error = false; simLoading(); }
+function goOffline(){ state.net = 'offline'; render(); toast('Modo offline: dá para continuar comprando'); }
+function goOnline(){
+  state.net = 'online'; render();
+  if (state.pending > 0) {
+    setTimeout(() => { state.pending = 0; render(); toast('Tudo sincronizado'); }, 2000);
+  }
+}
+function simAddFailure(){
+  state.screen = 'add'; state.qa = CATALOG[0]; state.qaQty = 2; state.qaPrice = '13,90';
+  state.qaError = 'O servidor não respondeu.'; state.manual = false; render();
+}
+function allowCamera(){ state.camera='live'; render(); }
+function openEdit(i){ state.sheet = i; render(); }
+function editQty(d){
+  const it = state.items[state.sheet];
+  it.qty = Math.max(1, it.qty + d); render();
+}
+function saveEdit(){
+  const el = document.getElementById('edprice');
+  const v = parseFloat((el?.value ?? '').replace(',', '.'));
+  if (v) state.items[state.sheet].price = v;
+  state.sheet = null; render(); toast('Item atualizado');
+}
+function saveBudget(){
+  const v = parseFloat((document.getElementById('bg')?.value ?? '').replace(',', '.'));
+  if (v) state.budget = v;
+  state.sheet = null; render(); toast(`Teto: ${BRL(state.budget)}`);
+}
+function pick(i){ state.qa = CATALOG[i]; state.qaQty=1; state.qaPrice=''; render();
+  setTimeout(()=>document.getElementById('qaprice')?.focus(), 340); }
+function fromHistory(){ state.qa = CATALOG[0]; state.qaQty=1; state.qaPrice='13,90'; render();
+  toast('Do histórico: preço da última compra já preenchido'); }
+function closeQA(){ state.qa=null; render(); }
+function qaQty(d){ state.qaQty = Math.max(1, state.qaQty + d); refreshQA();
+  document.getElementById('qaqty').textContent = state.qaQty; }
+function refreshQA(){
+  const line = (parseFloat(state.qaPrice.replace(',', '.')) || 0) * state.qaQty;
+  const el = document.getElementById('qatotal'); if (el) el.textContent = line ? BRL(line) : '--';
+}
+function confirmQA(){
+  const p = state.qa;
+  if (p.unknown && !state.qaName.trim()) {
+    document.getElementById('qaname')?.focus();
+    return toast('Dê um nome ao produto');
+  }
+  const price = parseFloat(state.qaPrice.replace(',', '.'));
+  if (!price) { document.getElementById('qaprice')?.focus(); return toast('Confirme o preço da prateleira'); }
+  const added = p.unknown ? state.qaName.trim() : p.name;
+  state.items.push({
+    name: added,
+    brand: p.unknown ? `código ${p.code}` : p.brand,
+    pack: p.unknown ? '1 un' : p.pack,
+    qty: state.qaQty, price,
+    rate: p.unknown ? `${BRL(price)} por un` : p.rate,
+    checked: true,
+  });
+  if (state.net === 'offline') state.pending += 1;
+  state.items.at(-1).pending = state.net === 'offline';
+  state.qaName = ''; state.qaError = null;
+  state.qa = null; state.qaPrice=''; state.qaQty=1; render();
+  toast(state.net === 'offline'
+    ? `<b>${added}</b> salvo no aparelho`
+    : `<b>${added}</b> entrou no carrinho`);
+}
+function addManual(){
+  state.items.push({ name:'Produto manual', brand:'sem catálogo', pack:'1 un', qty:1, price:9.90, rate:'R$ 9,90 por un', checked:true });
+  state.manual=false; render(); toast('<b>Produto</b> entrou no carrinho');
+}
+function removeItem(i){ const n = state.items[i].name; state.items.splice(i,1); render(); toast(`${n} removido`); }
+function setBudget(v){ state.budget = v || 999999; render(); }
+function toggleCheck(i){ state.items[i].checked = !state.items[i].checked; render(); }
+function useList(){ go('cart'); toast('Lista virou o checklist desta compra'); }
+function reset(){ state.items = state.items.slice(0,3); state.screen='home'; render(); }
+
+let toastTimer;
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.innerHTML = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+/* Barra de navegação do protótipo (fora do telefone) */
+const LABELS = {
+  login:'Login', signup:'Criar conta', code:'Código', welcome:'Boas-vindas',
+  recover:'Recuperar', reset:'Nova senha',
+  home:'Home', home2:'Home sem compra', nova:'Nova compra', add:'Adicionar', cart:'Carrinho',
+  empty:'Cesta vazia', lists:'Listas', newlist:'Criar lista', uselist:'Usar lista',
+  review:'Finalizar', done:'Concluída', profile:'Perfil', history:'Histórico', compare:'Comparador',
+};
+const navHtml = TABS.map(s =>
+  `<button class="navbtn" data-s="${s}" onclick="go('${s}')">${LABELS[s]}</button>`).join('');
+
+/* Estados que a demo precisa alcançar de propósito, não por sorte. */
+const SIMS = [
+  ['Leitura com catálogo', "goSim('add', simulate)"],
+  ['Leitura sem cadastro', 'simulateUnknown()'],
+  ['Câmera negada', 'denyCamera()'],
+  ['Câmera liberada', 'allowCamera()'],
+  ['Busca sem resultado', "goSim('add', () => onQuery('xyz'))"],
+  ['Estourar o teto', 'blowBudget()'],
+  ['Carregando', 'simLoading()'],
+  ['Erro ao carregar', 'simError()'],
+  ['Falha ao adicionar', 'simAddFailure()'],
+  ['Ficar offline', 'goOffline()'],
+  ['Voltar online', 'goOnline()'],
+  ['Recomeçar', 'resetAll()'],
+];
+const simHtml = SIMS.map(([l,fn]) => `<button class="navbtn sim" onclick="${fn}">${l}</button>`).join('');
+
+document.getElementById('stagebar').innerHTML = navHtml;
+document.getElementById('sheetnav').innerHTML = navHtml +
+  `<div class="simdiv">simular</div>` + simHtml;
+document.getElementById('simrow').innerHTML = simHtml;
+
+function goSim(screen, fn){
+  if (state.screen !== screen) go(screen);
+  fn();
+  document.getElementById('sheetnav').classList.remove('open');
+}
+function blowBudget(){
+  state.budget = 80;
+  if (!['cart','home','empty'].includes(state.screen)) go('cart'); else render();
+  toast('Teto baixado para R$ 80 — veja o carrinho');
+}
+function resetAll(){
+  state.items = state.items.slice(0,3).map(i => ({ ...i, pending:false }));
+  state.budget = 300; state.camera = 'live'; state.sheet = null;
+  state.otp = []; state.hist = 'recibos';
+  state.net = 'online'; state.loading = false; state.error = false;
+  state.pending = 0; state.qaError = null; state.saving = false;
+  go('home');
+}
+
+render();
+</script>
+</body>
+</html>
