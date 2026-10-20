@@ -1,0 +1,207 @@
+import type { FC } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { SvgProps } from 'react-native-svg';
+
+import CoffeeIcon from '@assets/svg/basket/coffee.svg';
+import PenLineIcon from '@assets/svg/basket/pen-line.svg';
+import ScaleIcon from '@assets/svg/basket/scale.svg';
+import TrashIcon from '@assets/svg/basket/trash.svg';
+import type { MeasurementUnit } from '@/services/domains/referenceData';
+import type { CartItem } from '@/services/domains/shopping';
+import { colors } from '@/theme/colors';
+import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
+import { formatCurrencyBRL, formatStoredDecimal } from '@/utils/format/number';
+
+type CartItemCardProps = {
+  item: CartItem;
+  /** Reference units, which carry the symbol to show for each stored code. */
+  units?: MeasurementUnit[];
+  busy?: boolean;
+  onEdit: () => void;
+  onCompare: () => void;
+  onRemove: () => void;
+};
+
+/**
+ * Brand, variant, contents and how many, as one line of supporting text.
+ *
+ * The API stores a unit as its code, so 'PACKAGE' only becomes 'pacote' by
+ * looking it up; without the reference list the code is all there is to show.
+ */
+function describe(item: CartItem, units: MeasurementUnit[]): string {
+  const symbolOf = (code: string) =>
+    units.find((unit) => unit.code === code)?.symbol ?? code.toLowerCase();
+
+  const content = item.packageContent
+    ? `${formatStoredDecimal(item.packageContent.quantity)} ${symbolOf(item.packageContent.unit)}`
+    : null;
+  const amount = `${formatStoredDecimal(item.quantity)} ${symbolOf(item.unit)}`;
+
+  return [item.brand, item.variant, content, amount]
+    .filter(Boolean)
+    .join(' • ');
+}
+
+export function CartItemCard({
+  item,
+  units = [],
+  busy = false,
+  onEdit,
+  onCompare,
+  onRemove,
+}: CartItemCardProps) {
+  return (
+    <View style={styles.card}>
+      <View style={styles.head}>
+        <View style={styles.icon}>
+          <CoffeeIcon />
+        </View>
+        <View style={styles.copy}>
+          <Text style={styles.name}>{item.name}</Text>
+          <Text style={styles.details}>{describe(item, units)}</Text>
+          {item.comparablePrice ? (
+            <Text style={styles.comparable}>
+              {formatCurrencyBRL(Number(item.comparablePrice.amount))} por{' '}
+              {item.comparablePrice.unit.toLowerCase()}
+            </Text>
+          ) : null}
+        </View>
+        <Text style={styles.total}>
+          {formatCurrencyBRL(Number(item.lineTotal))}
+        </Text>
+      </View>
+
+      <View style={styles.actions}>
+        <CardAction
+          busy={busy}
+          icon={PenLineIcon}
+          label="Editar"
+          onPress={onEdit}
+          productName={item.name}
+        />
+        <CardAction
+          busy={busy}
+          icon={ScaleIcon}
+          label="Comparar"
+          onPress={onCompare}
+          productName={item.name}
+        />
+        <CardAction
+          busy={busy}
+          icon={TrashIcon}
+          label="Remover"
+          onPress={onRemove}
+          productName={item.name}
+        />
+      </View>
+    </View>
+  );
+}
+
+type CardActionProps = {
+  icon: FC<SvgProps>;
+  label: string;
+  productName: string;
+  busy: boolean;
+  onPress: () => void;
+};
+
+function CardAction({
+  icon: Icon,
+  label,
+  productName,
+  busy,
+  onPress,
+}: CardActionProps) {
+  return (
+    <Pressable
+      accessibilityLabel={`${label} ${productName}`}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: busy }}
+      disabled={busy}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.action,
+        pressed && styles.pressed,
+        busy && styles.disabled,
+      ]}
+    >
+      <Icon />
+      <Text style={styles.actionLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.subtle,
+    borderRadius: radii.xl,
+    borderWidth: borderWidths.thin,
+    gap: spacing.md,
+    padding: spacing.lg,
+  },
+  head: { flexDirection: 'row', gap: spacing.md },
+  icon: {
+    alignItems: 'center',
+    backgroundColor: colors.surface.info,
+    borderColor: colors.border.info,
+    borderRadius: radii.lg,
+    borderWidth: borderWidths.thin,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  copy: { flex: 1, gap: spacing.xs },
+  name: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.body,
+    fontWeight: typography.weight.heavy,
+  },
+  details: {
+    color: colors.text.subtle,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    lineHeight: typography.lineHeight.caption,
+  },
+  comparable: {
+    color: colors.text.label,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.micro,
+    fontWeight: typography.weight.bold,
+  },
+  total: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.body,
+    fontWeight: typography.weight.heavy,
+  },
+  actions: {
+    borderTopColor: colors.border.subtle,
+    borderTopWidth: borderWidths.thin,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingTop: spacing.sm,
+  },
+  action: {
+    alignItems: 'center',
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.field,
+    borderRadius: radii.md,
+    borderWidth: borderWidths.thin,
+    flex: 1,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    justifyContent: 'center',
+    minHeight: 38,
+  },
+  actionLabel: {
+    color: colors.text.primary,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.bold,
+  },
+  pressed: { opacity: 0.7 },
+  disabled: { opacity: 0.5 },
+});

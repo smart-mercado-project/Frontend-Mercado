@@ -1,0 +1,156 @@
+import { api } from '@/services/http/api';
+import type { Quantity } from '@/services/domains/catalog';
+
+export type ShoppingSessionStatus = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+
+/** Price per kilo or litre, when the server can derive one. */
+export type ComparablePrice = { amount: string; unit: string };
+
+export type CartItemSource = {
+  code?: string;
+  displayName?: string;
+  licenseName?: string;
+  licenseUrl?: string;
+  attributionUrl?: string;
+};
+
+/**
+ * A line the shopper selected. The server owns `lineTotal` and
+ * `comparablePrice`; the screen displays them rather than recomputing, so what
+ * it shows always matches what the cart is worth.
+ */
+export type CartItem = {
+  id: string;
+  skuId?: string;
+  name: string;
+  brand?: string;
+  variant?: string;
+  packageContent?: Quantity;
+  quantity: string;
+  unit: string;
+  priceAmount: string;
+  priceUnit?: string;
+  lineTotal: string;
+  comparablePrice?: ComparablePrice;
+  source?: CartItemSource;
+  contributedByShoppers?: boolean;
+  addedAt: string;
+  updatedAt: string;
+};
+
+/**
+ * Totals the server calculates from the active lines. `remainingAmount` is
+ * absent without a budget and negative once the cart passes it.
+ */
+export type CartSummary = {
+  itemCount: number;
+  totalAmount: string;
+  remainingAmount?: string;
+  budgetUsedPercent?: number;
+  overBudget: boolean;
+};
+
+export type ShoppingSession = {
+  id: string;
+  status: ShoppingSessionStatus;
+  currency: string;
+  budgetAmount?: string;
+  startedAt: string;
+  completedAt?: string;
+  items: CartItem[];
+  summary: CartSummary;
+};
+
+export type AddCartItemInput = {
+  /** Set when the catalog resolved the presentation. */
+  skuId?: string;
+  /** Preserved from the scan even when the catalog did not know the code. */
+  barcode?: string;
+  name?: string;
+  brand?: string;
+  variant?: string;
+  packageContent?: Quantity;
+  quantity: string;
+  unit: string;
+  priceAmount: string;
+  priceUnit?: string;
+};
+
+/** Absent fields stay unchanged, which is how the API defines the patch. */
+export type UpdateCartItemInput = Partial<
+  Pick<
+    AddCartItemInput,
+    | 'name'
+    | 'brand'
+    | 'variant'
+    | 'packageContent'
+    | 'quantity'
+    | 'unit'
+    | 'priceAmount'
+    | 'priceUnit'
+  >
+>;
+
+/** The session in progress, or null when the shopper has none. */
+export async function getActiveSession(): Promise<ShoppingSession | null> {
+  const { data } = await api.get<ShoppingSession | null>(
+    '/api/shopping-sessions/active',
+  );
+
+  return data ?? null;
+}
+
+export async function startSession(
+  budgetAmount?: string,
+): Promise<ShoppingSession> {
+  const { data } = await api.post<ShoppingSession>('/api/shopping-sessions', {
+    budgetAmount,
+  });
+
+  return data;
+}
+
+/** `null` removes the budget; an absent value leaves it unchanged. */
+export async function updateBudget(
+  sessionId: string,
+  budgetAmount: string | null,
+): Promise<ShoppingSession> {
+  const { data } = await api.patch<ShoppingSession>(
+    `/api/shopping-sessions/${sessionId}`,
+    { budgetAmount },
+  );
+
+  return data;
+}
+
+export async function addCartItem(
+  sessionId: string,
+  input: AddCartItemInput,
+): Promise<CartItem> {
+  const { data } = await api.post<CartItem>(
+    `/api/shopping-sessions/${sessionId}/cart-items`,
+    input,
+  );
+
+  return data;
+}
+
+export async function updateCartItem(
+  sessionId: string,
+  itemId: string,
+  input: UpdateCartItemInput,
+): Promise<CartItem> {
+  const { data } = await api.patch<CartItem>(
+    `/api/shopping-sessions/${sessionId}/cart-items/${itemId}`,
+    input,
+  );
+
+  return data;
+}
+
+export async function removeCartItem(
+  sessionId: string,
+  itemId: string,
+): Promise<void> {
+  await api.delete(`/api/shopping-sessions/${sessionId}/cart-items/${itemId}`);
+}

@@ -9,6 +9,10 @@ export const colors = {
     deep: '#BA9F45',
     action: '#F8D36A',
     copper: '#CB9173',
+    /** Scan line and barcode strokes on dark surfaces. */
+    highlight: '#FFE885',
+    /** Rim on a gold action sitting over a dark surface. */
+    rim: '#FFF2A8',
   },
   surface: {
     canvas: '#FAF5E8',
@@ -16,12 +20,36 @@ export const colors = {
     raised: '#FFFFFF',
     selected: '#FAF0BE',
     overlay: 'rgba(22, 4, 18, 0.62)',
+    /** Dark screen background, used by capture surfaces. */
+    inverse: '#24051B',
+    /** Inset area on a dark screen, such as the capture viewport. */
+    inverseDeep: '#140210',
+    /** Translucent control resting on a dark surface. */
+    inverseControl: 'rgba(255, 255, 255, 0.1)',
+    /** Track behind the budget bar on the wine header. */
+    budgetTrack: '#42142B',
+    /** Scrim behind the capture reticle. */
+    scrim: 'rgba(0, 0, 0, 0.45)',
+    /** Warm neutral panel for supporting information. */
+    info: '#F5E8E1',
+    /** Icon chip inside an information panel. */
+    infoIcon: '#E5D2C8',
   },
   text: {
     primary: '#24051B',
     secondary: '#511730',
     inverse: '#FAF5E8',
     muted: '#511730',
+    /** Uppercase field label on light surfaces. */
+    label: '#7D2947',
+    /** Supporting copy on light surfaces. */
+    subtle: 'rgba(36, 5, 27, 0.6)',
+    /** Body copy on dark surfaces. */
+    inverseMuted: 'rgba(250, 245, 232, 0.85)',
+    /** Labels over the wine budget header. */
+    inverseFaint: 'rgba(250, 245, 232, 0.6)',
+    /** Supporting copy on dark surfaces. */
+    inverseSubtle: 'rgba(250, 245, 232, 0.75)',
   },
   inverse: {
     card: '#3A0D2D',
@@ -38,6 +66,20 @@ export const colors = {
   border: {
     default: '#EBDCD3',
     strong: '#D7C3B8',
+    /** Hairline around raised cards on light surfaces. */
+    subtle: 'rgba(43, 7, 34, 0.08)',
+    /** Input and control outline on light surfaces. */
+    field: 'rgba(43, 7, 34, 0.15)',
+    /** Outline on a dark surface. */
+    inverse: 'rgba(255, 255, 255, 0.1)',
+    /** Gold outline marking an interactive area on a dark surface. */
+    inverseAccent: 'rgba(248, 211, 106, 0.3)',
+    /** Gold outline on the active capture frame. */
+    captureFrame: 'rgba(248, 211, 106, 0.75)',
+    /** Outline around an information panel. */
+    info: '#E8D9D0',
+    /** Hairline above the bottom bar. */
+    navigation: '#EAE6DF',
   },
   status: {
     success: '#28704F',

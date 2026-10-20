@@ -42,7 +42,10 @@ export const typography = {
     }),
   },
   size: {
+    micro: 10,
+    label: 11,
     caption: 12,
+    meta: 13,
     bodySmall: 14,
     body: 16,
     subtitle: 18,
@@ -50,9 +53,16 @@ export const typography = {
     display: 28,
     hero: 40,
     amount: 52,
+    /** Cart total on the budget header. */
+    total: 34,
+    /** Remaining balance beside it. */
+    balance: 26,
   },
   lineHeight: {
+    micro: 15,
+    label: 16.5,
     caption: 16,
+    meta: 19.5,
     bodySmall: 20,
     body: 24,
     subtitle: 24,
@@ -60,6 +70,8 @@ export const typography = {
     display: 34,
     hero: 46,
     amount: 58,
+    total: 34,
+    balance: 26,
   },
   weight: {
     regular: '400',
@@ -69,6 +81,13 @@ export const typography = {
     heavy: '800',
   },
   letterSpacing: {
+    snug: -0.4,
+    tight: -0.3,
+    loose: 0.35,
+    /** Tightening the large budget figures carry in the design. */
+    hero: -0.85,
+    /** Tracking for the small uppercase labels on the entry screens. */
+    caps: 0.5,
     wide: 1,
   },
 } as const;
@@ -88,12 +107,36 @@ export const shadows = {
     shadowRadius: 18,
     elevation: 6,
   },
+  /** Floating pill that switches between capture and manual entry. */
+  floating: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.1,
+    shadowRadius: 5,
+    elevation: 6,
+  },
   sheet: {
     shadowColor: colors.brand.primary,
     shadowOffset: { width: 0, height: -8 },
     shadowOpacity: 0.16,
     shadowRadius: 24,
     elevation: 12,
+  },
+  /** The bottom bar lifting off the screen below it. */
+  navigation: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  /** Gold glow under the raised purchase button. */
+  navigationAction: {
+    shadowColor: colors.gold.action,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.6,
+    shadowRadius: 10,
+    elevation: 10,
   },
 } as const;
 

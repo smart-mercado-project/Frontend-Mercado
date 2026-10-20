@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import Ionicons from '@react-native-vector-icons/ionicons';
+import { isAxiosError } from 'axios';
 import { Stack, useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
@@ -10,6 +11,7 @@ import { AuthLayout } from '@/components/ui/auth/AuthLayout';
 import { AuthModeSwitch } from '@/components/ui/auth/AuthModeSwitch';
 import { AuthTextField } from '@/components/ui/auth/AuthTextField';
 import { Button } from '@/components/ui/shared';
+import { login } from '@/services/domains/auth/auth.service';
 import { colors } from '@/theme/colors';
 import { shadows, spacing } from '@/theme/tokens';
 import { loginSchema } from '@/utils/validation/auth.schema';
@@ -19,6 +21,7 @@ export default function LoginScreen() {
   const {
     control,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<
     z.input<typeof loginSchema>,
@@ -30,8 +33,24 @@ export default function LoginScreen() {
     resolver: zodResolver(loginSchema),
   });
 
-  // No authentication API is defined yet; a valid form opens the app shell.
-  const submitLogin = handleSubmit(() => router.replace('/ui-kit'));
+  const submitLogin = handleSubmit(async ({ email, password }) => {
+    try {
+      await login({ email, password });
+      router.replace('/home');
+    } catch (error) {
+      let message = 'Não foi possível entrar. Tente novamente.';
+
+      if (isAxiosError(error)) {
+        if (error.response?.status === 401) {
+          message = 'E-mail ou senha incorretos.';
+        } else if (!error.response) {
+          message = 'Sem conexão com o servidor.';
+        }
+      }
+
+      setError('password', { message });
+    }
+  });
 
   return (
     <>
@@ -78,7 +97,7 @@ export default function LoginScreen() {
                 label="Senha"
                 labelAction={{
                   label: 'Esqueceu a senha?',
-                  onPress: () => undefined,
+                  onPress: () => router.push('/forgot-password'),
                 }}
                 labelTone="accent"
                 onBlur={onBlur}
@@ -125,7 +144,9 @@ export default function LoginScreen() {
 
         <AuthModeSwitch
           mode="login"
-          onChange={() => undefined}
+          onChange={(mode) => {
+            if (mode === 'register') router.push('/sign-up');
+          }}
           prompt="Não tem uma conta ainda?"
         />
       </AuthLayout>
