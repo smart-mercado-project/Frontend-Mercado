@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -10,7 +10,9 @@ import {
   EntryHeader,
   ItemAddedSheet,
   ModeSwitchPill,
+  ProductHistorySheet,
   ProductSearchSheet,
+  draftFromHistoryEntry,
   draftFromSku,
   type CartItemDraft,
   type CartItemFormHandle,
@@ -21,6 +23,7 @@ import {
   searchSkus,
   type CatalogSku,
 } from '@/services/domains/catalog';
+import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
 import {
   listMeasurementUnits,
   type MeasurementUnit,
@@ -66,6 +69,7 @@ export default function AddCartItemScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [results, setResults] = useState<CatalogSku[]>([]);
   const [searched, setSearched] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -118,6 +122,7 @@ export default function AddCartItemScreen() {
     setNotice(nextNotice);
     setAddedLabel(null);
     setSearchOpen(false);
+    setHistoryOpen(false);
     formRef.current?.fillIdentity(nextDraft);
     setMode('manual');
   };
@@ -261,6 +266,48 @@ export default function AddCartItemScreen() {
     />
   );
 
+  const selectHistoryEntry = (entry: ItemHistoryEntry) => {
+    const resolved: CatalogSku | null = entry.skuId
+      ? {
+          id: entry.skuId,
+          name: entry.name,
+          brand: entry.brand,
+          variant: entry.variant,
+          packageContent: entry.packageContent,
+        }
+      : null;
+
+    showForm(
+      draftFromHistoryEntry(entry),
+      resolved,
+      null,
+      'Preço da última compra. Confirme o valor atual na prateleira.',
+    );
+  };
+
+  const historySheet = (
+    <ProductHistorySheet
+      onClose={() => setHistoryOpen(false)}
+      onManualEntry={() => {
+        setHistoryOpen(false);
+        setMode('manual');
+      }}
+      onSelect={selectHistoryEntry}
+      visible={historyOpen}
+    />
+  );
+
+  const historyButton = (
+    <Pressable
+      accessibilityLabel="Histórico"
+      accessibilityRole="button"
+      onPress={() => setHistoryOpen(true)}
+      style={({ pressed }) => [styles.historyButton, pressed && styles.pressed]}
+    >
+      <Text style={styles.historyButtonLabel}>Histórico</Text>
+    </Pressable>
+  );
+
   if (mode === 'scanner') {
     return (
       <SafeAreaView edges={['top']} style={styles.scannerScreen}>
@@ -276,8 +323,9 @@ export default function AddCartItemScreen() {
             busy={busy}
             onDetected={({ data }) => void lookUp(data)}
             onManualEntry={() => setSearchOpen(true)}
-            paused={busy || searchOpen || addedLabel !== null}
+            paused={busy || searchOpen || historyOpen || addedLabel !== null}
           />
+          {historyButton}
           {errorMessage ? (
             <Text accessibilityRole="alert" style={styles.scannerError}>
               {errorMessage}
@@ -286,6 +334,7 @@ export default function AddCartItemScreen() {
         </ScrollView>
         <ModeSwitchPill onPress={() => setSearchOpen(true)} target="manual" />
         {searchSheet}
+        {historySheet}
         {addedSheet}
       </SafeAreaView>
     );
@@ -302,6 +351,8 @@ export default function AddCartItemScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        {historyButton}
+
         {notice ? (
           <View style={styles.notice}>
             <Text style={styles.noticeText}>{notice}</Text>
@@ -327,6 +378,7 @@ export default function AddCartItemScreen() {
 
       <ModeSwitchPill onPress={() => setMode('scanner')} target="scanner" />
       {searchSheet}
+      {historySheet}
       {addedSheet}
     </SafeAreaView>
   );
@@ -365,4 +417,20 @@ const styles = StyleSheet.create({
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
   },
+  historyButton: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: colors.gold.action,
+    borderRadius: radii.pill,
+    justifyContent: 'center',
+    minHeight: 40,
+    paddingHorizontal: spacing.lg,
+  },
+  historyButtonLabel: {
+    color: colors.text.primary,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.heavy,
+  },
+  pressed: { opacity: 0.8 },
 });

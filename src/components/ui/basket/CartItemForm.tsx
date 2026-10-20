@@ -9,6 +9,7 @@ import { SkuSummaryCard } from '@/components/ui/basket/SkuSummaryCard';
 import { UnitPicker } from '@/components/ui/basket/UnitPicker';
 import { UnitPricePanel } from '@/components/ui/basket/UnitPricePanel';
 import type { CatalogSku } from '@/services/domains/catalog';
+import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
 import {
   UNIT_CODES,
   type MeasurementUnit,
@@ -69,6 +70,19 @@ export function draftFromSku(sku: CatalogSku): CartItemDraft {
   };
 }
 
+/** Identity and the most recent historical price, ready for shopper review. */
+export function draftFromHistoryEntry(entry: ItemHistoryEntry): CartItemDraft {
+  return {
+    ...EMPTY_DRAFT,
+    name: entry.name,
+    brand: entry.brand ?? '',
+    variant: entry.variant ?? '',
+    packageQuantity: formatStoredDecimal(entry.packageContent?.quantity),
+    packageUnit: entry.packageContent?.unit ?? '',
+    priceAmount: priceForDisplay(entry.lastPrice.amount),
+  };
+}
+
 /** Everything from a line already in the cart, for editing it. */
 export function draftFromCartItem(item: CartItem): CartItemDraft {
   return {
@@ -84,7 +98,7 @@ export function draftFromCartItem(item: CartItem): CartItemDraft {
 }
 
 export type CartItemFormHandle = {
-  /** Replaces the identity fields, leaving the typed price untouched. */
+  /** Replaces identity and applies a supplied historical price when present. */
   fillIdentity: (draft: CartItemDraft) => void;
 };
 
@@ -131,6 +145,9 @@ export function CartItemForm({
       setValue('variant', next.variant);
       setValue('packageQuantity', next.packageQuantity);
       setValue('packageUnit', next.packageUnit);
+      if (next.priceAmount) {
+        setValue('priceAmount', next.priceAmount);
+      }
     },
   }));
 

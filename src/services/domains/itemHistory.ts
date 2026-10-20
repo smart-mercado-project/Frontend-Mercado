@@ -1,49 +1,46 @@
+import type { Quantity } from '@/services/domains/catalog';
 import { api } from '@/services/http/api';
 
-export interface ItemHistoryParams {
+export type ItemHistoryParams = {
   q?: string;
   sort?: 'recent' | 'frequent';
   limit?: number;
-}
+};
 
-export interface ItemHistoryEntry {
-  skuId: string;
+export type ItemHistoryEntry = {
+  /** Null for lines that were typed in by hand. */
+  skuId: string | null;
   name: string;
   brand?: string;
   variant?: string;
-  packageContent?: string;
-  lastPrice: {
-    amount: string;
-    unit: string;
-    observedAt: string;
-  };
+  packageContent?: Quantity;
+  /** A dated reference, never a current shelf price. */
+  lastPrice: { amount: string; unit: string; observedAt: string };
   timesPurchased: number;
   lastPurchasedAt: string;
-}
+};
 
-export async function listItemHistory(
-  params: ItemHistoryParams = {},
-): Promise<ItemHistoryEntry[]> {
-  const { q = '', sort = 'recent', limit = 20 } = params;
+type ItemHistoryResponse = {
+  items: (Omit<ItemHistoryEntry, 'brand' | 'variant' | 'packageContent'> & {
+    brand: string | null;
+    variant: string | null;
+    packageContent: Quantity | null;
+  })[];
+};
 
-  const response = await api.get('/api/me/item-history', {
-    params: { q, sort, limit },
+export async function listItemHistory({
+  q,
+  sort = 'recent',
+  limit = 20,
+}: ItemHistoryParams = {}): Promise<ItemHistoryEntry[]> {
+  const { data } = await api.get<ItemHistoryResponse>('/api/me/item-history', {
+    params: { q: q?.trim() || undefined, sort, limit },
   });
 
-  const rawItems = response.data?.items ?? [];
-
-  return rawItems.map((item: any) => ({
-    skuId: item.skuId,
-    name: item.name,
+  return data.items.map((item) => ({
+    ...item,
     brand: item.brand ?? undefined,
     variant: item.variant ?? undefined,
     packageContent: item.packageContent ?? undefined,
-    lastPrice: {
-      amount: String(item.lastPrice?.amount ?? '0'),
-      unit: item.lastPrice?.unit ?? 'UNIT',
-      observedAt: item.lastPrice?.observedAt ?? new Date().toISOString(),
-    },
-    timesPurchased: item.timesPurchased ?? 1,
-    lastPurchasedAt: item.lastPurchasedAt ?? new Date().toISOString(),
   }));
 }
