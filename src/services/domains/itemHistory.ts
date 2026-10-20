@@ -22,7 +22,7 @@ export interface ItemHistoryEntry {
 }
 
 export async function listItemHistory(
-  params: ItemHistoryParams = {}
+  params: ItemHistoryParams = {},
 ): Promise<ItemHistoryEntry[]> {
   const { q = '', sort = 'recent', limit = 20 } = params;
 
