@@ -1,11 +1,14 @@
 import { api } from '@/services/http/api';
 
+const BASE = '/api/authentication';
+
 /**
- * ponytail: the backend routes below do not exist yet (confirmed 2026-10-02),
- * so every call short-circuits through a delay while STUBBED is true. Flip it
- * to false once /auth/password/* is live and confirm the paths and payloads.
+ * The verification step has no endpoint: the API mails an opaque token and
+ * takes it back on reset, with nothing in between. Until the team settles on
+ * a typed code or on opening the app from the emailed link, this one call
+ * stays stubbed so the screen keeps its shape.
  */
-const STUBBED = true;
+const CODE_VERIFICATION_STUBBED = true;
 const STUB_DELAY_MS = 700;
 
 const delay = (ms: number) =>
@@ -20,32 +23,35 @@ export type ResetPasswordInput = {
 };
 
 /**
- * EF004-01: the response is intentionally neutral, so an unregistered email
- * must not be distinguishable from a registered one.
+ * EF004-01: the API answers the same whether or not the address is
+ * registered, so an unknown email is indistinguishable from a known one.
  */
 export async function requestRecoveryCode({
   email,
 }: RequestRecoveryCodeInput): Promise<void> {
-  if (STUBBED) return delay(STUB_DELAY_MS);
-
-  await api.post('/auth/password/forgot', { email });
+  await api.post(`${BASE}/forgot-password`, { email: email.trim() });
 }
 
 export async function verifyRecoveryCode({
   email,
   code,
 }: VerifyRecoveryCodeInput): Promise<void> {
-  if (STUBBED) return delay(STUB_DELAY_MS);
+  if (CODE_VERIFICATION_STUBBED) return delay(STUB_DELAY_MS);
 
-  await api.post('/auth/password/verify-code', { email, code });
+  await api.post(`${BASE}/verify-reset-code`, { email, code });
 }
 
+/**
+ * The API takes the token it emailed, not a code typed from memory, so what
+ * the shopper entered is forwarded as that token. If the backend moves to a
+ * six-digit code, only this mapping changes.
+ */
 export async function resetPassword({
-  email,
   code,
   password,
 }: ResetPasswordInput): Promise<void> {
-  if (STUBBED) return delay(STUB_DELAY_MS);
-
-  await api.post('/auth/password/reset', { email, code, password });
+  await api.post(`${BASE}/reset-password`, {
+    token: code,
+    newPassword: password,
+  });
 }

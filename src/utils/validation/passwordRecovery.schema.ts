@@ -20,13 +20,21 @@ export const recoveryCodeSchema = z.object({
   }),
 });
 
-/** US001: at least 8 characters combining letters and numbers. */
-export const MIN_PASSWORD_LENGTH = 8;
+/**
+ * US001 asks for letters and numbers; the API refuses anything under 12
+ * characters, so a shorter password here would only earn a 400 on reset.
+ * Kept equal to the sign-up rule, since it is the same password.
+ */
+export const MIN_PASSWORD_LENGTH = 12;
+export const MAX_PASSWORD_LENGTH = 72;
 
 const newPasswordSchema = z
   .string()
   .min(MIN_PASSWORD_LENGTH, {
     error: `A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`,
+  })
+  .max(MAX_PASSWORD_LENGTH, {
+    error: `A senha deve ter no máximo ${MAX_PASSWORD_LENGTH} caracteres.`,
   })
   .regex(/(?=.*[A-Za-z])(?=.*\d)/, {
     error: 'A senha deve combinar letras e números.',
