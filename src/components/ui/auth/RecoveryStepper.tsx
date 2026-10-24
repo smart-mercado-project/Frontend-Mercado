@@ -4,7 +4,11 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 
-export const RECOVERY_STEPS = ['E-MAIL', 'CÓDIGO', 'NOVA SENHA'] as const;
+/**
+ * Two steps, because the API has two: it mails a code and it spends that code
+ * on the new password. A step in between could only pretend to check it.
+ */
+export const RECOVERY_STEPS = ['E-MAIL', 'CÓDIGO E SENHA'] as const;
 
 type RecoveryStepperProps = {
   /** 1-based index of the step the user is on. */
@@ -79,7 +83,7 @@ export function RecoveryStepper({ currentStep }: RecoveryStepperProps) {
 const styles = StyleSheet.create({
   container: { flexDirection: 'row' },
   step: { alignItems: 'center', flex: 1, flexDirection: 'row' },
-  stepContent: { alignItems: 'center', gap: spacing.xs, width: 76 },
+  stepContent: { alignItems: 'center', gap: spacing.xs, width: 110 },
   line: {
     backgroundColor: colors.brand.deep,
     flex: 1,
@@ -114,6 +118,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: typography.weight.bold,
     letterSpacing: 0.6,
+    textAlign: 'center',
   },
   labelActive: { color: colors.gold.champagne },
 });

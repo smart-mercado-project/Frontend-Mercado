@@ -12,12 +12,22 @@ export const recoveryEmailSchema = z.object({
     .pipe(z.email({ error: 'Informe um e-mail válido.' })),
 });
 
-export const RECOVERY_CODE_LENGTH = 6;
+/**
+ * The API mails 32 random bytes as URL-safe Base64 and takes that same string
+ * back on reset, so the code is pasted, never typed from memory. Checking its
+ * shape here only catches an empty or obviously truncated paste; whether the
+ * code is real, spent or expired is the server's answer to give.
+ */
+const RECOVERY_CODE_MIN_LENGTH = 20;
 
 export const recoveryCodeSchema = z.object({
-  code: z.string().regex(new RegExp(`^\d{${RECOVERY_CODE_LENGTH}}$`), {
-    error: `Informe os ${RECOVERY_CODE_LENGTH} dígitos do código.`,
-  }),
+  code: z
+    .string()
+    .trim()
+    .min(1, { error: 'Cole o código que enviamos para o seu e-mail.' })
+    .min(RECOVERY_CODE_MIN_LENGTH, {
+      error: 'O código parece incompleto. Cole o código inteiro do e-mail.',
+    }),
 });
 
 /**
@@ -50,9 +60,23 @@ export const newPasswordFormSchema = z
     path: ['confirmPassword'],
   });
 
+/**
+ * The code and the new password travel to the API in a single call, so they
+ * are asked for on a single screen and validated as one form.
+ */
+export const resetPasswordFormSchema = z
+  .object({
+    code: recoveryCodeSchema.shape.code,
+    password: newPasswordSchema,
+    confirmPassword: z.string(),
+  })
+  .refine((values) => values.password === values.confirmPassword, {
+    error: 'As senhas precisam ser idênticas.',
+    path: ['confirmPassword'],
+  });
+
 export type RecoveryEmailForm = z.output<typeof recoveryEmailSchema>;
-export type RecoveryCodeForm = z.output<typeof recoveryCodeSchema>;
-export type NewPasswordForm = z.output<typeof newPasswordFormSchema>;
+export type ResetPasswordForm = z.output<typeof resetPasswordFormSchema>;
 
 export function hasMinimumLength(password: string): boolean {
   return password.length >= MIN_PASSWORD_LENGTH;
