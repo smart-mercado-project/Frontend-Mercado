@@ -13,8 +13,11 @@ import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 
 type EntryFieldProps = Omit<TextInputProps, 'style'> & {
   label: string;
-  /** 'primary' is the uppercase label the design gives required fields. */
-  tone?: 'primary' | 'muted';
+  /**
+   * 'primary' is the uppercase label the design gives required fields;
+   * 'inverse' is the same field over the dark capture screen.
+   */
+  tone?: 'primary' | 'muted' | 'inverse';
   size?: 'small' | 'medium' | 'large';
   /** Fixed affix rendered inside the input, such as the currency symbol. */
   prefix?: string;
@@ -43,7 +46,13 @@ export function EntryField({
   return (
     <View style={[styles.container, containerStyle]}>
       <Text
-        style={tone === 'primary' ? styles.labelPrimary : styles.labelMuted}
+        style={
+          tone === 'muted'
+            ? styles.labelMuted
+            : tone === 'inverse'
+              ? styles.labelInverse
+              : styles.labelPrimary
+        }
       >
         {label}
       </Text>
@@ -56,10 +65,13 @@ export function EntryField({
           accessibilityHint={
             errorMessage ?? helperText ?? inputProps.accessibilityHint
           }
-          placeholderTextColor={colors.text.subtle}
+          placeholderTextColor={
+            tone === 'inverse' ? colors.inverse.textSubtle : colors.text.subtle
+          }
           selectionColor={colors.brand.secondary}
           style={[
             styles.input,
+            tone === 'inverse' && styles.inputInverse,
             sizeStyles[size],
             prefix ? styles.inputWithPrefix : null,
             hasError && styles.inputError,
@@ -80,6 +92,20 @@ export function EntryField({
 
 const styles = StyleSheet.create({
   container: { gap: spacing.xs },
+  labelInverse: {
+    color: colors.text.inverseFaint,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.label,
+    fontWeight: typography.weight.heavy,
+    letterSpacing: typography.letterSpacing.wide,
+    lineHeight: typography.lineHeight.label,
+    textTransform: 'uppercase',
+  },
+  inputInverse: {
+    backgroundColor: colors.inverse.raised,
+    borderColor: colors.border.inverse,
+    color: colors.text.inverse,
+  },
   labelPrimary: {
     color: colors.text.label,
     fontFamily: typography.family.display,
