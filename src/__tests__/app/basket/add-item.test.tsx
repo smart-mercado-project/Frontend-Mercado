@@ -152,6 +152,24 @@ describe('AddCartItemScreen product history', () => {
     );
   });
 
+  it('confirms the quick add in place, without asking where to go next', async () => {
+    await render(<AddCartItemScreen />, { wrapper: createWrapper() });
+
+    await fireEvent.press(screen.getByLabelText('Do histórico'));
+    await fireEvent.press(
+      await screen.findByLabelText('Selecionar Café torrado e moído'),
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
+
+    // The button promised to keep reading, so the screen says what landed and
+    // stays where it is. Twenty items would otherwise mean twenty modals.
+    expect(
+      await screen.findByText('Café torrado e moído entrou no carrinho'),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Ver carrinho')).toBeTruthy();
+    expect(screen.queryByText('Ou continue adicionando produtos:')).toBeNull();
+  });
+
   it('refuses to add without a price, keeping what was typed', async () => {
     mockListItemHistory.mockResolvedValue([
       {

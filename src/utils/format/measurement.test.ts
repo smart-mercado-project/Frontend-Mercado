@@ -29,6 +29,15 @@ describe('describeQuantity', () => {
     expect(describeQuantity('1.500000', 'G', UNITS)).toBe('1,5 g');
   });
 
+  it('agrees in number with a unit written as a word', () => {
+    expect(describeQuantity('2.000000', 'PACKAGE', UNITS)).toBe('2 pacotes');
+    expect(describeQuantity('1.000000', 'PACKAGE', UNITS)).toBe('1 pacote');
+  });
+
+  it('leaves the abbreviations alone, since nobody writes 2 kgs', () => {
+    expect(describeQuantity('2.000000', 'G', UNITS)).toBe('2 g');
+  });
+
   it('never turns 500 into 5', () => {
     expect(describeQuantity('500', 'G', UNITS)).toBe('500 g');
   });

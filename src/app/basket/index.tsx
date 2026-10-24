@@ -226,9 +226,36 @@ export default function BasketScreen() {
               <View style={styles.empty}>
                 <Text style={styles.emptyTitle}>Seu carrinho está vazio</Text>
                 <Text style={styles.emptyBody}>
-                  Adicione itens escaneando o código de barras ou preenchendo os
-                  dados do produto.
+                  Leia o código de barras, busque pelo nome ou traga os itens de
+                  uma lista pronta.
                 </Text>
+                <Pressable
+                  accessibilityLabel="Adicionar o primeiro produto"
+                  accessibilityRole="button"
+                  onPress={() => router.push('/basket/add-item')}
+                  style={({ pressed }) => [
+                    styles.primaryAction,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <PlusIcon />
+                  <Text style={styles.primaryActionLabel}>
+                    Adicionar produto
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityLabel="Trazer de uma lista"
+                  accessibilityRole="button"
+                  onPress={() => router.push('/lists')}
+                  style={({ pressed }) => [
+                    styles.emptyGhost,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.emptyGhostLabel}>
+                    Trazer de uma lista
+                  </Text>
+                </Pressable>
               </View>
             ) : (
               items.map((item) => (
@@ -248,35 +275,40 @@ export default function BasketScreen() {
                 />
               ))
             )}
-
-            <Pressable
-              accessibilityLabel="Adicionar produto"
-              accessibilityRole="button"
-              onPress={() => router.push('/basket/add-item')}
-              style={({ pressed }) => [
-                styles.primaryAction,
-                pressed && styles.pressed,
-              ]}
-            >
-              <PlusIcon />
-              <Text style={styles.primaryActionLabel}>Adicionar produto</Text>
-            </Pressable>
-
-            <Pressable
-              accessibilityLabel="Finalizar compra"
-              accessibilityRole="button"
-              onPress={() => undefined}
-              style={({ pressed }) => [
-                styles.finishAction,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.finishActionLabel}>Finalizar compra</Text>
-              <ChevronRightIcon />
-            </Pressable>
           </>
         )}
       </ScrollView>
+
+      {/* Both moves a shopper makes from the cart — one more product, or done
+          — stay in reach instead of waiting at the end of a growing list. */}
+      {items.length > 0 ? (
+        <View style={styles.actionBar}>
+          <Pressable
+            accessibilityLabel="Adicionar produto"
+            accessibilityRole="button"
+            onPress={() => router.push('/basket/add-item')}
+            style={({ pressed }) => [
+              styles.addAction,
+              pressed && styles.pressed,
+            ]}
+          >
+            <PlusIcon />
+            <Text style={styles.addActionLabel}>Adicionar</Text>
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Finalizar compra"
+            accessibilityRole="button"
+            onPress={() => undefined}
+            style={({ pressed }) => [
+              styles.finishAction,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.finishActionLabel}>Finalizar compra</Text>
+            <ChevronRightIcon />
+          </Pressable>
+        </View>
+      ) : null}
 
       <BudgetSheet
         budgetAmount={session?.budgetAmount}
@@ -307,6 +339,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.xl,
   },
+
   heading: { flexDirection: 'row', justifyContent: 'space-between' },
   eyebrow: {
     color: colors.text.label,
@@ -362,6 +395,46 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     justifyContent: 'center',
     minHeight: 52,
+    paddingHorizontal: spacing.xl,
+  },
+  emptyGhost: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+  },
+  emptyGhostLabel: {
+    color: colors.brand.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.bodySmall,
+    fontWeight: typography.weight.heavy,
+    textDecorationLine: 'underline',
+  },
+  actionBar: {
+    backgroundColor: colors.surface.canvas,
+    borderTopColor: colors.border.subtle,
+    borderTopWidth: borderWidths.thin,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingBottom: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+  },
+  addAction: {
+    alignItems: 'center',
+    backgroundColor: colors.brand.primary,
+    borderRadius: radii.lg,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    justifyContent: 'center',
+    minHeight: 52,
+    paddingHorizontal: spacing.lg,
+  },
+  addActionLabel: {
+    color: colors.text.inverse,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.bodySmall,
+    fontWeight: typography.weight.heavy,
   },
   primaryActionLabel: {
     color: colors.text.inverse,
@@ -372,6 +445,7 @@ const styles = StyleSheet.create({
   },
   finishAction: {
     alignItems: 'center',
+    flex: 1,
     backgroundColor: colors.gold.action,
     borderRadius: radii.lg,
     flexDirection: 'row',

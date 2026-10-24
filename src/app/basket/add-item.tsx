@@ -106,6 +106,7 @@ export default function AddCartItemScreen() {
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [addedLabel, setAddedLabel] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   const formRef = useRef<CartItemFormHandle>(null);
@@ -142,6 +143,19 @@ export default function AddCartItemScreen() {
     };
   }, []);
 
+  /**
+   * The quick path promises to keep reading, so it says what landed in the
+   * cart and gets out of the way on its own. A trip of twenty items would
+   * otherwise mean twenty modals.
+   */
+  useEffect(() => {
+    if (!confirmation) return;
+
+    const timer = setTimeout(() => setConfirmation(null), 2600);
+
+    return () => clearTimeout(timer);
+  }, [confirmation]);
+
   const closeQuickAdd = () => {
     setQuickAdd(null);
     setPending(null);
@@ -153,6 +167,7 @@ export default function AddCartItemScreen() {
     setManualOpen(false);
     setHistoryOpen(false);
     setAddedLabel(null);
+    setConfirmation(null);
     setQuickAddError(undefined);
     setQuickAdd(product);
     setPending(payload);
@@ -173,6 +188,7 @@ export default function AddCartItemScreen() {
     setPending(null);
     setHistoryOpen(false);
     setAddedLabel(null);
+    setConfirmation(null);
     formRef.current?.fillIdentity(nextDraft);
     setManualOpen(true);
   };
@@ -295,8 +311,8 @@ export default function AddCartItemScreen() {
     return target;
   };
 
-  const added = (name: string) => {
-    setAddedLabel(name);
+  /** Clears the field so the next read or search starts from nothing. */
+  const clearSearch = () => {
     setQuery('');
     setResults([]);
     setSearched(false);
@@ -329,7 +345,8 @@ export default function AddCartItemScreen() {
       });
 
       closeQuickAdd();
-      added(item.name);
+      clearSearch();
+      setConfirmation(item.name);
     } catch (error) {
       setQuickAddError(
         describeRequestError(error, {
@@ -372,7 +389,9 @@ export default function AddCartItemScreen() {
       setNotice(null);
       setManualOpen(false);
       formRef.current?.fillIdentity(EMPTY_DRAFT);
-      added(item.name);
+      clearSearch();
+      // The form is a deliberate detour, so this one asks where to go next.
+      setAddedLabel(item.name);
     } catch (error) {
       setErrorMessage(
         describeRequestError(error, {
@@ -553,6 +572,25 @@ export default function AddCartItemScreen() {
           )}
         </View>
       </ScrollView>
+
+      {confirmation ? (
+        <View accessibilityLiveRegion="polite" style={styles.confirmation}>
+          <Text style={styles.confirmationText}>
+            {confirmation} entrou no carrinho
+          </Text>
+          <Pressable
+            accessibilityLabel="Ver carrinho"
+            accessibilityRole="button"
+            onPress={() => router.push('/basket')}
+            style={({ pressed }) => [
+              styles.confirmationAction,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.confirmationActionLabel}>Ver carrinho</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {quickAdd ? (
         <QuickAddCard
@@ -779,6 +817,35 @@ const styles = StyleSheet.create({
     color: colors.status.danger,
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
+  },
+  confirmation: {
+    alignItems: 'center',
+    backgroundColor: colors.brand.primary,
+    borderRadius: radii.lg,
+    bottom: spacing.xl,
+    flexDirection: 'row',
+    gap: spacing.md,
+    justifyContent: 'space-between',
+    left: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    position: 'absolute',
+    right: spacing.lg,
+  },
+  confirmationText: {
+    color: colors.text.inverse,
+    flexShrink: 1,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.heavy,
+  },
+  confirmationAction: { paddingVertical: spacing.xs },
+  confirmationActionLabel: {
+    color: colors.text.inverse,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.bold,
+    textDecorationLine: 'underline',
   },
   backToSearch: { alignSelf: 'center', paddingVertical: spacing.sm },
   backToSearchLabel: {
