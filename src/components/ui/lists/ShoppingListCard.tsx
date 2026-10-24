@@ -10,6 +10,11 @@ type ShoppingListCardProps = {
   list: ShoppingList;
   onEdit: (list: ShoppingList) => void;
   onDelete: (list: ShoppingList) => void;
+  /** Starts a trip from this list; the API copies it into the checklist. */
+  onUse: (list: ShoppingList) => void;
+  /** True while any list on the screen is being turned into a trip. */
+  busy?: boolean;
+  starting?: boolean;
 };
 
 const ITEM_COUNT_LABELS = ['itens cadastrados', 'item cadastrado'];
@@ -29,6 +34,9 @@ export function ShoppingListCard({
   list,
   onEdit,
   onDelete,
+  onUse,
+  busy = false,
+  starting = false,
 }: ShoppingListCardProps) {
   const remainingItems = Math.max(0, list.items.length - 4);
 
@@ -94,10 +102,12 @@ export function ShoppingListCard({
 
       <View style={styles.footer}>
         <Text style={styles.lastUsed}>{lastUsedLabel(list.lastUsedAt)}</Text>
-        {/* TODO(backend): starting a purchase with shoppingListId is unsupported (SHOPPING_LISTS_NOT_SUPPORTED); this creates the purchase checklist, not cart lines. */}
+        {/* The API copies the list into the trip checklist, not into cart
+            lines: what to buy, which the shopper then prices at the shelf. */}
         <Button
-          disabled
-          onPress={() => undefined}
+          disabled={busy}
+          loading={starting}
+          onPress={() => onUse(list)}
           size="small"
           title="Usar na compra"
           variant="secondary"
