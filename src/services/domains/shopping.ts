@@ -100,12 +100,20 @@ export async function getActiveSession(): Promise<ShoppingSession | null> {
   return data ?? null;
 }
 
+export type StartSessionInput = {
+  budgetAmount?: string;
+  /** Copies the list into the trip's checklist, which the API snapshots. */
+  shoppingListId?: string;
+};
+
+/** Answers 409 ACTIVE_SHOPPING_SESSION_EXISTS when a trip is already open. */
 export async function startSession(
-  budgetAmount?: string,
+  input: StartSessionInput = {},
 ): Promise<ShoppingSession> {
-  const { data } = await api.post<ShoppingSession>('/api/shopping-sessions', {
-    budgetAmount,
-  });
+  const { data } = await api.post<ShoppingSession>(
+    '/api/shopping-sessions',
+    input,
+  );
 
   return data;
 }

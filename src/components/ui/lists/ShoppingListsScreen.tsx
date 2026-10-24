@@ -1,16 +1,10 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Badge, Card, EmptyState } from '@/components/ui/shared';
+import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/shared';
 import { DeleteListSheet } from '@/components/ui/lists/DeleteListSheet';
 import { ListEditorSheet } from '@/components/ui/lists/ListEditorSheet';
 import { ListsHeader } from '@/components/ui/lists/ListsHeader';
@@ -20,6 +14,7 @@ import {
   useSaveShoppingList,
   useShoppingLists,
 } from '@/hooks/useShoppingLists';
+import { startSession } from '@/services/domains/shopping';
 import type { ShoppingList } from '@/services/domains/shoppingLists';
 import { colors } from '@/theme/colors';
 import {
@@ -32,6 +27,7 @@ import {
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 
 export function ShoppingListsScreen() {
+  const router = useRouter();
   const { data: lists = [], isError, isLoading, refetch } = useShoppingLists();
   const saveMutation = useSaveShoppingList();
   const deleteMutation = useDeleteShoppingList();
@@ -40,11 +36,39 @@ export function ShoppingListsScreen() {
   const [deletingList, setDeletingList] = useState<ShoppingList>();
   const [saveError, setSaveError] = useState<string>();
   const [deleteError, setDeleteError] = useState<string>();
+  const [startingId, setStartingId] = useState<string>();
+  const [startError, setStartError] = useState<string>();
 
   const openNewList = () => {
     setEditingList(undefined);
     setSaveError(undefined);
     setEditorVisible(true);
+  };
+
+  /**
+   * Turns the plan into a trip. The API copies the list into the session's
+   * checklist — what to buy — rather than into priced cart lines, because the
+   * price is only known at the shelf.
+   */
+  const startPurchaseFromList = async (list: ShoppingList) => {
+    setStartingId(list.id);
+    setStartError(undefined);
+
+    try {
+      await startSession({ shoppingListId: list.id });
+      router.push('/basket');
+    } catch (error) {
+      setStartError(
+        describeRequestError(error, {
+          fallback: 'Não foi possível começar a compra. Tente novamente.',
+          httpStatusMessages: {
+            409: 'Você já tem uma compra em andamento. Abra o carrinho para continuar.',
+          },
+        }),
+      );
+    } finally {
+      setStartingId(undefined);
+    }
   };
 
   const openEditor = (list: ShoppingList) => {
@@ -145,6 +169,12 @@ export function ShoppingListsScreen() {
           </Card>
         </View>
 
+        {startError ? (
+          <Text accessibilityRole="alert" style={styles.startError}>
+            {startError}
+          </Text>
+        ) : null}
+
         <View style={styles.savedHeading}>
           <Text style={styles.sectionLabel}>LISTAS SALVAS</Text>
           <Badge
@@ -154,10 +184,7 @@ export function ShoppingListsScreen() {
         </View>
 
         {isLoading ? (
-          <View accessibilityRole="progressbar" style={styles.status}>
-            <ActivityIndicator color={colors.brand.secondary} size="large" />
-            <Text style={styles.statusText}>Carregando suas listas...</Text>
-          </View>
+          <Skeleton count={2} height={132} />
         ) : isError ? (
           <EmptyState
             actionLabel="Tentar novamente"
@@ -178,6 +205,7 @@ export function ShoppingListsScreen() {
           <View style={styles.list}>
             {lists.map((list) => (
               <ShoppingListCard
+                busy={startingId !== undefined}
                 key={list.id}
                 list={list}
                 onDelete={(target) => {
@@ -185,6 +213,8 @@ export function ShoppingListsScreen() {
                   setDeletingList(target);
                 }}
                 onEdit={openEditor}
+                onUse={(target) => void startPurchaseFromList(target)}
+                starting={startingId === list.id}
               />
             ))}
           </View>
@@ -218,6 +248,12 @@ export function ShoppingListsScreen() {
 }
 
 const styles = StyleSheet.create({
+  startError: {
+    color: colors.status.danger,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    lineHeight: typography.lineHeight.meta,
+  },
   safeArea: { backgroundColor: colors.surface.canvas, flex: 1 },
   content: {
     gap: spacing.xl,
