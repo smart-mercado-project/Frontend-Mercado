@@ -6,27 +6,42 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { z } from 'zod';
 
-import { RecoveryLayout, RecoveryTextField } from '@/components/ui/auth';
+import {
+  RecoveryFooterLink,
+  RecoveryLayout,
+  RecoveryTextField,
+} from '@/components/ui/auth';
 import { Button } from '@/components/ui/shared';
-import { resetPassword } from '@/services/domains/passwordRecovery';
+import {
+  requestRecoveryCode,
+  resetPassword,
+} from '@/services/domains/passwordRecovery';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
-import { getRequestErrorMessage } from '@/utils/errors/getRequestErrorMessage';
+import { describeRequestError } from '@/utils/errors/describeRequestError';
+import { requestErrorCode } from '@/utils/errors/requestErrorCode';
 import {
   hasLettersAndNumbers,
   hasMinimumLength,
+  maskEmail,
   MIN_PASSWORD_LENGTH,
-  newPasswordFormSchema,
   passwordsMatch,
-  type NewPasswordForm,
+  resetPasswordFormSchema,
+  type ResetPasswordForm,
 } from '@/utils/validation/passwordRecovery.schema';
 
-export default function ForgotPasswordNewPasswordScreen() {
-  const { email = '', code = '' } = useLocalSearchParams<{
-    email?: string;
-    code?: string;
-  }>();
+/**
+ * The code and the new password in one step, because the API offers no way to
+ * check a code on its own: the reset call is what accepts or refuses it. A
+ * screen in between could only wave the shopper through and let them discover
+ * a bad code after typing a password twice.
+ */
+export default function ForgotPasswordResetScreen() {
+  const { email = '' } = useLocalSearchParams<{ email?: string }>();
   const [submitError, setSubmitError] = useState<string>();
+  /** A spent or expired code is recoverable, but only by asking for another. */
+  const [codeIsSpent, setCodeIsSpent] = useState(false);
+  const [resendNotice, setResendNotice] = useState<string>();
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [isConfirmVisible, setIsConfirmVisible] = useState(false);
 
@@ -34,10 +49,14 @@ export default function ForgotPasswordNewPasswordScreen() {
     control,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<z.input<typeof newPasswordFormSchema>, unknown, NewPasswordForm>({
-    defaultValues: { password: '', confirmPassword: '' },
+  } = useForm<
+    z.input<typeof resetPasswordFormSchema>,
+    unknown,
+    ResetPasswordForm
+  >({
+    defaultValues: { code: '', password: '', confirmPassword: '' },
     mode: 'onBlur',
-    resolver: zodResolver(newPasswordFormSchema),
+    resolver: zodResolver(resetPasswordFormSchema),
   });
 
   const [password = '', confirmPassword = ''] = useWatch({
@@ -47,28 +66,93 @@ export default function ForgotPasswordNewPasswordScreen() {
 
   const submit = handleSubmit(async (values) => {
     setSubmitError(undefined);
+    setResendNotice(undefined);
+    setCodeIsSpent(false);
 
     try {
-      await resetPassword({ email, code, password: values.password });
-      router.dismissAll();
+      await resetPassword({
+        email,
+        code: values.code,
+        password: values.password,
+      });
+      router.replace('/login');
     } catch (error) {
+      const code = requestErrorCode(error);
+      const spent =
+        code === 'INVALID_RESET_TOKEN' || code === 'EXPIRED_RESET_TOKEN';
+
+      setCodeIsSpent(spent);
       setSubmitError(
-        getRequestErrorMessage(error, {
-          fallback: 'Não foi possível redefinir a senha. Tente novamente.',
-          networkMessage:
-            'Não foi possível conectar ao servidor. Verifique sua conexão.',
-          timeoutMessage: 'A redefinição demorou demais. Tente novamente.',
-        }),
+        spent
+          ? 'Este código não vale mais. Peça um novo e use o mais recente.'
+          : describeRequestError(error, {
+              fallback: 'Não foi possível redefinir a senha. Tente novamente.',
+              timeoutMessage: 'A redefinição demorou demais. Tente novamente.',
+            }),
       );
     }
   });
 
+  const resend = async () => {
+    setSubmitError(undefined);
+    setResendNotice(undefined);
+
+    try {
+      await requestRecoveryCode({ email });
+      setCodeIsSpent(false);
+      setResendNotice('Enviamos um código novo. Confira seu e-mail.');
+    } catch (error) {
+      setSubmitError(
+        describeRequestError(error, {
+          fallback: 'Não foi possível reenviar o código. Tente novamente.',
+        }),
+      );
+    }
+  };
+
   return (
     <RecoveryLayout
       backLabel="Voltar"
-      currentStep={3}
-      subtitle="Crie sua nova senha de acesso ao Mercadô."
+      currentStep={2}
+      subtitle="Cole o código que enviamos e crie sua nova senha."
+      footer={
+        <RecoveryFooterLink
+          actionLabel="Corrigir e-mail"
+          onPress={() => router.back()}
+          question="Digitou o e-mail errado?"
+        />
+      }
     >
+      <View style={styles.banner}>
+        <Ionicons
+          color={colors.gold.champagne}
+          name="mail-open-outline"
+          size={18}
+        />
+        <Text style={styles.bannerText}>
+          Código enviado para{' '}
+          <Text style={styles.masked}>{maskEmail(email)}</Text>
+        </Text>
+      </View>
+
+      <Controller
+        control={control}
+        name="code"
+        render={({ field: { onBlur, onChange, value } }) => (
+          <RecoveryTextField
+            autoCapitalize="none"
+            autoCorrect={false}
+            errorMessage={errors.code?.message}
+            icon="key-outline"
+            label="CÓDIGO DO E-MAIL"
+            onBlur={onBlur}
+            onChangeText={onChange}
+            placeholder="Cole aqui o código do e-mail"
+            value={value}
+          />
+        )}
+      />
+
       <Controller
         control={control}
         name="password"
@@ -81,7 +165,7 @@ export default function ForgotPasswordNewPasswordScreen() {
             label="NOVA SENHA"
             onBlur={onBlur}
             onChangeText={onChange}
-            placeholder={'Mínimo ' + MIN_PASSWORD_LENGTH + ' caracteres'}
+            placeholder={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`}
             secureTextEntry={!isPasswordVisible}
             textContentType="newPassword"
             trailing={
@@ -126,7 +210,7 @@ export default function ForgotPasswordNewPasswordScreen() {
       <View style={styles.criteria}>
         <Text style={styles.criteriaTitle}>CRITÉRIOS DE SEGURANÇA</Text>
         <Criterion
-          label={'Pelo menos ' + MIN_PASSWORD_LENGTH + ' caracteres'}
+          label={`Pelo menos ${MIN_PASSWORD_LENGTH} caracteres`}
           met={hasMinimumLength(password)}
         />
         <Criterion
@@ -145,6 +229,12 @@ export default function ForgotPasswordNewPasswordScreen() {
         </Text>
       ) : null}
 
+      {resendNotice ? (
+        <Text accessibilityRole="alert" style={styles.notice}>
+          {resendNotice}
+        </Text>
+      ) : null}
+
       <Button
         fullWidth
         loading={isSubmitting}
@@ -153,6 +243,17 @@ export default function ForgotPasswordNewPasswordScreen() {
         title="Redefinir e Concluir"
         variant="accent"
       />
+
+      <Pressable
+        accessibilityLabel="Reenviar código"
+        accessibilityRole="button"
+        onPress={() => void resend()}
+        style={styles.resend}
+      >
+        <Text style={[styles.resendLabel, codeIsSpent && styles.resendUrgent]}>
+          Reenviar código
+        </Text>
+      </Pressable>
     </RecoveryLayout>
   );
 }
@@ -183,7 +284,7 @@ function VisibilityToggle({
 function Criterion({ label, met }: { label: string; met: boolean }) {
   return (
     <View
-      accessibilityLabel={label + ': ' + (met ? 'atendido' : 'pendente')}
+      accessibilityLabel={`${label}: ${met ? 'atendido' : 'pendente'}`}
       style={styles.criterion}
     >
       <Ionicons
@@ -199,6 +300,24 @@ function Criterion({ label, met }: { label: string; met: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  banner: {
+    alignItems: 'center',
+    backgroundColor: colors.brand.secondary,
+    borderColor: colors.brand.secondary,
+    borderRadius: radii.pill,
+    borderWidth: borderWidths.thin,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  bannerText: {
+    color: colors.surface.canvas,
+    flex: 1,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.bodySmall,
+  },
+  masked: { fontWeight: typography.weight.bold },
   criteria: {
     backgroundColor: colors.brand.secondary,
     borderColor: colors.brand.secondary,
@@ -222,8 +341,22 @@ const styles = StyleSheet.create({
   },
   criterionLabelMet: { color: colors.surface.canvas },
   error: {
-    color: colors.status.danger,
+    color: colors.inverse.danger,
     fontFamily: typography.family.body,
     fontSize: typography.size.bodySmall,
   },
+  notice: {
+    color: colors.gold.champagne,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.bodySmall,
+  },
+  resend: { alignSelf: 'center', paddingVertical: spacing.sm },
+  resendLabel: {
+    color: colors.gold.champagne,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.bold,
+    textDecorationLine: 'underline',
+  },
+  resendUrgent: { color: colors.surface.canvas },
 });

@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
     borderColor: colors.gold.champagne,
     borderWidth: borderWidths.medium,
   },
-  boxError: { borderColor: colors.status.danger },
+  boxError: { borderColor: colors.inverse.danger },
   digit: {
     color: colors.surface.canvas,
     fontFamily: typography.family.display,
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
     width: 1,
   },
   error: {
-    color: colors.status.danger,
+    color: colors.inverse.danger,
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
     textAlign: 'center',

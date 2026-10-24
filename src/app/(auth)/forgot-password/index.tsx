@@ -39,7 +39,7 @@ export default function ForgotPasswordEmailScreen() {
     try {
       await requestRecoveryCode({ email });
       router.push({
-        pathname: '/(auth)/forgot-password/code',
+        pathname: '/(auth)/forgot-password/reset',
         params: { email },
       });
     } catch (error) {
@@ -97,8 +97,8 @@ export default function ForgotPasswordEmailScreen() {
           size={18}
         />
         <Text style={styles.noticeText}>
-          Enviaremos um código temporário de 6 dígitos para validar a posse da
-          sua conta e permitir a redefinição da senha.
+          Enviaremos um código temporário para o seu e-mail. Cole esse código na
+          próxima tela junto com a nova senha.
         </Text>
       </View>
 
@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
     lineHeight: typography.lineHeight.bodySmall,
   },
   error: {
-    color: colors.status.danger,
+    color: colors.inverse.danger,
     fontFamily: typography.family.body,
     fontSize: typography.size.bodySmall,
   },

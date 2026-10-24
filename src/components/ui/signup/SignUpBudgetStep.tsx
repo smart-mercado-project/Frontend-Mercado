@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
   },
   presetLabelSelected: { color: colors.text.primary },
   error: {
-    color: colors.status.danger,
+    color: colors.inverse.danger,
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
     textAlign: 'center',
