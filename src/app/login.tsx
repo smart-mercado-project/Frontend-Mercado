@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/shared';
 import { login } from '@/services/domains/auth/auth.service';
 import { colors } from '@/theme/colors';
 import { shadows, spacing } from '@/theme/tokens';
+import { resolveStartRoute } from '@/utils/navigation/startRoute';
 import { loginSchema } from '@/utils/validation/auth.schema';
 
 export default function LoginScreen() {
@@ -36,7 +37,8 @@ export default function LoginScreen() {
   const submitLogin = handleSubmit(async ({ email, password }) => {
     try {
       await login({ email, password });
-      router.replace('/home');
+      // Signing in mid-trip returns to the trip, not to the home screen.
+      router.replace(await resolveStartRoute());
     } catch (error) {
       let message = 'Não foi possível entrar. Tente novamente.';
 
