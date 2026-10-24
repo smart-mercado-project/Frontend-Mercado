@@ -1,0 +1,73 @@
+name: Release APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build
+        default: dev
+        required: true
+      api_url:
+        description: API URL baked into the app
+        default: https://backend-mercado-rnm4.onrender.com
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ inputs.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    env:
+      BUILD_REF: ${{ inputs.ref || 'dev' }}
+      EXPO_PUBLIC_API_URL: ${{ inputs.api_url || 'https://backend-mercado-rnm4.onrender.com' }}
+    steps:
+      - name: Check out the selected ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_REF }}
+      - name: Validate the API URL
+        run: |
+          case "$EXPO_PUBLIC_API_URL" in
+            http://*|https://*) ;;
+            *) echo "::error::api_url must start with http:// or https://"; exit 1 ;;
+          esac
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install
+      # Each build gets a higher versionCode so the APK installs over the previous one.
+      - name: Bump the version code
+        run: sed -i "s/versionCode 1$/versionCode $GITHUB_RUN_NUMBER/" android/app/build.gradle
+      - name: Compile the release APK
+        run: ./gradlew assembleRelease --no-daemon
+        working-directory: android
+      - name: Rename the APK
+        run: mv android/app/build/outputs/apk/release/app-release.apk mercado.apk
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          gh release create "apk-$GITHUB_RUN_NUMBER" mercado.apk \
+            --target "$sha" \
+            --title "APK #$GITHUB_RUN_NUMBER ($BUILD_REF)" \
+            --notes "Built from \`${sha::7}\` on \`$BUILD_REF\`. API: $EXPO_PUBLIC_API_URL" \
+            --latest

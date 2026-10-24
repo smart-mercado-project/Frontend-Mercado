@@ -1,13 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import ChevronRightIcon from '@assets/svg/basket/chevron-right.svg';
@@ -19,6 +12,7 @@ import {
   CartItemEditSheet,
   EntryHeader,
 } from '@/components/ui/basket';
+import { Skeleton } from '@/components/ui/shared';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 import type { MeasurementUnit } from '@/services/domains/referenceData';
 import {
@@ -158,7 +152,7 @@ export default function BasketScreen() {
       setSession(
         session
           ? await updateBudget(session.id, budgetAmount)
-          : await startSession(budgetAmount ?? undefined),
+          : await startSession({ budgetAmount: budgetAmount ?? undefined }),
       );
       setBudgetOpen(false);
       setErrorMessage(undefined);
@@ -218,7 +212,7 @@ export default function BasketScreen() {
         ) : null}
 
         {loading ? (
-          <ActivityIndicator color={colors.brand.secondary} />
+          <Skeleton count={3} />
         ) : (
           <>
             <View style={styles.countRow}>
@@ -242,7 +236,12 @@ export default function BasketScreen() {
                   busy={busy}
                   item={item}
                   key={item.id}
-                  onCompare={() => undefined}
+                  onCompare={() =>
+                    router.push({
+                      pathname: '/basket/compare',
+                      params: { itemId: item.id },
+                    })
+                  }
                   onEdit={() => setEditing(item)}
                   onRemove={() => void remove(item)}
                   units={units}
