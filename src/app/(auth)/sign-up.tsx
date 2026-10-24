@@ -103,7 +103,7 @@ export default function SignUpScreen() {
 
   return (
     <AuthLayout footer={AUTH_FOOTER}>
-      <SignUpSuccessStep onEnter={() => router.replace('/ui-kit')} />
+      <SignUpSuccessStep onEnter={() => router.replace('/home')} />
     </AuthLayout>
   );
 }
