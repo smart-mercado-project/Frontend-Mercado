@@ -1,21 +1,32 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useRouter } from 'expo-router';
-import type { ComponentProps } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useRef, useState, type ComponentProps } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Badge, Button, Card, SectionHeader } from '@/components/ui/shared';
+import { StartPurchaseSheet } from '@/components/ui/purchase/StartPurchaseSheet';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  SectionHeader,
+} from '@/components/ui/shared';
+import { useActiveSession } from '@/services/domains/homeQueries';
+import type { ShoppingSession } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
 import { radii, spacing, typography } from '@/theme/tokens';
+import { getRequestErrorMessage } from '@/utils/errors/getRequestErrorMessage';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-type ActivePurchase = {
-  spent: number;
-  limit: number;
-  itemsChecked: number;
-  itemsTotal: number;
-};
 type Offer = {
   title: string;
   brand: string;
@@ -30,23 +41,21 @@ type RecentPurchase = {
   total: number;
 };
 type QuickAction = { id: string; label: string; icon: IconName };
-type HomeData = {
+
+// The active purchase now comes from the API (useActiveSession).
+// This is only the part of Home that has no API yet.
+type SampleHomeData = {
   userName: string;
-  activePurchase: ActivePurchase | null;
-  plannedLimit: number;
   offer: Offer | null;
   recentPurchases: RecentPurchase[];
 };
 
-// Change this one word to see the three pictures from the prototype:
-//   'progress'       = picture 1, purchase in progress
-//   'planning'       = picture 2, start a new purchase
-//   'planning-offer' = picture 3, start a new purchase + sponsored offer
-type Scenario = 'progress' | 'planning' | 'planning-offer';
-const SCENARIO: Scenario = 'progress';
+// Set to true to see the sponsored offer from the prototype.
+const SHOW_SAMPLE_OFFER = false;
 
-// Sample data only. There is no API or storage behind it yet.
-function getSampleHomeData(scenario: Scenario): HomeData {
+// Sample data only. There is no API behind the greeting, offer or recent
+// purchases yet.
+function getSampleHomeData(): SampleHomeData {
   const offer: Offer = {
     title: 'Café Rituais 100% Arábica',
     brand: '3 Corações',
@@ -58,26 +67,9 @@ function getSampleHomeData(scenario: Scenario): HomeData {
     { id: 'p1', date: '08 set', items: 23, total: 286.4 },
   ];
 
-  if (scenario === 'progress') {
-    return {
-      userName: 'Carlos',
-      activePurchase: {
-        spent: 144.5,
-        limit: 300,
-        itemsChecked: 9,
-        itemsTotal: 17,
-      },
-      plannedLimit: 300,
-      offer: null,
-      recentPurchases,
-    };
-  }
-
   return {
-    userName: scenario === 'planning-offer' ? 'Mario' : 'Carlos',
-    activePurchase: null,
-    plannedLimit: 300,
-    offer: scenario === 'planning-offer' ? offer : null,
+    userName: 'Carlos',
+    offer: SHOW_SAMPLE_OFFER ? offer : null,
     recentPurchases,
   };
 }
@@ -101,6 +93,12 @@ function formatBRL(amount: number): string {
     style: 'currency',
     currency: 'BRL',
   }).format(amount);
+}
+
+// The API sends money as strings. Anything unreadable becomes 0.
+function toAmount(value: string | undefined): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function HeaderButton({
@@ -185,17 +183,30 @@ function ProgressBar({ percent, over }: { percent: number; over: boolean }) {
   );
 }
 
-function ActivePurchaseCard({ purchase }: { purchase: ActivePurchase }) {
-  const { spent, limit, itemsChecked, itemsTotal } = purchase;
-  const percent = limit > 0 ? Math.round((spent / limit) * 100) : 0;
-  const over = limit > 0 && spent > limit;
+// Shows what the API calculated (totals, percent, remaining) instead of
+// recomputing it, so Home always matches the cart.
+function ActivePurchaseCard({
+  session,
+  onResume,
+}: {
+  session: ShoppingSession;
+  onResume: () => void;
+}) {
+  const { summary } = session;
+  const spent = toAmount(summary.totalAmount);
+  const limit = toAmount(session.budgetAmount);
+  const hasLimit = limit > 0;
+  const percent = Math.round(summary.budgetUsedPercent ?? 0);
+  const over = summary.overBudget;
+  const remaining = toAmount(summary.remainingAmount);
+  const itemsLabel = `${summary.itemCount} ${summary.itemCount === 1 ? 'item' : 'itens'}`;
 
   return (
     <Card padding="large">
       <View style={styles.cardStack}>
         <View style={styles.rowBetween}>
           <Text style={styles.eyebrow}>EM ANDAMENTO</Text>
-          <Badge label={`${itemsChecked} de ${itemsTotal} itens`} />
+          <Badge label={itemsLabel} />
         </View>
         <View style={styles.rowBetween}>
           <View style={styles.flex}>
@@ -203,32 +214,42 @@ function ActivePurchaseCard({ purchase }: { purchase: ActivePurchase }) {
             <Text style={[styles.caption, styles.gapTop]}>Gasto até agora</Text>
             <Text style={styles.bigAmount}>{formatBRL(spent)}</Text>
             <Text style={styles.caption}>
-              do teto de <Text style={styles.bold}>{formatBRL(limit)}</Text>
+              {hasLimit ? (
+                <>
+                  do teto de <Text style={styles.bold}>{formatBRL(limit)}</Text>
+                </>
+              ) : (
+                'Sem teto de gastos definido'
+              )}
             </Text>
           </View>
           <BasketOrb />
         </View>
-        <ProgressBar percent={percent} over={over} />
-        <View style={styles.rowBetween}>
-          <Text style={styles.caption}>{percent}% consumido</Text>
-          <Text style={[styles.caption, over && styles.danger]}>
-            {over
-              ? `${formatBRL(spent - limit)} acima do teto`
-              : `${formatBRL(limit - spent)} restante`}
-          </Text>
-        </View>
+        {hasLimit ? (
+          <>
+            <ProgressBar percent={percent} over={over} />
+            <View style={styles.rowBetween}>
+              <Text style={styles.caption}>{percent}% consumido</Text>
+              <Text style={[styles.caption, over && styles.danger]}>
+                {over
+                  ? `${formatBRL(Math.abs(remaining))} acima do teto`
+                  : `${formatBRL(remaining)} restante`}
+              </Text>
+            </View>
+          </>
+        ) : null}
         <Button
           title="Continuar compra"
           size="large"
           fullWidth
-          onPress={() => undefined}
+          onPress={onResume}
         />
       </View>
     </Card>
   );
 }
 
-function PlanningCard({ plannedLimit }: { plannedLimit: number }) {
+function PlanningCard({ onStart }: { onStart: () => void }) {
   return (
     <Card padding="large">
       <View style={styles.cardStack}>
@@ -243,17 +264,53 @@ function PlanningCard({ plannedLimit }: { plannedLimit: number }) {
           </View>
           <BasketOrb />
         </View>
-        <View style={styles.limitBox}>
-          <Text style={styles.caption}>Teto configurado:</Text>
-          <Text style={styles.limitValue}>{formatBRL(plannedLimit)}</Text>
-        </View>
         <Button
           title="Definir ponto de partida"
           size="large"
           fullWidth
-          onPress={() => undefined}
+          onPress={onStart}
         />
       </View>
+    </Card>
+  );
+}
+
+function LoadingCard() {
+  return (
+    <Card padding="large">
+      <View
+        accessibilityLabel="Carregando sua compra"
+        style={styles.loadingBox}
+      >
+        <ActivityIndicator color={colors.brand.primary} />
+        <Text style={styles.caption}>Carregando sua compra...</Text>
+      </View>
+    </Card>
+  );
+}
+
+function ErrorCard({
+  error,
+  onRetry,
+}: {
+  error: unknown;
+  onRetry: () => void;
+}) {
+  return (
+    <Card padding="large">
+      <EmptyState
+        title="Não foi possível carregar sua compra"
+        description={
+          getRequestErrorMessage(error, {
+            fallback: 'Algo deu errado. Tente novamente.',
+            networkMessage:
+              'Sem conexão com o servidor. Verifique sua internet.',
+            timeoutMessage: 'A solicitação demorou demais. Tente novamente.',
+          }) ?? 'Algo deu errado. Tente novamente.'
+        }
+        actionLabel="Tentar novamente"
+        onAction={onRetry}
+      />
     </Card>
   );
 }
@@ -292,17 +349,25 @@ function OfferCard({ offer }: { offer: Offer }) {
   );
 }
 
-/** Where each tile leads. The rest wait for their own screens. */
+/**
+ * Where each tile leads. The rest wait for their own screens. "start" is not
+ * here: it opens the start-purchase sheet on this screen.
+ */
 const ACTION_ROUTES: Record<string, '/basket' | '/basket/add-item' | '/lists'> =
   {
     scan: '/basket/add-item',
     add: '/basket/add-item',
     cart: '/basket',
-    start: '/basket',
     list: '/lists',
   };
 
-function QuickActions({ actions }: { actions: QuickAction[] }) {
+function QuickActions({
+  actions,
+  onStart,
+}: {
+  actions: QuickAction[];
+  onStart: () => void;
+}) {
   const router = useRouter();
 
   return (
@@ -311,12 +376,18 @@ function QuickActions({ actions }: { actions: QuickAction[] }) {
       <View style={styles.grid}>
         {actions.map((action) => {
           const target = ACTION_ROUTES[action.id];
+          const onPress =
+            action.id === 'start'
+              ? onStart
+              : target
+                ? () => router.push(target)
+                : () => undefined;
 
           return (
             <Card
               key={action.id}
               variant="muted"
-              onPress={target ? () => router.push(target) : () => undefined}
+              onPress={onPress}
               accessibilityLabel={action.label}
               style={styles.tile}
             >
@@ -380,12 +451,51 @@ function RecentPurchases({ purchases }: { purchases: RecentPurchase[] }) {
 }
 
 export default function HomeScreen() {
-  const data = getSampleHomeData(SCENARIO);
-  const { activePurchase, offer } = data;
+  const router = useRouter();
+  const data = getSampleHomeData();
+  const { offer } = data;
+
+  const {
+    data: session,
+    isPending,
+    isError,
+    error,
+    refetch,
+  } = useActiveSession();
+  const [sheetVisible, setSheetVisible] = useState(false);
+
+  // Refetch when Home comes back into focus (for example after leaving the
+  // basket), so the summary always shows current API values.
+  const hasFocusedOnce = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (hasFocusedOnce.current) void refetch();
+      hasFocusedOnce.current = true;
+    }, [refetch]),
+  );
+
+  const openSheet = () => setSheetVisible(true);
+  const openBasket = () => router.push('/basket');
+
+  // After a failed refetch we keep showing the last known purchase. The error
+  // card only appears when there is nothing to show.
+  const showError = isError && session === undefined;
+  const hasPurchase = Boolean(session);
+
+  let mainCard;
+  if (isPending) {
+    mainCard = <LoadingCard />;
+  } else if (showError) {
+    mainCard = <ErrorCard error={error} onRetry={() => void refetch()} />;
+  } else if (session) {
+    mainCard = <ActivePurchaseCard session={session} onResume={openBasket} />;
+  } else {
+    mainCard = <PlanningCard onStart={openSheet} />;
+  }
 
   return (
     <View style={styles.screen}>
-      <Header showStats={!activePurchase && offer !== null} />
+      <Header showStats={!hasPurchase && offer !== null} />
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -397,21 +507,27 @@ export default function HomeScreen() {
           </Text>
         </View>
 
-        {activePurchase ? (
-          <ActivePurchaseCard purchase={activePurchase} />
-        ) : (
-          <PlanningCard plannedLimit={data.plannedLimit} />
-        )}
+        {mainCard}
 
-        {!activePurchase && offer ? <OfferCard offer={offer} /> : null}
+        {!hasPurchase && !isPending && !showError && offer ? (
+          <OfferCard offer={offer} />
+        ) : null}
 
         <QuickActions
-          actions={
-            activePurchase ? actionsWithPurchase : actionsWithoutPurchase
-          }
+          actions={hasPurchase ? actionsWithPurchase : actionsWithoutPurchase}
+          onStart={openSheet}
         />
         <RecentPurchases purchases={data.recentPurchases} />
       </ScrollView>
+
+      <StartPurchaseSheet
+        visible={sheetVisible}
+        onClose={() => setSheetVisible(false)}
+        onStarted={() => {
+          setSheetVisible(false);
+          openBasket();
+        }}
+      />
     </View>
   );
 }
@@ -517,21 +633,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   fill: { borderRadius: radii.pill, height: '100%' },
-  limitBox: {
+  loadingBox: {
     alignItems: 'center',
-    backgroundColor: colors.surface.muted,
-    borderColor: colors.border.default,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    padding: spacing.md,
-  },
-  limitValue: {
-    color: colors.brand.secondary,
-    fontFamily: typography.family.display,
-    fontSize: typography.size.body,
-    fontWeight: typography.weight.heavy,
+    gap: spacing.md,
+    justifyContent: 'center',
+    paddingVertical: spacing.xl,
   },
   offerIcon: {
     alignItems: 'center',
