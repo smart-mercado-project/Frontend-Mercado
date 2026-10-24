@@ -46,8 +46,9 @@ protótipo do Figma:
 
 - **Adicionar produto**: câmera, busca e formulário viram uma tela só. Digitar
   um produto cai de 6 superfícies para 2.
-- **Histórico**: as quatro telas (23 a 26) viram uma com abas, e a visão geral
-  sobe para um bloco na Home.
+- **Histórico**: as quatro telas (23 a 26) viram uma. Sem gráfico: o resumo é
+  um total e três frases, cada uma com um número, para entrar, entender e sair.
+  Categorias e comparação ficam como links no rodapé, para quem quiser o detalhe.
 - **Perfil**: as telas 17 e 18 viram uma, com o teto padrão editável no lugar.
 - **Cadastro**: as quatro etapas viram uma, e o teto inicial fica opcional.
 - **Recuperar senha**: três telas viram duas, juntando código e nova senha.

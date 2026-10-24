@@ -337,6 +337,60 @@
   .statsfoot b{color:var(--ok);font-weight:800}
   .statsfoot .up{color:var(--danger);font-weight:800}
 
+  /* ---------- Histórico: recibos ---------- */
+  .receipt{
+    display:flex;align-items:center;gap:12px;width:100%;text-align:left;font-family:inherit;cursor:pointer;margin-bottom:10px;
+    background:var(--raised);border:1px solid var(--border-subtle);border-radius:var(--r-xl);padding:14px 16px;
+  }
+  .receipt:active{opacity:.9}
+  .receipt-day{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 0 auto;
+    width:46px;height:46px;border-radius:var(--r-md);background:var(--brand);color:var(--on-dark);
+  }
+  .receipt-day b{font-size:17px;font-weight:800;line-height:1}
+  .receipt-day small{font-size:9px;text-transform:uppercase;letter-spacing:.5px;opacity:.75;margin-top:2px}
+  .receipt-value{display:block;font-size:17px;font-weight:800;color:var(--text)}
+  .receipt-meta{display:block;font-size:11.5px;color:var(--subtle);margin-top:1px}
+  .pill{font-size:9.5px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;border-radius:999px;padding:4px 9px;flex:0 0 auto}
+  .pill-ok{background:var(--ok-bg);color:var(--ok)}
+  .pill-over{background:var(--warn-bg);color:var(--warn)}
+
+  /* ---------- Histórico: conclusões em frases ---------- */
+  .period{text-align:center;padding:20px 16px}
+  .period-total{font-size:34px;font-weight:800;letter-spacing:-.9px;margin:4px 0 0}
+  .facts{display:flex;flex-direction:column;gap:2px}
+  .fact{
+    display:flex;align-items:flex-start;gap:11px;padding:13px 2px;
+    border-bottom:1px solid var(--border-subtle);font-size:13.5px;line-height:19px;color:var(--text);
+  }
+  .fact:last-child{border-bottom:0}
+  .fact b{font-weight:800}
+  .fact-ic{
+    display:grid;place-items:center;width:26px;height:26px;border-radius:999px;flex:0 0 auto;
+    font-size:13px;font-weight:800;margin-top:-1px;
+  }
+  .fact-ic.ok{background:var(--ok-bg);color:var(--ok)}
+  .fact-ic.ok svg{stroke:var(--ok)}
+  .fact-ic.up{background:#FDECEB;color:var(--danger)}
+  .fact-ic.down{background:var(--ok-bg);color:var(--ok)}
+  .plain-row{
+    display:flex;align-items:center;gap:12px;padding:13px 0;font-size:14px;color:var(--text);
+    border-bottom:1px solid var(--border-subtle);
+  }
+  .plain-row:last-child{border-bottom:0}
+  .plain-row b{font-weight:800}
+  .deeper{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+  .linkrow-sm{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;
+    background:var(--muted);border:1px solid var(--border-subtle);border-radius:var(--r-md);
+    padding:14px 16px;font-family:inherit;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;
+  }
+  .backlink{
+    display:flex;align-items:center;gap:6px;background:none;border:0;padding:0 0 2px;
+    font-family:inherit;font-size:12.5px;font-weight:800;color:var(--label);cursor:pointer;
+  }
+  .backlink svg{width:15px;height:15px}
+
   /* ---------- Histórico ---------- */
   .chart{display:flex;align-items:flex-end;gap:10px;height:120px;margin-top:16px}
   .chart .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
@@ -488,7 +542,10 @@
 /* ============================================================
    Estado do protótipo
    ============================================================ */
-const BRL = n => 'R$ ' + n.toFixed(2).replace('.', ',');
+const BRL = (n) =>
+  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+    .format(n)
+    .replace(/ /g, ' ');
 
 const state = {
   screen: 'home',
@@ -514,7 +571,7 @@ const state = {
   camera: 'live',    // 'live' | 'denied'
   qaName: '',        // nome digitado para produto sem cadastro
   sheet: null,       // folha aberta sobre o carrinho: 'budget' | índice do item
-  hist: 'recibos',   // aba do histórico
+  hist: 'resumo',    // visão do histórico: resumo, categorias ou comparar
   newList: ['Arroz agulhinha','Café torrado'],
   warnOver: true,
   camFirst: true,
@@ -552,6 +609,7 @@ const I = {
   check:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>',
   flag:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7D2947" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h10l-1.5 3L15 10H5"/></svg>',
   flagAlert:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>',
+  trendUp:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
   checkbig:'<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#F8D36A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5.5 5.5L20 7"/></svg>',
   box:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7D2947" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 9-5 9 5v8l-9 5-9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>',
   target:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/></svg>',
@@ -1407,56 +1465,119 @@ screens.uselist = () => `
 `;
 
 /* ---------- Histórico (telas 23 a 26 em uma) ---------- */
+const RECEIPTS = [
+  { d: '18 out', items: 23, value: 286.4, budget: 300 },
+  { d: '24 set', items: 18, value: 214.9, budget: 250 },
+  { d: '11 set', items: 27, value: 331.1, budget: 300 },
+];
+
+const CATEGORIES = [
+  { name: 'Mercearia', value: 624.3 },
+  { name: 'Laticínios', value: 361.4 },
+  { name: 'Limpeza', value: 295.7 },
+  { name: 'Higiene', value: 197.1 },
+  { name: 'Outros', value: 164.3 },
+];
+
+/**
+ * As conclusões em frases. A tela existe para a pessoa entender e sair, não
+ * para analisar: cada linha carrega um número e já diz o que ele significa.
+ */
+const facts = () => `
+  <div class="facts">
+    <div class="fact">
+      <span class="fact-ic ok">${I.check}</span>
+      <span><b>5 das 6 últimas compras</b> ficaram dentro do teto.</span>
+    </div>
+    <div class="fact">
+      <span class="fact-ic down">↓</span>
+      <span>Outubro saiu <b>R$ 45,30 mais barato</b> que setembro.</span>
+    </div>
+    <div class="fact">
+      <span class="fact-ic up">↑</span>
+      <span><b>Café subiu 14%</b> desde agosto — a maior alta da sua cesta.</span>
+    </div>
+  </div>
+`;
+
+const receiptList = () =>
+  RECEIPTS.map((r) => {
+    const over = r.value > r.budget;
+
+    return `
+      <button class="receipt" onclick="toast('Abre o recibo de ${r.d}')">
+        <span class="receipt-day">
+          <b>${r.d.split(' ')[0]}</b><small>${r.d.split(' ')[1]}</small>
+        </span>
+        <span style="flex:1">
+          <b class="receipt-value">${BRL(r.value)}</b>
+          <span class="receipt-meta">${r.items} itens</span>
+        </span>
+        <span class="pill ${over ? 'pill-over' : 'pill-ok'}">
+          ${over ? 'passou do teto' : 'no teto'}
+        </span>
+        ${I.chev}
+      </button>`;
+  }).join('');
+
 const HIST = {
-  geral: () => `
-    <div class="card">
-      <p class="eyebrow">Gasto nos últimos 6 meses</p>
-      <p style="font-size:30px;font-weight:800;margin:4px 0 0;letter-spacing:-.8px">R$ 1.642,80</p>
-      <p class="sub">Média de R$ 273,80 por compra.</p>
-      <div class="chart">
-        ${[62,48,75,55,83,70].map((h,i) => `
-          <span class="col"><i style="height:${h}%"></i><small>${['mai','jun','jul','ago','set','out'][i]}</small></span>`).join('')}
-      </div>
+  resumo: () => `
+    <div class="card period">
+      <p class="eyebrow">Últimos 60 dias</p>
+      <p class="period-total">${BRL(RECEIPTS.reduce((s, r) => s + r.value, 0))}</p>
+      <p class="sub">em 3 compras</p>
     </div>
-    <div class="grid2">
-      <div class="card" style="padding:14px"><p class="eyebrow">Dentro do teto</p><p style="font-size:24px;font-weight:800;margin:4px 0 0">5 de 6</p></div>
-      <div class="card" style="padding:14px"><p class="eyebrow">Economia</p><p style="font-size:24px;font-weight:800;margin:4px 0 0;color:var(--ok)">R$ 212</p></div>
+
+    ${facts()}
+
+    <div>
+      <p class="eyebrow" style="margin-bottom:10px">Suas compras</p>
+      ${receiptList()}
+    </div>
+
+    <div class="deeper">
+      <button class="linkrow-sm" onclick="state.hist='categorias';render()">
+        Ver quanto foi por categoria ${I.chev}
+      </button>
+      <button class="linkrow-sm" onclick="state.hist='comparar';render()">
+        Comparar duas compras ${I.chev}
+      </button>
     </div>`,
-  recibos: () => [
-    {d:'08 set', i:23, v:286.40, ok:true},
-    {d:'24 ago', i:18, v:214.90, ok:true},
-    {d:'11 ago', i:27, v:331.10, ok:false},
-  ].map(r => `
-    <button class="result" onclick="toast('Abre o recibo de ${r.d}')">
-      <span class="thumb">${I.clock}</span>
-      <span style="flex:1"><b>${r.d}</b><small>${r.i} itens • ${r.ok ? 'dentro do teto' : 'passou do teto'}</small></span>
-      <b style="font-size:15px">${BRL(r.v)}</b>
-    </button>`).join(''),
+
   categorias: () => `
-    ${[['Mercearia',38,'#511730'],['Laticínios',22,'#7D2947'],['Limpeza',18,'#BA9F45'],['Higiene',12,'#CB9173'],['Outros',10,'#E0D68A']]
-      .map(([n,p,c]) => `
-      <div style="margin-bottom:14px">
-        <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:6px">
-          <span>${n}</span><span>${p}%</span>
-        </div>
-        <div class="bar" style="background:var(--border)"><i style="width:${p}%;background:${c}"></i></div>
-      </div>`).join('')}
-    <p class="sub" style="font-size:12px">Café subiu 14% desde agosto — o maior aumento da sua cesta.</p>`,
-  comparar: () => `
-    <div class="card">
-      <div style="display:flex;gap:12px">
-        <div style="flex:1"><p class="eyebrow">08 set</p><p style="font-size:22px;font-weight:800;margin:2px 0 0">R$ 286,40</p><p class="sub" style="font-size:12px">23 itens</p></div>
-        <div style="width:1px;background:var(--border)"></div>
-        <div style="flex:1"><p class="eyebrow">24 ago</p><p style="font-size:22px;font-weight:800;margin:2px 0 0">R$ 214,90</p><p class="sub" style="font-size:12px">18 itens</p></div>
-      </div>
-      <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border-subtle)">
-        <p style="margin:0;font-size:13px">Você gastou <b style="color:var(--danger)">R$ 71,50 a mais</b>, com 5 itens a mais.</p>
-      </div>
+    <button class="backlink" onclick="state.hist='resumo';render()">${I.back} Resumo</button>
+    <p class="sub" style="margin:0 0 4px">Onde foi o seu dinheiro nos últimos 60 dias.</p>
+    <div class="card" style="padding:4px 16px">
+      ${CATEGORIES.map((c) => `
+        <div class="plain-row">
+          <span style="flex:1">${c.name}</span>
+          <b>${BRL(c.value)}</b>
+        </div>`).join('')}
     </div>
-    ${[['Café torrado','+R$ 4,00',true],['Carne bovina','+R$ 38,20',true],['Arroz','−R$ 2,10',false]]
-      .map(([n,v,up]) => `
-      <div class="checkrow"><span style="flex:1"><b style="font-size:14px;font-weight:700">${n}</b></span>
-        <b style="font-size:14px;color:${up?'var(--danger)':'var(--ok)'}">${v}</b></div>`).join('')}`,
+    <p class="sub" style="font-size:12px">Mercearia leva quase quatro de cada dez reais da sua compra.</p>`,
+
+  comparar: () => `
+    <button class="backlink" onclick="state.hist='resumo';render()">${I.back} Resumo</button>
+    <div class="card">
+      <p class="eyebrow">18 out contra 24 set</p>
+      <p style="margin:6px 0 0;font-size:15px;line-height:22px">
+        Você gastou <b style="color:var(--danger)">R$ 71,50 a mais</b>, levando 5 itens a mais.
+      </p>
+    </div>
+
+    <p class="eyebrow" style="margin-bottom:4px">O que puxou a diferença</p>
+    ${[
+      { n: 'Carne bovina', v: 38.2, up: true },
+      { n: 'Café torrado', v: 4.0, up: true },
+      { n: 'Arroz agulhinha', v: -2.1, up: false },
+    ].map((item) => `
+      <div class="delta-row">
+        <span class="delta-ic ${item.up ? 'up' : 'down'}">${item.up ? '↑' : '↓'}</span>
+        <span style="flex:1"><b>${item.n}</b></span>
+        <b class="${item.up ? 'delta-up' : 'delta-down'}">
+          ${item.up ? '+' : '−'}${BRL(Math.abs(item.v))}
+        </b>
+      </div>`).join('')}`,
 };
 
 screens.history = () => `
@@ -1465,10 +1586,6 @@ screens.history = () => `
     <div><h1>Histórico</h1><p>o que você já gastou</p></div>
   </div>
   <div class="body">
-    <div class="seg">
-      ${[['recibos','Recibos'],['categorias','Categorias'],['comparar','Comparar']]
-        .map(([k,l]) => `<button aria-pressed="${state.hist===k}" onclick="state.hist='${k}';render()">${l}</button>`).join('')}
-    </div>
     ${state.loading ? skelLines(3, 72) : state.error ? errorState('o histórico') : HIST[state.hist]()}
   </div>
 `;
@@ -1604,6 +1721,8 @@ const NOTES = {
   ]},
   history: { was:4, now:0, label:'Consultar o histórico (0 = o resumo já está na Home).', items:[
     'As quatro telas (23 a 26) viram uma. A "visão geral" saiu daqui e virou um bloco na Home: o sinal de quanto você gasta não deveria exigir que você fosse procurar.',
+    'Sem gráfico: cada linha é uma frase com um número, para a pessoa entrar, entender e sair. Gráfico obriga a interpretar.',
+    'Categorias e comparação viram links no rodapé, não abas: quem quer o detalhe pede por ele.',
     'Ficaram as três tarefas de pesquisa — recibos, categorias e comparação — que são intencionais e inchariam a Home.',
     'Trocar de recorte é um toque; hoje é voltar e entrar em outra tela.',
   ]},
@@ -1843,7 +1962,7 @@ function blowBudget(){
 function resetAll(){
   state.items = state.items.slice(0,3).map(i => ({ ...i, pending:false }));
   state.budget = 300; state.camera = 'live'; state.sheet = null;
-  state.otp = []; state.hist = 'recibos';
+  state.otp = []; state.hist = 'resumo';
   state.net = 'online'; state.loading = false; state.error = false;
   state.pending = 0; state.qaError = null; state.saving = false;
   go('home');
