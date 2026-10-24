@@ -96,25 +96,32 @@ describe('AddCartItemScreen product history', () => {
     mockListItemHistory.mockResolvedValue([historyEntry]);
   });
 
-  it('prefills history and adds only after form submission', async () => {
+  it('offers a history pick for confirmation instead of adding it', async () => {
     await render(<AddCartItemScreen />, { wrapper: createWrapper() });
 
-    await fireEvent.press(screen.getByLabelText('Histórico'));
+    await fireEvent.press(screen.getByLabelText('Do histórico'));
     await screen.findByText('Histórico de produtos');
     await fireEvent.press(
       await screen.findByLabelText('Selecionar Café torrado e moído'),
     );
 
-    expect(screen.getByDisplayValue('Café torrado e moído')).toBeTruthy();
-    expect(screen.getByDisplayValue('Pilão')).toBeTruthy();
-    expect(screen.getByDisplayValue('Extraforte')).toBeTruthy();
-    expect(screen.getByDisplayValue('500')).toBeTruthy();
-    expect(
-      screen.getByLabelText('Preço por embalagem (R$) *').props.value,
-    ).toBe('12,50');
+    // The last price is a suggestion, labelled as the old one, and nothing
+    // reaches the basket until the shopper confirms it.
+    expect(screen.getByLabelText('Preço na prateleira').props.value).toBe(
+      '12,50',
+    );
+    expect(screen.getByText(/Confirme o valor na prateleira/)).toBeTruthy();
     expect(mockAddCartItem).not.toHaveBeenCalled();
+  });
 
-    await fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
+  it('adds the history pick once the price is confirmed', async () => {
+    await render(<AddCartItemScreen />, { wrapper: createWrapper() });
+
+    await fireEvent.press(screen.getByLabelText('Do histórico'));
+    await fireEvent.press(
+      await screen.findByLabelText('Selecionar Café torrado e moído'),
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
 
     await waitFor(() => expect(mockAddCartItem).toHaveBeenCalledTimes(1));
     expect(mockAddCartItem).toHaveBeenCalledWith(
@@ -123,7 +130,45 @@ describe('AddCartItemScreen product history', () => {
         skuId: 'sku-cafe',
         name: historyEntry.name,
         priceAmount: '12.50',
+        quantity: '1.000000',
       }),
     );
+  });
+
+  it('keeps the quantity the shopper stepped up', async () => {
+    await render(<AddCartItemScreen />, { wrapper: createWrapper() });
+
+    await fireEvent.press(screen.getByLabelText('Do histórico'));
+    await fireEvent.press(
+      await screen.findByLabelText('Selecionar Café torrado e moído'),
+    );
+    await fireEvent.press(screen.getByLabelText('Aumentar quantidade'));
+    await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
+
+    await waitFor(() => expect(mockAddCartItem).toHaveBeenCalledTimes(1));
+    expect(mockAddCartItem).toHaveBeenCalledWith(
+      'session-1',
+      expect.objectContaining({ quantity: '2.000000' }),
+    );
+  });
+
+  it('refuses to add without a price, keeping what was typed', async () => {
+    mockListItemHistory.mockResolvedValue([
+      {
+        ...historyEntry,
+        lastPrice: { ...historyEntry.lastPrice, amount: '0' },
+      },
+    ]);
+
+    await render(<AddCartItemScreen />, { wrapper: createWrapper() });
+
+    await fireEvent.press(screen.getByLabelText('Do histórico'));
+    await fireEvent.press(
+      await screen.findByLabelText('Selecionar Café torrado e moído'),
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
+
+    expect(mockAddCartItem).not.toHaveBeenCalled();
+    expect(screen.getByText(/Confirme o preço da prateleira/)).toBeTruthy();
   });
 });

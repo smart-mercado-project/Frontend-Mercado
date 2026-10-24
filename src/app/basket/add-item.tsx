@@ -1,22 +1,30 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import SearchIcon from '@assets/svg/basket/search.svg';
 import {
   BarcodeScannerView,
   CartItemForm,
   EMPTY_DRAFT,
+  EntryField,
   EntryHeader,
   ItemAddedSheet,
-  ModeSwitchPill,
   ProductHistorySheet,
-  ProductSearchSheet,
+  QuickAddCard,
   draftFromHistoryEntry,
   draftFromSku,
   type CartItemDraft,
   type CartItemFormHandle,
-  type EntryMode,
+  type QuickAddProduct,
 } from '@/components/ui/basket';
 import {
   lookUpBarcode,
@@ -26,16 +34,20 @@ import {
 import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
 import {
   listMeasurementUnits,
+  UNIT_CODES,
   type MeasurementUnit,
 } from '@/services/domains/referenceData';
 import {
   addCartItem,
   getActiveSession,
   startSession,
+  type AddCartItemInput,
 } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
-import { radii, spacing, typography } from '@/theme/tokens';
+import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
+import { describePackage } from '@/utils/format/measurement';
+import { parseDecimalInput, toDecimalString } from '@/utils/format/number';
 import {
   isSupportedIdentifier,
   type CartItemValues,
@@ -44,7 +56,11 @@ import {
 const LOOKUP_FAILED_NOTICE =
   'A consulta ao catálogo falhou. Confirme os dados do produto para seguir com a compra.';
 const SKU_UNKNOWN_NOTICE =
-  'Produto sem cadastro no catálogo. Preencha os dados e confirme o preço da prateleira.';
+  'Produto sem cadastro no catálogo. Confirme o nome e o preço da prateleira.';
+
+/** Scales the API stores: money with two decimals, amounts with six. */
+const MONEY_SCALE = 2;
+const QUANTITY_SCALE = 6;
 
 /**
  * The API rejects a line that cites an SKU with details that do not match the
@@ -58,23 +74,40 @@ function identityMatches(sku: CatalogSku, values: CartItemValues): boolean {
   );
 }
 
+/**
+ * One screen for every way into the basket.
+ *
+ * Reading a barcode, searching by name, picking from what was bought before
+ * and typing a product from scratch used to be four surfaces in a row, and
+ * the only way to reach the form was through the camera. They now live
+ * together: the camera on top, one field under it, and the form a tap away in
+ * the same place. A product that resolves rises as a card over the capture,
+ * so adding one and reading the next costs no navigation at all.
+ */
 export default function AddCartItemScreen() {
   const router = useRouter();
-  const [mode, setMode] = useState<EntryMode>('scanner');
   const [units, setUnits] = useState<MeasurementUnit[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
+
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<CatalogSku[]>([]);
+  const [searched, setSearched] = useState(false);
+  const [searching, setSearching] = useState(false);
+
+  const [quickAdd, setQuickAdd] = useState<QuickAddProduct | null>(null);
+  const [pending, setPending] = useState<AddCartItemInput | null>(null);
+  const [quickAddError, setQuickAddError] = useState<string>();
+
+  const [manualOpen, setManualOpen] = useState(false);
   const [draft, setDraft] = useState<CartItemDraft>(EMPTY_DRAFT);
   const [sku, setSku] = useState<CatalogSku | null>(null);
   const [scannedCode, setScannedCode] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string>();
-  const [searchOpen, setSearchOpen] = useState(false);
+
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [results, setResults] = useState<CatalogSku[]>([]);
-  const [searched, setSearched] = useState(false);
-  const [searching, setSearching] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [addedLabel, setAddedLabel] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string>();
+  const [busy, setBusy] = useState(false);
   const formRef = useRef<CartItemFormHandle>(null);
 
   useEffect(() => {
@@ -109,8 +142,24 @@ export default function AddCartItemScreen() {
     };
   }, []);
 
-  /** Moves a resolved identity into the form and shows it. */
-  const showForm = (
+  const closeQuickAdd = () => {
+    setQuickAdd(null);
+    setPending(null);
+    setQuickAddError(undefined);
+  };
+
+  /** Offers the product for a price and a quantity, without leaving. */
+  const offer = (product: QuickAddProduct, payload: AddCartItemInput) => {
+    setManualOpen(false);
+    setHistoryOpen(false);
+    setAddedLabel(null);
+    setQuickAddError(undefined);
+    setQuickAdd(product);
+    setPending(payload);
+  };
+
+  /** Opens the full form, carrying whatever is already known. */
+  const openDetails = (
     nextDraft: CartItemDraft,
     resolved: CatalogSku | null,
     code: string | null,
@@ -120,12 +169,37 @@ export default function AddCartItemScreen() {
     setSku(resolved);
     setScannedCode(code);
     setNotice(nextNotice);
-    setAddedLabel(null);
-    setSearchOpen(false);
+    setQuickAdd(null);
+    setPending(null);
     setHistoryOpen(false);
+    setAddedLabel(null);
     formRef.current?.fillIdentity(nextDraft);
-    setMode('manual');
+    setManualOpen(true);
   };
+
+  const offerSku = (found: CatalogSku, code: string | null) =>
+    offer(
+      {
+        name: found.name,
+        brand: found.brand,
+        variant: found.variant,
+        packageContent: found.packageContent,
+        unit: UNIT_CODES.package,
+        origin: 'catalog',
+        barcode: code ?? undefined,
+      },
+      {
+        skuId: found.id,
+        barcode: code ?? undefined,
+        name: found.name,
+        brand: found.brand,
+        variant: found.variant,
+        packageContent: found.packageContent,
+        quantity: '1.000000',
+        unit: UNIT_CODES.package,
+        priceAmount: '0.00',
+      },
+    );
 
   const lookUp = async (code: string) => {
     setBusy(true);
@@ -135,14 +209,14 @@ export default function AddCartItemScreen() {
       const found = await lookUpBarcode(code);
 
       if (found) {
-        showForm(draftFromSku(found), found, code);
+        offerSku(found, code);
       } else {
-        showForm(EMPTY_DRAFT, null, code, SKU_UNKNOWN_NOTICE);
+        // An unknown code still gets the quick path: only the name is missing,
+        // and the form is one tap away for whoever wants to fill the rest.
+        openDetails(EMPTY_DRAFT, null, code, SKU_UNKNOWN_NOTICE);
       }
     } catch (error) {
-      // A failed lookup must not strand the shopper: fall through to the form
-      // with the code preserved.
-      showForm(
+      openDetails(
         EMPTY_DRAFT,
         null,
         code,
@@ -156,10 +230,14 @@ export default function AddCartItemScreen() {
     }
   };
 
-  /** One search box serves both lookups: a usable code goes straight to it. */
-  const runSearch = async (query: string) => {
-    if (isSupportedIdentifier(query)) {
-      await lookUp(query);
+  /** One field serves both lookups: a usable code goes straight to the scan. */
+  const runSearch = async () => {
+    const term = query.trim();
+
+    if (!term) return;
+
+    if (isSupportedIdentifier(term)) {
+      await lookUp(term);
 
       return;
     }
@@ -168,9 +246,11 @@ export default function AddCartItemScreen() {
     setErrorMessage(undefined);
 
     try {
-      setResults(await searchSkus(query));
+      setResults(await searchSkus(term));
       setSearched(true);
     } catch (error) {
+      setResults([]);
+      setSearched(true);
       setErrorMessage(
         describeRequestError(error, {
           fallback: 'A busca falhou. Tente novamente.',
@@ -181,17 +261,96 @@ export default function AddCartItemScreen() {
     }
   };
 
+  const selectHistoryEntry = (entry: ItemHistoryEntry) =>
+    offer(
+      {
+        name: entry.name,
+        brand: entry.brand,
+        variant: entry.variant,
+        packageContent: entry.packageContent,
+        unit: entry.lastPrice.unit,
+        suggestedPrice: Number(entry.lastPrice.amount)
+          .toFixed(MONEY_SCALE)
+          .replace('.', ','),
+        origin: 'history',
+      },
+      {
+        skuId: entry.skuId ?? undefined,
+        name: entry.name,
+        brand: entry.brand,
+        variant: entry.variant,
+        packageContent: entry.packageContent,
+        quantity: '1.000000',
+        unit: entry.lastPrice.unit,
+        priceAmount: entry.lastPrice.amount,
+      },
+    );
+
+  /** Starting the trip is the side effect of adding its first product. */
+  const ensureSession = async () => {
+    const target = sessionId ?? (await startSession()).id;
+
+    setSessionId(target);
+
+    return target;
+  };
+
+  const added = (name: string) => {
+    setAddedLabel(name);
+    setQuery('');
+    setResults([]);
+    setSearched(false);
+  };
+
+  const addQuickly = async (values: {
+    priceAmount: string;
+    quantity: string;
+  }) => {
+    if (!pending) return;
+
+    const price = parseDecimalInput(values.priceAmount);
+    const amount = parseDecimalInput(values.quantity);
+
+    if (price === null || price <= 0) {
+      setQuickAddError('Confirme o preço da prateleira.');
+
+      return;
+    }
+
+    setBusy(true);
+    setQuickAddError(undefined);
+
+    try {
+      const item = await addCartItem(await ensureSession(), {
+        ...pending,
+        quantity: toDecimalString(amount ?? 1, QUANTITY_SCALE),
+        priceAmount: toDecimalString(price, MONEY_SCALE),
+        priceUnit: pending.unit,
+      });
+
+      closeQuickAdd();
+      added(item.name);
+    } catch (error) {
+      setQuickAddError(
+        describeRequestError(error, {
+          fallback: 'Não foi possível adicionar o item.',
+          httpStatusMessages: {
+            400: 'Os dados do item não foram aceitos.',
+            409: 'A compra mudou enquanto você adicionava.',
+          },
+        }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submitItem = async (values: CartItemValues) => {
     setBusy(true);
     setErrorMessage(undefined);
 
     try {
-      // Adding the first product of a trip starts the trip.
-      const targetSession = sessionId ?? (await startSession()).id;
-
-      setSessionId(targetSession);
-
-      const item = await addCartItem(targetSession, {
+      const item = await addCartItem(await ensureSession(), {
         skuId: sku && identityMatches(sku, values) ? sku.id : undefined,
         barcode: scannedCode ?? undefined,
         name: values.name,
@@ -207,14 +366,13 @@ export default function AddCartItemScreen() {
         priceUnit: values.unit,
       });
 
-      // The sheet that opens here asks where the shopper goes next, so the
-      // screen stays put instead of guessing.
-      setAddedLabel(item.name);
       setDraft(EMPTY_DRAFT);
       setSku(null);
       setScannedCode(null);
       setNotice(null);
+      setManualOpen(false);
       formRef.current?.fillIdentity(EMPTY_DRAFT);
+      added(item.name);
     } catch (error) {
       setErrorMessage(
         describeRequestError(error, {
@@ -230,176 +388,381 @@ export default function AddCartItemScreen() {
     }
   };
 
-  /** Each route out of the confirmation closes it first. */
-  const continueWith = (next: EntryMode) => {
-    setAddedLabel(null);
-    setMode(next);
-  };
-
-  const addedSheet = (
-    <ItemAddedSheet
-      itemName={addedLabel}
-      onClose={() => setAddedLabel(null)}
-      onFillAnother={() => continueWith('manual')}
-      onOpenCart={() => {
-        setAddedLabel(null);
-        router.push('/basket');
-      }}
-      onScanAnother={() => continueWith('scanner')}
-    />
-  );
-
-  const searchSheet = (
-    <ProductSearchSheet
-      errorMessage={errorMessage}
-      onClose={() => setSearchOpen(false)}
-      onManualEntry={() => {
-        setSearchOpen(false);
-        setMode('manual');
-      }}
-      onSearch={(query) => void runSearch(query)}
-      onSelect={(found) => showForm(draftFromSku(found), found, null)}
-      results={results}
-      searched={searched}
-      searching={searching || busy}
-      visible={searchOpen}
-    />
-  );
-
-  const selectHistoryEntry = (entry: ItemHistoryEntry) => {
-    const resolved: CatalogSku | null = entry.skuId
-      ? {
-          id: entry.skuId,
-          name: entry.name,
-          brand: entry.brand,
-          variant: entry.variant,
-          packageContent: entry.packageContent,
-        }
-      : null;
-
-    showForm(
-      draftFromHistoryEntry(entry),
-      resolved,
-      null,
-      'Preço da última compra. Confirme o valor atual na prateleira.',
-    );
-  };
-
-  const historySheet = (
-    <ProductHistorySheet
-      onClose={() => setHistoryOpen(false)}
-      onManualEntry={() => {
-        setHistoryOpen(false);
-        setMode('manual');
-      }}
-      onSelect={selectHistoryEntry}
-      visible={historyOpen}
-    />
-  );
-
-  const historyButton = (
-    <Pressable
-      accessibilityLabel="Histórico"
-      accessibilityRole="button"
-      onPress={() => setHistoryOpen(true)}
-      style={({ pressed }) => [styles.historyButton, pressed && styles.pressed]}
-    >
-      <Text style={styles.historyButtonLabel}>Histórico</Text>
-    </Pressable>
-  );
-
-  if (mode === 'scanner') {
-    return (
-      <SafeAreaView edges={['top']} style={styles.scannerScreen}>
-        <EntryHeader
-          onBack={() => router.back()}
-          subtitle="leitura por câmera"
-        />
-        <ScrollView
-          contentContainerStyle={styles.scannerContent}
-          showsVerticalScrollIndicator={false}
-        >
-          <BarcodeScannerView
-            busy={busy}
-            onDetected={({ data }) => void lookUp(data)}
-            onManualEntry={() => setSearchOpen(true)}
-            paused={busy || searchOpen || historyOpen || addedLabel !== null}
-          />
-          {historyButton}
-          {errorMessage ? (
-            <Text accessibilityRole="alert" style={styles.scannerError}>
-              {errorMessage}
-            </Text>
-          ) : null}
-        </ScrollView>
-        <ModeSwitchPill onPress={() => setSearchOpen(true)} target="manual" />
-        {searchSheet}
-        {historySheet}
-        {addedSheet}
-      </SafeAreaView>
-    );
-  }
+  const capturePaused =
+    busy ||
+    historyOpen ||
+    manualOpen ||
+    quickAdd !== null ||
+    addedLabel !== null;
 
   return (
-    <SafeAreaView edges={['top']} style={styles.manualScreen}>
+    <SafeAreaView edges={['top']} style={styles.screen}>
       <EntryHeader
         onBack={() => router.back()}
-        subtitle="preenchimento manual"
+        subtitle="câmera, busca e digitação juntas"
       />
+
       <ScrollView
-        contentContainerStyle={styles.manualContent}
+        contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {historyButton}
+        <View style={styles.capture}>
+          <BarcodeScannerView
+            busy={busy}
+            onDetected={({ data }) => void lookUp(data)}
+            onManualEntry={() => setManualOpen(true)}
+            paused={capturePaused}
+          />
 
-        {notice ? (
-          <View style={styles.notice}>
-            <Text style={styles.noticeText}>{notice}</Text>
+          <View style={styles.searchRow}>
+            <View style={styles.searchField}>
+              <EntryField
+                accessibilityLabel="Nome ou código de barras"
+                autoCapitalize="none"
+                autoCorrect={false}
+                label="Nome ou código de barras"
+                onChangeText={setQuery}
+                onSubmitEditing={() => void runSearch()}
+                placeholder="Arroz, ou 7891234567895"
+                returnKeyType="search"
+                tone="inverse"
+                value={query}
+              />
+            </View>
+            <Pressable
+              accessibilityLabel="Buscar"
+              accessibilityRole="button"
+              onPress={() => void runSearch()}
+              style={({ pressed }) => [
+                styles.searchAction,
+                pressed && styles.pressed,
+              ]}
+            >
+              <SearchIcon />
+            </Pressable>
           </View>
-        ) : null}
 
-        {errorMessage ? (
-          <Text accessibilityRole="alert" style={styles.error}>
-            {errorMessage}
-          </Text>
-        ) : null}
+          <View style={styles.chips}>
+            <Chip
+              label="Sem código de barras"
+              onPress={() => openDetails(EMPTY_DRAFT, null, null)}
+              selected={manualOpen}
+            />
+            <Chip label="Do histórico" onPress={() => setHistoryOpen(true)} />
+            <Chip
+              label="Da minha lista"
+              onPress={() => router.push('/lists')}
+            />
+          </View>
+        </View>
 
-        <CartItemForm
-          draft={draft}
-          onSubmit={(values) => void submitItem(values)}
-          ref={formRef}
-          scannedCode={scannedCode}
-          sku={sku}
+        <View style={styles.results}>
+          {notice ? (
+            <View style={styles.notice}>
+              <Text style={styles.noticeText}>{notice}</Text>
+            </View>
+          ) : null}
+
+          {errorMessage ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {errorMessage}
+            </Text>
+          ) : null}
+
+          {manualOpen ? (
+            <>
+              <CartItemForm
+                draft={draft}
+                onSubmit={(values) => void submitItem(values)}
+                ref={formRef}
+                scannedCode={scannedCode}
+                sku={sku}
+                submitting={busy}
+                units={units}
+              />
+              <Pressable
+                accessibilityLabel="Voltar para a busca"
+                accessibilityRole="button"
+                onPress={() => setManualOpen(false)}
+                style={styles.backToSearch}
+              >
+                <Text style={styles.backToSearchLabel}>
+                  Voltar para a busca
+                </Text>
+              </Pressable>
+            </>
+          ) : searching ? (
+            <View style={styles.status}>
+              <ActivityIndicator color={colors.brand.secondary} />
+              <Text style={styles.statusText}>Buscando no catálogo...</Text>
+            </View>
+          ) : results.length > 0 ? (
+            <>
+              <Text style={styles.eyebrow}>
+                {results.length}{' '}
+                {results.length === 1 ? 'resultado' : 'resultados'}
+              </Text>
+              {results.map((found) => (
+                <Pressable
+                  accessibilityLabel={`Adicionar ${found.name}`}
+                  accessibilityRole="button"
+                  key={found.id}
+                  onPress={() => offerSku(found, null)}
+                  style={({ pressed }) => [
+                    styles.result,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.resultName}>{found.name}</Text>
+                  <Text style={styles.resultDetails}>
+                    {[
+                      found.brand,
+                      found.variant,
+                      describePackage(found.packageContent, units),
+                    ]
+                      .filter(Boolean)
+                      .join(' • ')}
+                  </Text>
+                </Pressable>
+              ))}
+            </>
+          ) : searched ? (
+            <View style={styles.status}>
+              <Text style={styles.emptyTitle}>Nada no catálogo</Text>
+              <Text style={styles.statusText}>
+                Sem problema: preencha os dados e siga com a compra.
+              </Text>
+              <Pressable
+                accessibilityLabel="Preencher manualmente"
+                accessibilityRole="button"
+                onPress={() => openDetails(EMPTY_DRAFT, null, null)}
+                style={styles.ghost}
+              >
+                <Text style={styles.ghostLabel}>Preencher manualmente</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.status}>
+              <Text style={styles.emptyTitle}>Leia, busque ou digite</Text>
+              <Text style={styles.statusText}>
+                Tudo acontece nesta tela: o produto aparece aqui embaixo para
+                você confirmar o preço.
+              </Text>
+            </View>
+          )}
+        </View>
+      </ScrollView>
+
+      {quickAdd ? (
+        <QuickAddCard
+          errorMessage={quickAddError}
+          onAdd={(values) => void addQuickly(values)}
+          onCancel={closeQuickAdd}
+          onDetails={() =>
+            openDetails(
+              quickAdd.origin === 'history'
+                ? draftFromHistoryEntry({
+                    name: quickAdd.name,
+                    brand: quickAdd.brand,
+                    variant: quickAdd.variant,
+                    packageContent: quickAdd.packageContent,
+                    lastPrice: {
+                      amount: pending?.priceAmount ?? '0',
+                      unit: quickAdd.unit,
+                      observedAt: new Date().toISOString(),
+                    },
+                    skuId: pending?.skuId ?? null,
+                    timesPurchased: 1,
+                    lastPurchasedAt: new Date().toISOString(),
+                  })
+                : draftFromSku({
+                    id: pending?.skuId ?? 'sku',
+                    name: quickAdd.name,
+                    brand: quickAdd.brand,
+                    variant: quickAdd.variant,
+                    packageContent: quickAdd.packageContent,
+                  }),
+              null,
+              quickAdd.barcode ?? null,
+            )
+          }
+          product={quickAdd}
           submitting={busy}
           units={units}
         />
-      </ScrollView>
+      ) : null}
 
-      <ModeSwitchPill onPress={() => setMode('scanner')} target="scanner" />
-      {searchSheet}
-      {historySheet}
-      {addedSheet}
+      <ProductHistorySheet
+        onClose={() => setHistoryOpen(false)}
+        onManualEntry={() => {
+          setHistoryOpen(false);
+          openDetails(EMPTY_DRAFT, null, null);
+        }}
+        onSelect={selectHistoryEntry}
+        units={units}
+        visible={historyOpen}
+      />
+
+      <ItemAddedSheet
+        itemName={addedLabel}
+        onClose={() => setAddedLabel(null)}
+        onFillAnother={() => {
+          setAddedLabel(null);
+          openDetails(EMPTY_DRAFT, null, null);
+        }}
+        onOpenCart={() => {
+          setAddedLabel(null);
+          router.push('/basket');
+        }}
+        onScanAnother={() => setAddedLabel(null)}
+      />
     </SafeAreaView>
   );
 }
 
+type ChipProps = {
+  label: string;
+  selected?: boolean;
+  onPress: () => void;
+};
+
+function Chip({ label, selected = false, onPress }: ChipProps) {
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.chip,
+        selected && styles.chipSelected,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Text style={[styles.chipLabel, selected && styles.chipLabelSelected]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  scannerScreen: { backgroundColor: colors.surface.inverse, flex: 1 },
-  scannerContent: { paddingBottom: 96 },
-  scannerError: {
-    color: colors.gold.champagne,
+  screen: { backgroundColor: colors.surface.inverse, flex: 1 },
+  content: { paddingBottom: 220 },
+  capture: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  searchRow: {
+    alignItems: 'flex-end',
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  searchField: { flex: 1 },
+  searchAction: {
+    alignItems: 'center',
+    backgroundColor: colors.gold.action,
+    borderRadius: radii.md,
+    height: 48,
+    justifyContent: 'center',
+    width: 48,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    paddingBottom: spacing.lg,
+    paddingTop: spacing.md,
+  },
+  chip: {
+    alignItems: 'center',
+    backgroundColor: colors.inverse.raised,
+    borderColor: colors.border.inverse,
+    borderRadius: radii.pill,
+    borderWidth: borderWidths.thin,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  chipSelected: {
+    backgroundColor: colors.gold.action,
+    borderColor: colors.gold.action,
+  },
+  chipLabel: {
+    color: colors.text.inverse,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.bold,
+  },
+  chipLabelSelected: { color: colors.text.primary },
+  results: {
+    backgroundColor: colors.surface.canvas,
+    borderTopLeftRadius: radii.xl,
+    borderTopRightRadius: radii.xl,
+    gap: spacing.md,
+    minHeight: 280,
+    padding: spacing.lg,
+  },
+  eyebrow: {
+    color: colors.text.label,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.label,
+    fontWeight: typography.weight.heavy,
+    letterSpacing: typography.letterSpacing.caps,
+    textTransform: 'uppercase',
+  },
+  result: {
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.subtle,
+    borderRadius: radii.lg,
+    borderWidth: borderWidths.thin,
+    gap: 2,
+    padding: spacing.md,
+  },
+  resultName: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.bodySmall,
+    fontWeight: typography.weight.heavy,
+  },
+  resultDetails: {
+    color: colors.text.subtle,
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.lg,
   },
-  manualScreen: { backgroundColor: colors.surface.canvas, flex: 1 },
-  manualContent: {
-    gap: spacing.lg,
-    paddingBottom: 96,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xl,
+  status: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing['2xl'],
+  },
+  statusText: {
+    color: colors.text.subtle,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    lineHeight: typography.lineHeight.meta,
+    maxWidth: 260,
+    textAlign: 'center',
+  },
+  emptyTitle: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.subtitle,
+    fontWeight: typography.weight.heavy,
+  },
+  ghost: {
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.field,
+    borderRadius: radii.md,
+    borderWidth: borderWidths.thin,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  ghostLabel: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.bold,
   },
   notice: {
     backgroundColor: colors.statusSurface.warning,
@@ -417,20 +780,13 @@ const styles = StyleSheet.create({
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
   },
-  historyButton: {
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: colors.gold.action,
-    borderRadius: radii.pill,
-    justifyContent: 'center',
-    minHeight: 40,
-    paddingHorizontal: spacing.lg,
-  },
-  historyButtonLabel: {
-    color: colors.text.primary,
-    fontFamily: typography.family.body,
+  backToSearch: { alignSelf: 'center', paddingVertical: spacing.sm },
+  backToSearchLabel: {
+    color: colors.text.label,
+    fontFamily: typography.family.display,
     fontSize: typography.size.caption,
-    fontWeight: typography.weight.heavy,
+    fontWeight: typography.weight.bold,
+    textDecorationLine: 'underline',
   },
-  pressed: { opacity: 0.8 },
+  pressed: { opacity: 0.85 },
 });

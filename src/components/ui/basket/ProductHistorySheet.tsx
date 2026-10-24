@@ -6,6 +6,8 @@ import { BottomSheet, EmptyState } from '@/components/ui/shared';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useItemHistory } from '@/hooks/useItemHistory';
 import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
+import type { MeasurementUnit } from '@/services/domains/referenceData';
+import { describePackage } from '@/utils/format/measurement';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
@@ -13,6 +15,8 @@ import { formatCurrencyBRL } from '@/utils/format/number';
 
 type ProductHistorySheetProps = {
   visible: boolean;
+  /** Reference units, so a stored code reads as the word on the label. */
+  units?: MeasurementUnit[];
   onClose: () => void;
   onSelect: (entry: ItemHistoryEntry) => void;
   onManualEntry: () => void;
@@ -24,6 +28,7 @@ function formatDate(value: string): string {
 
 export function ProductHistorySheet({
   visible,
+  units = [],
   onClose,
   onSelect,
   onManualEntry,
@@ -115,9 +120,7 @@ export function ProductHistorySheet({
             {[
               entry.brand,
               entry.variant,
-              entry.packageContent
-                ? `${entry.packageContent.quantity} ${entry.packageContent.unit}`
-                : null,
+              describePackage(entry.packageContent, units),
             ]
               .filter(Boolean)
               .join(' · ')}
