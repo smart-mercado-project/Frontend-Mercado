@@ -19,22 +19,22 @@ const REFRESH_KEY = 'refresh_token';
  * sign-in that works by luck of the resolver is worse than no sign-in. This
  * is explicit and it holds.
  */
-const isWeb = Platform.OS === 'web';
+const isWeb = () => Platform.OS === 'web';
 
 export async function saveRefreshToken(token: string): Promise<void> {
-  if (isWeb) return saveRefreshTokenOnWeb(token);
+  if (isWeb()) return saveRefreshTokenOnWeb(token);
 
   await SecureStore.setItemAsync(REFRESH_KEY, token);
 }
 
 export async function getRefreshToken(): Promise<string | null> {
-  if (isWeb) return getRefreshTokenOnWeb();
+  if (isWeb()) return getRefreshTokenOnWeb();
 
   return SecureStore.getItemAsync(REFRESH_KEY);
 }
 
 export async function clearRefreshToken(): Promise<void> {
-  if (isWeb) return clearRefreshTokenOnWeb();
+  if (isWeb()) return clearRefreshTokenOnWeb();
 
   await SecureStore.deleteItemAsync(REFRESH_KEY);
 }
