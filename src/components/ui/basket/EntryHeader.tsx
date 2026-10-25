@@ -9,19 +9,22 @@ type EntryHeaderProps = {
   title?: string;
   /** Names the active mode, such as 'leitura por câmera'. */
   subtitle: string;
+  /** Where the arrow leads, for whoever hears the screen instead of seeing it. */
+  backLabel?: string;
   onBack: () => void;
 };
 
 export function EntryHeader({
   title = 'Adicionar produto',
   subtitle,
+  backLabel = 'Voltar para o carrinho',
   onBack,
 }: EntryHeaderProps) {
   return (
     <View style={styles.header}>
       <View style={styles.lead}>
         <Pressable
-          accessibilityLabel="Voltar para o carrinho"
+          accessibilityLabel={backLabel}
           accessibilityRole="button"
           onPress={onBack}
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}

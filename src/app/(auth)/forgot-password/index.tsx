@@ -16,6 +16,7 @@ import { requestRecoveryCode } from '@/services/domains/passwordRecovery';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import { getRequestErrorMessage } from '@/utils/errors/getRequestErrorMessage';
+import { goBack } from '@/utils/navigation/goBack';
 import {
   recoveryEmailSchema,
   type RecoveryEmailForm,
@@ -62,7 +63,7 @@ export default function ForgotPasswordEmailScreen() {
       footer={
         <RecoveryFooterLink
           actionLabel="Voltar ao Login"
-          onPress={() => router.back()}
+          onPress={() => goBack('/login')}
           question="Lembrou sua senha?"
         />
       }

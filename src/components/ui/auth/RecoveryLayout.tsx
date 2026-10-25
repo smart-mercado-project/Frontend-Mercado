@@ -1,5 +1,4 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
@@ -15,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { RecoveryStepper } from '@/components/ui/auth/RecoveryStepper';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
+import { goBack } from '@/utils/navigation/goBack';
 
 type RecoveryLayoutProps = {
   backLabel: string;
@@ -44,7 +44,7 @@ export function RecoveryLayout({
           <Pressable
             accessibilityLabel={backLabel}
             accessibilityRole="button"
-            onPress={() => router.back()}
+            onPress={() => goBack('/login')}
             style={({ pressed }) => [styles.back, pressed && styles.pressed]}
           >
             <Ionicons
