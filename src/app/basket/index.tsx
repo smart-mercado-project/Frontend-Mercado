@@ -3,7 +3,6 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import ChevronRightIcon from '@assets/svg/basket/chevron-right.svg';
 import PlusIcon from '@assets/svg/basket/plus.svg';
 import {
   BudgetHeader,
@@ -295,18 +294,17 @@ export default function BasketScreen() {
             <PlusIcon />
             <Text style={styles.addActionLabel}>Adicionar</Text>
           </Pressable>
-          <Pressable
-            accessibilityLabel="Finalizar compra"
-            accessibilityRole="button"
-            onPress={() => undefined}
-            style={({ pressed }) => [
-              styles.finishAction,
-              pressed && styles.pressed,
-            ]}
+          {/* The API ends a trip but does not close one, and the review screen
+              is still to be built (#37). Until then this says so instead of
+              answering a tap with nothing. */}
+          <View
+            accessibilityLabel="Finalizar compra: ainda não disponível"
+            accessibilityState={{ disabled: true }}
+            style={styles.finishAction}
           >
             <Text style={styles.finishActionLabel}>Finalizar compra</Text>
-            <ChevronRightIcon />
-          </Pressable>
+            <Text style={styles.finishActionNote}>em breve</Text>
+          </View>
         </View>
       ) : null}
 
@@ -446,7 +444,9 @@ const styles = StyleSheet.create({
   finishAction: {
     alignItems: 'center',
     flex: 1,
-    backgroundColor: colors.gold.action,
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.subtle,
+    borderWidth: borderWidths.thin,
     borderRadius: radii.lg,
     flexDirection: 'row',
     gap: spacing.sm,
@@ -454,11 +454,16 @@ const styles = StyleSheet.create({
     minHeight: 52,
   },
   finishActionLabel: {
-    color: colors.text.primary,
+    color: colors.text.subtle,
     fontFamily: typography.family.display,
     fontSize: typography.size.bodySmall,
     fontWeight: typography.weight.heavy,
     letterSpacing: typography.letterSpacing.loose,
+  },
+  finishActionNote: {
+    color: colors.text.label,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
   },
   error: {
     color: colors.status.danger,

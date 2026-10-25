@@ -87,7 +87,7 @@ describe('BasketScreen', () => {
     await render(<BasketScreen />);
 
     await screen.findByText('Seu carrinho está vazio');
-    expect(screen.queryByLabelText('Finalizar compra')).toBeNull();
+    expect(screen.queryByText('Finalizar compra')).toBeNull();
   });
 
   /**
@@ -102,6 +102,20 @@ describe('BasketScreen', () => {
     await fireEvent.press(await screen.findByLabelText('Adicionar produto'));
 
     expect(mockPush).toHaveBeenCalledWith('/basket/add-item');
-    expect(screen.getByLabelText('Finalizar compra')).toBeTruthy();
+  });
+
+  /**
+   * There is no endpoint that closes a trip and no review screen to close it
+   * on, so the control says so rather than answering a tap with nothing.
+   */
+  it('admits that finishing is not ready instead of going quiet', async () => {
+    mockGetActiveSession.mockResolvedValue(session);
+
+    await render(<BasketScreen />);
+
+    expect(
+      await screen.findByLabelText('Finalizar compra: ainda não disponível'),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('Finalizar compra')).toBeNull();
   });
 });
