@@ -1,19 +1,15 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
 
 import ArrowLeftIcon from '@assets/svg/basket/arrow-left.svg';
 import BrandBasketIcon from '@assets/svg/basket/brand-basket.svg';
 import { colors } from '@/theme/colors';
+import { goBack } from '@/utils/navigation/goBack';
 import { radii, spacing, typography } from '@/theme/tokens';
 
 export function ListsHeader() {
-  const goBack = () => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/');
-    }
-  };
+  // '/' would resolve straight back to the purchase in progress, which is
+  // not where leaving the lists means to go.
+  const leave = () => goBack('/home');
 
   return (
     <View style={styles.header}>
@@ -21,7 +17,7 @@ export function ListsHeader() {
         <Pressable
           accessibilityLabel="Voltar"
           accessibilityRole="button"
-          onPress={goBack}
+          onPress={leave}
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}
         >
           <ArrowLeftIcon />

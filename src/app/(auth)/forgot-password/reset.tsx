@@ -20,6 +20,7 @@ import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { requestErrorCode } from '@/utils/errors/requestErrorCode';
+import { goBack } from '@/utils/navigation/goBack';
 import {
   hasLettersAndNumbers,
   hasMinimumLength,
@@ -118,7 +119,7 @@ export default function ForgotPasswordResetScreen() {
       footer={
         <RecoveryFooterLink
           actionLabel="Corrigir e-mail"
-          onPress={() => router.back()}
+          onPress={() => goBack('/forgot-password')}
           question="Digitou o e-mail errado?"
         />
       }
