@@ -131,11 +131,16 @@ export async function updateBudget(
   return data;
 }
 
+/**
+ * Every cart change answers with the whole session, recalculated, rather than
+ * the line that changed: the totals are the server's to compute, and a line
+ * alone could not carry them.
+ */
 export async function addCartItem(
   sessionId: string,
   input: AddCartItemInput,
-): Promise<CartItem> {
-  const { data } = await api.post<CartItem>(
+): Promise<ShoppingSession> {
+  const { data } = await api.post<ShoppingSession>(
     `/api/shopping-sessions/${sessionId}/cart-items`,
     input,
   );
@@ -147,8 +152,8 @@ export async function updateCartItem(
   sessionId: string,
   itemId: string,
   input: UpdateCartItemInput,
-): Promise<CartItem> {
-  const { data } = await api.patch<CartItem>(
+): Promise<ShoppingSession> {
+  const { data } = await api.patch<ShoppingSession>(
     `/api/shopping-sessions/${sessionId}/cart-items/${itemId}`,
     input,
   );

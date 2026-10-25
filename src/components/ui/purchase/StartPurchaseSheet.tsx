@@ -15,7 +15,8 @@ import {
 import type { ShoppingSession } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
 import { spacing, typography } from '@/theme/tokens';
-import { getRequestErrorMessage } from '@/utils/errors/getRequestErrorMessage';
+import { describeRequestError } from '@/utils/errors/describeRequestError';
+import { budgetSchema } from '@/utils/validation/budget.schema';
 
 type StartPurchaseSheetProps = {
   visible: boolean;
@@ -23,15 +24,21 @@ type StartPurchaseSheetProps = {
   onStarted: (session: ShoppingSession) => void;
 };
 
-// Accepts "300", "300.50" and "1.250,50".
-function parseBudget(text: string): number | null {
-  const raw = text.trim();
-  const normalized = raw.includes(',')
-    ? raw.replace(/\./g, '').replace(',', '.')
-    : raw;
-  const value = Number(normalized);
-  return Number.isFinite(value) && value > 0 ? value : null;
+/**
+ * The ceiling is the same field the cart edits, so it answers to the same
+ * rule: one range, one parser, one set of words for a value the API will not
+ * take. Two screens disagreeing about what a valid ceiling is would be a
+ * difference the shopper cannot explain.
+ */
+function readBudget(text: string): BudgetReading {
+  const parsed = budgetSchema.safeParse({ budgetAmount: text });
+
+  return parsed.success
+    ? { amount: parsed.data.budgetAmount }
+    : { error: parsed.error.issues[0]?.message ?? 'Informe um valor válido.' };
 }
+
+type BudgetReading = { amount: string } | { error: string };
 
 function ListOption({
   label,
@@ -81,10 +88,8 @@ export function StartPurchaseSheet({
   const start = useStartSession();
 
   const submitError = start.isError
-    ? getRequestErrorMessage(start.error, {
+    ? describeRequestError(start.error, {
         fallback: 'Não foi possível iniciar a compra. Tente novamente.',
-        networkMessage: 'Sem conexão com o servidor. Verifique sua internet.',
-        timeoutMessage: 'A solicitação demorou demais. Tente novamente.',
         httpStatusMessages: {
           400: 'Confira o valor informado e tente novamente.',
           409: 'Você já tem uma compra em andamento.',
@@ -105,16 +110,17 @@ export function StartPurchaseSheet({
   }
 
   function handleSubmit() {
-    const budget = parseBudget(budgetText);
-    if (budget === null) {
-      setBudgetError('Informe um valor maior que zero.');
+    const budget = readBudget(budgetText);
+
+    if ('error' in budget) {
+      setBudgetError(budget.error);
       return;
     }
     setBudgetError(undefined);
 
     start.mutate(
       {
-        budgetAmount: budget.toFixed(2),
+        budgetAmount: budget.amount,
         shoppingListId: listId ?? undefined,
       },
       {

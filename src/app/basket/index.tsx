@@ -181,7 +181,9 @@ export default function BasketScreen() {
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <EntryHeader
-        backLabel="Voltar para o início"
+        // Where back leads depends on how the cart was reached, so the
+        // label names the move rather than a destination it cannot promise.
+        backLabel="Voltar"
         onBack={() => goBack('/home')}
         subtitle="acompanhe o seu total"
         title="Compra atual"
