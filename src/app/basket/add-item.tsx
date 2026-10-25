@@ -48,6 +48,7 @@ import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { describePackage } from '@/utils/format/measurement';
 import { parseDecimalInput, toDecimalString } from '@/utils/format/number';
+import { goBack } from '@/utils/navigation/goBack';
 import {
   isSupportedIdentifier,
   type CartItemValues,
@@ -417,7 +418,7 @@ export default function AddCartItemScreen() {
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <EntryHeader
-        onBack={() => router.back()}
+        onBack={() => goBack('/basket')}
         subtitle="câmera, busca e digitação juntas"
       />
 

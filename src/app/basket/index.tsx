@@ -29,6 +29,7 @@ import {
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
+import { goBack } from '@/utils/navigation/goBack';
 
 export default function BasketScreen() {
   const router = useRouter();
@@ -181,7 +182,7 @@ export default function BasketScreen() {
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <EntryHeader
-        onBack={() => router.back()}
+        onBack={() => goBack('/home')}
         subtitle="acompanhe o seu total"
         title="Compra atual"
       />
