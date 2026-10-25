@@ -23,7 +23,7 @@ import { useActiveSession } from '@/services/domains/homeQueries';
 import type { ShoppingSession } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
 import { radii, spacing, typography } from '@/theme/tokens';
-import { getRequestErrorMessage } from '@/utils/errors/getRequestErrorMessage';
+import { describeRequestError } from '@/utils/errors/describeRequestError';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -50,8 +50,13 @@ type SampleHomeData = {
   recentPurchases: RecentPurchase[];
 };
 
-// Set to true to see the sponsored offer from the prototype.
+/**
+ * Sample data stays off until an API answers for it. A screen that invents a
+ * purchase is worse than one that admits it has none, above all in front of
+ * whoever is being shown the app.
+ */
 const SHOW_SAMPLE_OFFER = false;
+const SHOW_SAMPLE_PURCHASES = false;
 
 // Sample data only. There is no API behind the greeting, offer or recent
 // purchases yet.
@@ -70,7 +75,7 @@ function getSampleHomeData(): SampleHomeData {
   return {
     userName: 'Carlos',
     offer: SHOW_SAMPLE_OFFER ? offer : null,
-    recentPurchases,
+    recentPurchases: SHOW_SAMPLE_PURCHASES ? recentPurchases : [],
   };
 }
 
@@ -301,11 +306,8 @@ function ErrorCard({
       <EmptyState
         title="Não foi possível carregar sua compra"
         description={
-          getRequestErrorMessage(error, {
+          describeRequestError(error, {
             fallback: 'Algo deu errado. Tente novamente.',
-            networkMessage:
-              'Sem conexão com o servidor. Verifique sua internet.',
-            timeoutMessage: 'A solicitação demorou demais. Tente novamente.',
           }) ?? 'Algo deu errado. Tente novamente.'
         }
         actionLabel="Tentar novamente"
@@ -410,6 +412,10 @@ function QuickActions({
 }
 
 function RecentPurchases({ purchases }: { purchases: RecentPurchase[] }) {
+  // An empty section is a heading and a link that lead nowhere, so it waits
+  // until there is a purchase to list.
+  if (purchases.length === 0) return null;
+
   return (
     <View style={styles.section}>
       <SectionHeader

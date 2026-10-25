@@ -90,9 +90,12 @@ describe('AddCartItemScreen product history', () => {
     mockStartSession.mockResolvedValue({ id: 'session-1' } as Awaited<
       ReturnType<typeof startSession>
     >);
+    // Every cart change answers with the whole session, not the line.
     mockAddCartItem.mockResolvedValue({
-      name: historyEntry.name,
-    } as Awaited<ReturnType<typeof addCartItem>>);
+      id: 'session-1',
+      items: [],
+      summary: { itemCount: 1, totalAmount: '12.50', overBudget: false },
+    } as unknown as Awaited<ReturnType<typeof addCartItem>>);
     mockListItemHistory.mockResolvedValue([historyEntry]);
   });
 

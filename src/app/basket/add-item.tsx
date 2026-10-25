@@ -338,16 +338,18 @@ export default function AddCartItemScreen() {
     setQuickAddError(undefined);
 
     try {
-      const item = await addCartItem(await ensureSession(), {
+      await addCartItem(await ensureSession(), {
         ...pending,
         quantity: toDecimalString(amount ?? 1, QUANTITY_SCALE),
         priceAmount: toDecimalString(price, MONEY_SCALE),
         priceUnit: pending.unit,
       });
 
+      const added = quickAdd?.name ?? pending.name ?? 'Item';
+
       closeQuickAdd();
       clearSearch();
-      setConfirmation(item.name);
+      setConfirmation(added);
     } catch (error) {
       setQuickAddError(
         describeRequestError(error, {
@@ -368,7 +370,7 @@ export default function AddCartItemScreen() {
     setErrorMessage(undefined);
 
     try {
-      const item = await addCartItem(await ensureSession(), {
+      await addCartItem(await ensureSession(), {
         skuId: sku && identityMatches(sku, values) ? sku.id : undefined,
         barcode: scannedCode ?? undefined,
         name: values.name,
@@ -392,7 +394,7 @@ export default function AddCartItemScreen() {
       formRef.current?.fillIdentity(EMPTY_DRAFT);
       clearSearch();
       // The form is a deliberate detour, so this one asks where to go next.
-      setAddedLabel(item.name);
+      setAddedLabel(values.name);
     } catch (error) {
       setErrorMessage(
         describeRequestError(error, {
