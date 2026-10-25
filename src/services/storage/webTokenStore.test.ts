@@ -1,8 +1,8 @@
 import {
-  clearRefreshToken,
-  getRefreshToken,
-  saveRefreshToken,
-} from '@/services/storage/tokenStorage.web';
+  clearRefreshTokenOnWeb as clearRefreshToken,
+  getRefreshTokenOnWeb as getRefreshToken,
+  saveRefreshTokenOnWeb as saveRefreshToken,
+} from '@/services/storage/webTokenStore';
 
 const TOKEN = 'hW3-WPH_Zr_mb_MhK1CxjWsHjpM6t2Ng9GdS3rsTCv8';
 
