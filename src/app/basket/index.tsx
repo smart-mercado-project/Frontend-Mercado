@@ -182,6 +182,7 @@ export default function BasketScreen() {
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <EntryHeader
+        backLabel="Voltar para o início"
         onBack={() => goBack('/home')}
         subtitle="acompanhe o seu total"
         title="Compra atual"
