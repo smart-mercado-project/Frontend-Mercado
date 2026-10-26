@@ -148,7 +148,7 @@ The Dev Container is an optional, reproducible development environment based on 
 
 The image includes Android platform tools and the system dependencies used by the development environment. Expo Go can connect through `npm run start:tunnel`. On Linux, `.devcontainer/adb/bridge-linux.py` can expose the host ADB server for commands inside the container; this is separate from the Expo Go workflow.
 
-VS Code can forward the host's Git credentials into its Dev Container session. Configure Git authentication on the host rather than copying private keys into the image. The environment is defined in `.devcontainer/` and can also be started through Docker Compose without VS Code.
+VS Code can forward the host's Git credentials into its Dev Container session. Configure Git authentication on the host rather than copying private keys into the image. The environment is defined in `.devcontainer/` and can also be started through Docker Compose without VS Code; build the image first with `docker build -t mercado-mobile-devcontainer .devcontainer`, which VS Code otherwise does through `initializeCommand`.
 
 ## Contributing and adapting the template
 

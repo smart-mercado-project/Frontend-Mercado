@@ -1,8 +1,7 @@
 services:
   app:
-    build:
-      context: ..
-      dockerfile: .devcontainer/Dockerfile
+    image: mercado-mobile-devcontainer
+    pull_policy: never
     init: true
     command: sleep infinity
     working_dir: /workspace
