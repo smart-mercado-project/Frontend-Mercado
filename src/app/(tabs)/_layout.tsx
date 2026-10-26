@@ -6,8 +6,8 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{ headerShown: false }}
-      tabBar={({ state, navigation }) => (
-        <MercadoTabBar navigation={navigation} state={state} />
+      tabBar={({ state, navigateToTab }) => (
+        <MercadoTabBar navigateToTab={navigateToTab} state={state} />
       )}
     >
       <Tabs.Screen name="home" options={{ title: 'Início' }} />

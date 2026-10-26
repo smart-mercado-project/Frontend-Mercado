@@ -12,7 +12,7 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ navigate: mockNavigate }),
 }));
 
-const navigate = jest.fn();
+const navigateToTab = jest.fn();
 
 function state(current: 'home' | 'settings'): MercadoTabBarProps['state'] {
   const routes = [
@@ -32,13 +32,13 @@ const METRICS: Metrics = {
 const renderBar = (current: 'home' | 'settings' = 'home') =>
   render(
     <SafeAreaProvider initialMetrics={METRICS}>
-      <MercadoTabBar navigation={{ navigate }} state={state(current)} />
+      <MercadoTabBar navigateToTab={navigateToTab} state={state(current)} />
     </SafeAreaProvider>,
   );
 
 describe('MercadoTabBar', () => {
   beforeEach(() => {
-    navigate.mockClear();
+    navigateToTab.mockClear();
     mockNavigate.mockClear();
   });
 
@@ -55,7 +55,7 @@ describe('MercadoTabBar', () => {
 
     await fireEvent.press(screen.getByLabelText('Perfil'));
 
-    expect(navigate).toHaveBeenCalledWith('settings');
+    expect(navigateToTab).toHaveBeenCalledWith('settings-1');
   });
 
   it('opens the trip from the raised middle button', async () => {
@@ -65,7 +65,7 @@ describe('MercadoTabBar', () => {
 
     // The purchase is not a tab, so it leaves the group entirely.
     expect(mockNavigate).toHaveBeenCalledWith('/basket');
-    expect(navigate).not.toHaveBeenCalled();
+    expect(navigateToTab).not.toHaveBeenCalled();
   });
 
   it('marks the tab the navigator is on', async () => {
