@@ -86,7 +86,9 @@ export function BudgetSheet({
           accessibilityRole="button"
           accessibilityState={{ busy: saving, disabled: saving }}
           disabled={saving}
-          onPress={handleSubmit((values) => onSave(values.budgetAmount))}
+          onPress={() =>
+            void handleSubmit((values) => onSave(values.budgetAmount))()
+          }
           style={({ pressed }) => [
             styles.primary,
             pressed && styles.pressed,

@@ -104,7 +104,7 @@ export default function LoginScreen() {
                 labelTone="accent"
                 onBlur={onBlur}
                 onChangeText={onChange}
-                onSubmitEditing={submitLogin}
+                onSubmitEditing={() => void submitLogin()}
                 placeholder="Sua senha"
                 returnKeyType="go"
                 secureTextEntry
@@ -129,7 +129,7 @@ export default function LoginScreen() {
           <Button
             fullWidth
             loading={isSubmitting}
-            onPress={submitLogin}
+            onPress={() => void submitLogin()}
             size="large"
             style={styles.submit}
             title="Entrar no Mercadô"
