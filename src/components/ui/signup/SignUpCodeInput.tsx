@@ -5,7 +5,7 @@ import {
   Text,
   TextInput,
   View,
-  type TextInput as TextInputRef,
+  type TextInputInstance,
 } from 'react-native';
 
 import { colors } from '@/theme/colors';
@@ -28,7 +28,7 @@ export function SignUpCodeInput({
   errorMessage,
   editable = true,
 }: SignUpCodeInputProps) {
-  const inputRef = useRef<TextInputRef>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const digits = Array.from({ length }, (_, index) => value[index] ?? '');
   const activeIndex = Math.min(value.length, length - 1);
 
