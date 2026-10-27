@@ -82,6 +82,11 @@ so its result is never more than `MEDIUM`.
 
 ## Availability
 
+The recognition library is `@react-native-ml-kit/text-recognition` 2.0.0, pinned. React Native
+Directory lists it as untested on the New Architecture; it was checked on a phone with React Native
+0.88's New Architecture, so `expo-doctor` skips that check for it (`expo.doctor` in `package.json`).
+Recheck it on a device before upgrading it or React Native.
+
 `src/services/device/textRecognition.ts` decides once per launch, and is the only file that imports
 the recognition library:
 
