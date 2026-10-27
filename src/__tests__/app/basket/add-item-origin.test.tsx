@@ -285,4 +285,58 @@ describe('AddCartItemScreen records how each line was entered', () => {
 
     expect((await addedLine()).entryMethod).toBe('CATALOG_SEARCH');
   });
+
+  it('keeps the SKU of a catalog product opened in more details', async () => {
+    mockSearchSkus.mockResolvedValue([coffee]);
+
+    await renderScreen();
+    await fireEvent.changeText(
+      screen.getByLabelText('Nome ou código de barras'),
+      'café',
+    );
+    await fireEvent.press(screen.getByLabelText('Buscar'));
+    await fireEvent.press(
+      await screen.findByLabelText('Adicionar Café torrado e moído'),
+    );
+    await fireEvent.press(screen.getByLabelText('Preencher mais detalhes'));
+    await fireEvent.changeText(
+      await screen.findByLabelText('Preço por embalagem (R$) *'),
+      '13,90',
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
+
+    expect(await addedLine()).toMatchObject({
+      skuId: 'sku-cafe',
+      entryMethod: 'CATALOG_SEARCH',
+    });
+  });
+
+  it('records a catalog product whose name was rewritten as typed', async () => {
+    mockSearchSkus.mockResolvedValue([coffee]);
+
+    await renderScreen();
+    await fireEvent.changeText(
+      screen.getByLabelText('Nome ou código de barras'),
+      'café',
+    );
+    await fireEvent.press(screen.getByLabelText('Buscar'));
+    await fireEvent.press(
+      await screen.findByLabelText('Adicionar Café torrado e moído'),
+    );
+    await fireEvent.press(screen.getByLabelText('Preencher mais detalhes'));
+    await fireEvent.changeText(
+      await screen.findByLabelText('Nome do produto *'),
+      'Café da casa',
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText('Preço por embalagem (R$) *'),
+      '13,90',
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
+
+    const line = await addedLine();
+
+    expect(line.skuId).toBeUndefined();
+    expect(line.entryMethod).toBe('MANUAL');
+  });
 });

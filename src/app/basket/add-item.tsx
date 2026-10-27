@@ -511,8 +511,20 @@ export default function AddCartItemScreen() {
       ...(values.priceAmount ? { priceAmount: values.priceAmount } : {}),
     };
 
+    // The catalog product stays behind the form, so the line keeps its SKU
+    // unless the shopper rewrites its identity.
+    const resolved: CatalogSku | null = pending?.skuId
+      ? {
+          id: pending.skuId,
+          name: quickAdd.name,
+          brand: quickAdd.brand,
+          variant: quickAdd.variant,
+          packageContent: quickAdd.packageContent,
+        }
+      : null;
+
     // More details do not change how the product arrived.
-    openDetails(nextDraft, null, quickAdd.barcode ?? null, entryPath);
+    openDetails(nextDraft, resolved, quickAdd.barcode ?? null, entryPath);
 
     if (kept) {
       setReading(kept);
@@ -613,7 +625,9 @@ export default function AddCartItemScreen() {
         unit: values.unit,
         priceAmount: values.priceAmount,
         priceUnit: values.unit,
-        entryMethod: entryMethodFor(entryPath),
+        // A catalog product whose name or brand the shopper rewrote is sent as
+        // a manual line, and its identity was typed.
+        entryMethod: sku && !skuId ? 'MANUAL' : entryMethodFor(entryPath),
         priceSource: priceSourceFor(values.priceAmount, readPrices),
       });
 
