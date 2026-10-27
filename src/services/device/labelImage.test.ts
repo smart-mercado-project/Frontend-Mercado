@@ -1,10 +1,14 @@
 import { File } from 'expo-file-system';
 
 import { prepareLabelImage } from '@/services/device/labelImage';
+import { readLabelBarcode } from '@/services/device/photoBarcode';
 import { recognizeLines } from '@/services/device/textRecognition';
 
 jest.mock('@/services/device/textRecognition', () => ({
   recognizeLines: jest.fn(),
+}));
+jest.mock('@/services/device/photoBarcode', () => ({
+  readLabelBarcode: jest.fn(),
 }));
 
 const mockDelete = jest.fn();
@@ -49,6 +53,7 @@ jest.mock('expo-image-manipulator', () => ({
 }));
 
 const mockRecognizeLines = jest.mocked(recognizeLines);
+const mockReadLabelBarcode = jest.mocked(readLabelBarcode);
 
 const capture = {
   photo: { uri: 'file:///photo.jpg', width: 3000, height: 4000 },
@@ -66,6 +71,7 @@ beforeEach(() => {
   mockBase64ForSize = () => 'AAAA';
   jest.clearAllMocks();
   mockRecognizeLines.mockResolvedValue([line]);
+  mockReadLabelBarcode.mockResolvedValue(undefined);
 });
 
 describe('prepareLabelImage', () => {
@@ -109,6 +115,25 @@ describe('prepareLabelImage', () => {
 
     expect(prepared).toEqual({ lines: [] });
     expect(mockCalls).toHaveLength(1);
+  });
+
+  it('reads the printed code from the same crop as the text', async () => {
+    mockReadLabelBarcode.mockResolvedValue('7896213004576');
+
+    const prepared = await prepareLabelImage(capture);
+
+    expect(mockReadLabelBarcode).toHaveBeenCalledWith('file:///tmp/1.jpg');
+    expect(prepared.barcode).toBe('7896213004576');
+  });
+
+  it('keeps the code of a label whose text could not be read', async () => {
+    mockRecognizeLines.mockResolvedValue([]);
+    mockReadLabelBarcode.mockResolvedValue('7896213004576');
+
+    await expect(prepareLabelImage(capture)).resolves.toEqual({
+      lines: [],
+      barcode: '7896213004576',
+    });
   });
 
   it('deletes the photo and every copy, even when reading fails', async () => {

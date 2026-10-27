@@ -2,6 +2,7 @@ import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import type { LabelPhoto } from '@/components/ui/basket/BarcodeScannerView';
+import { readLabelBarcode } from '@/services/device/photoBarcode';
 import { recognizeLines } from '@/services/device/textRecognition';
 import type {
   LabelLine,
@@ -18,6 +19,8 @@ const UPLOAD_QUALITY = 0.7;
 export type PreparedLabel = {
   lines: LabelLine[];
   image?: LabelReadingRequest['image'];
+  /** The product code printed on the label, when the frame holds exactly one. */
+  barcode?: string;
 };
 
 /** Bytes a base64 string decodes to. */
@@ -73,11 +76,12 @@ async function uploadCopy(
 
 /**
  * From a photo of a label to what the API needs: the text of the framed part,
- * read on the device, and a small copy of that part.
+ * read on the device, a small copy of that part, and the product code printed
+ * on it, if any.
  *
- * The text is read from the crop at full resolution, since label print is
- * small and suffers from being scaled down first; only the copy that leaves
- * the phone is reduced. Re-encoding drops EXIF and location. Every file made
+ * The text and the code are read from the crop at full resolution, at the same
+ * time, since label print is small and suffers from being scaled down first;
+ * only the copy that leaves the phone is reduced. Re-encoding drops EXIF and location. Every file made
  * here, the photo included, is deleted before returning, whatever happens.
  */
 export async function prepareLabelImage(
@@ -102,11 +106,19 @@ export async function prepareLabelImage(
 
     temporary.push(full.uri);
 
-    const lines = await recognizeLines(full.uri);
+    const [lines, barcode] = await Promise.all([
+      recognizeLines(full.uri),
+      readLabelBarcode(full.uri),
+    ]);
+    const code = barcode ? { barcode } : {};
 
-    if (lines.length === 0) return { lines };
+    if (lines.length === 0) return { lines, ...code };
 
-    return { lines, image: await uploadCopy(full.uri, rect, temporary) };
+    return {
+      lines,
+      image: await uploadCopy(full.uri, rect, temporary),
+      ...code,
+    };
   } finally {
     for (const uri of temporary) deleteQuietly(uri);
   }
