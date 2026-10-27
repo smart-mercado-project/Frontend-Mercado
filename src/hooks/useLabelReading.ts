@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { LabelPhoto } from '@/components/ui/basket/BarcodeScannerView';
 import { prepareLabelImage } from '@/services/device/labelImage';
+import { lookUpBarcode, type CatalogSku } from '@/services/domains/catalog';
 import {
   readLabel,
   type LabelReading,
@@ -22,15 +23,21 @@ export type LabelReadingState =
   | { status: 'failed'; target: LabelTarget };
 
 /**
- * How a photo ended. `done` carries the request too, which the evaluation
- * export needs; `cancelled` means the shopper left before it finished.
+ * The product code printed on the label and the catalog product it names;
+ * `sku` is null when the catalog does not know it or could not be asked.
+ */
+export type PrintedCode = { barcode: string; sku: CatalogSku | null };
+
+/**
+ * How a photo ended. `done` carries the code printed on the label when one was
+ * read; `cancelled` means the shopper left before it finished.
  */
 export type LabelOutcome =
   | {
       status: 'done';
       target: LabelTarget;
       reading: LabelReading;
-      request: LabelReadingRequest;
+      printedCode?: PrintedCode;
     }
   | { status: 'failed' }
   | { status: 'cancelled' };
@@ -38,16 +45,40 @@ export type LabelOutcome =
 type Dependencies = {
   prepare: typeof prepareLabelImage;
   read: typeof readLabel;
+  lookUp: typeof lookUpBarcode;
 };
 
 const DEFAULTS: Dependencies = {
   prepare: prepareLabelImage,
   read: readLabel,
+  lookUp: lookUpBarcode,
 };
 
 /**
+ * The catalog product a printed code names. The code the shopper already
+ * scanned was looked up then, and a failed lookup only means the reading goes
+ * on without it.
+ */
+async function resolvePrintedCode(
+  barcode: string | undefined,
+  target: LabelTarget,
+  lookUp: Dependencies['lookUp'],
+): Promise<PrintedCode | undefined> {
+  if (!barcode) return undefined;
+  if (barcode === target.barcode) return { barcode, sku: null };
+
+  try {
+    return { barcode, sku: await lookUp(barcode) };
+  } catch {
+    return { barcode, sku: null };
+  }
+}
+
+/**
  * One shelf-label reading from frame to result: framing the label, cropping
- * and reading its text on the device, then asking the API. One photo at a
+ * and reading its text and printed code on the device, then asking the API.
+ * A printed code the catalog knows becomes the product the API checks the
+ * label against, unless the reading is already for a scanned one. One photo at a
  * time; leaving the screen or cancelling drops whatever is still in flight,
  * so a late answer never lands on a different product.
  *
@@ -92,17 +123,26 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
       setState({ status: 'processing', target });
 
       try {
-        const { lines, image } = await dependencies.prepare(photo);
+        const { lines, image, barcode } = await dependencies.prepare(photo);
 
         if (controller.signal.aborted) return { status: 'cancelled' };
 
         setState({ status: 'reading', target });
 
+        const printedCode = await resolvePrintedCode(
+          barcode,
+          target,
+          dependencies.lookUp,
+        );
+
+        if (controller.signal.aborted) return { status: 'cancelled' };
+
+        const skuId = target.skuId ?? printedCode?.sku?.id;
         const request: LabelReadingRequest = {
           kind: 'SHELF_LABEL',
           lines,
           image,
-          context: target.skuId ? { skuId: target.skuId } : undefined,
+          context: skuId ? { skuId } : undefined,
         };
         const reading = await dependencies.read(request, {
           signal: controller.signal,
@@ -113,7 +153,12 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
         attempt.current = null;
         setState({ status: 'idle' });
 
-        return { status: 'done', target, reading, request };
+        return {
+          status: 'done',
+          target,
+          reading,
+          ...(printedCode ? { printedCode } : {}),
+        };
       } catch {
         if (controller.signal.aborted) return { status: 'cancelled' };
 

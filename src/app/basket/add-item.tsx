@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import SearchIcon from '@assets/svg/basket/search.svg';
 import {
   BarcodeScannerView,
+  CaptureDock,
   CartItemForm,
   EMPTY_DRAFT,
   EntryField,
@@ -22,13 +23,20 @@ import {
   QuickAddCard,
   draftFromHistoryEntry,
   draftFromSku,
+  type BarcodeScannerHandle,
+  type CaptureMode,
   type CartItemDraft,
   type CartItemFormHandle,
   type LabelPhoto,
   type QuickAddProduct,
 } from '@/components/ui/basket';
 import { LabelReadingPanel } from '@/components/ui/basket/LabelReadingPanel';
-import { useLabelReading, type LabelTarget } from '@/hooks/useLabelReading';
+import {
+  useLabelReading,
+  type LabelTarget,
+  type PrintedCode,
+} from '@/hooks/useLabelReading';
+import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
 import {
   lookUpBarcode,
@@ -36,11 +44,7 @@ import {
   type CatalogSku,
 } from '@/services/domains/catalog';
 import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
-import type {
-  LabelReading,
-  LabelReadingRequest,
-} from '@/services/domains/labelReading';
-import { saveLabelForEvaluation } from '@/services/device/labelExport';
+import type { LabelReading } from '@/services/domains/labelReading';
 import {
   listMeasurementUnits,
   UNIT_CODES,
@@ -78,7 +82,7 @@ const LOOKUP_FAILED_NOTICE =
 const SKU_UNKNOWN_NOTICE =
   'Produto sem cadastro no catálogo. Confirme o nome e o preço da prateleira.';
 const SKU_UNKNOWN_READ_NOTICE =
-  'Não encontramos este código. Leia a etiqueta para preencher, ou digite os dados.';
+  'Não encontramos este código. Fotografe a etiqueta para preencher, ou digite os dados.';
 const LABEL_FILLED_NOTICE =
   'Lido da etiqueta: confira os dados antes de adicionar.';
 const LABEL_UNREADABLE_NOTICE =
@@ -165,6 +169,8 @@ export default function AddCartItemScreen() {
   const support = useLabelReadingSupport();
   /** The shelf-label reading behind the product on screen, if any. */
   const [reading, setReading] = useState<LabelReading | null>(null);
+  /** What the code printed on that label said about the product on screen. */
+  const [productCheck, setProductCheck] = useState<'same' | 'other'>();
   /** Remounts the quick-add card so a new reading refills its price. */
   const [readingKey, setReadingKey] = useState(0);
   /** The quick-add quantity, kept when the card comes back after a reading. */
@@ -172,14 +178,12 @@ export default function AddCartItemScreen() {
   /** The price the form holds from a reading, so its chip shows as chosen. */
   const [formPrice, setFormPrice] = useState('');
   const readPrices = reading?.prices.map((option) => option.amount) ?? [];
-  /** The last reading and what produced it, for the evaluation export. */
-  const [lastCapture, setLastCapture] = useState<{
-    request: LabelReadingRequest;
-    reading: LabelReading;
-  } | null>(null);
-  const [exported, setExported] = useState<string | null>(null);
   const label = useLabelReading();
   const labelActive = label.state.status !== 'idle';
+  const scannerRef = useRef<BarcodeScannerHandle>(null);
+  /** The camera is taking the photo, before the reading starts. */
+  const [shooting, setShooting] = useState(false);
+  const keyboardVisible = useKeyboardVisible();
 
   useEffect(() => {
     let active = true;
@@ -231,6 +235,7 @@ export default function AddCartItemScreen() {
     setPending(null);
     setQuickAddError(undefined);
     setReading(null);
+    setProductCheck(undefined);
   };
 
   /** Offers the product for a price and a quantity, without leaving. */
@@ -243,6 +248,7 @@ export default function AddCartItemScreen() {
     label.cancel();
     setEntryPath(path);
     setReading(null);
+    setProductCheck(undefined);
     setQuickQuantity(1);
     setManualOpen(false);
     setHistoryOpen(false);
@@ -264,6 +270,7 @@ export default function AddCartItemScreen() {
     label.cancel();
     setEntryPath(path);
     setReading(null);
+    setProductCheck(undefined);
     setDraft(nextDraft);
     setSku(resolved);
     setScannedCode(code);
@@ -399,11 +406,26 @@ export default function AddCartItemScreen() {
 
   /**
    * Puts a label reading where it belongs. With a scanned product it fills the
-   * quick-add price; a printed barcode the catalog knows becomes that product;
-   * anything else fills the form for a new, manual line.
+   * quick-add price; a product the label's code names, read on the photo or in
+   * its text, becomes that product; anything else fills the form for a new,
+   * manual line.
    */
-  const applyReading = async (result: LabelReading, target: LabelTarget) => {
+  const applyReading = async (
+    result: LabelReading,
+    target: LabelTarget,
+    printedCode?: PrintedCode,
+  ) => {
+    const printedSku = printedCode?.sku ?? null;
+
     if (result.confidence === 'NONE') {
+      // The code alone still names the product; its price is typed.
+      if (!target.skuId && printedSku) {
+        offerSku(printedSku, printedCode?.barcode ?? null, 'shelfLabel');
+        setNotice(null);
+
+        return;
+      }
+
       setNotice(LABEL_UNREADABLE_NOTICE);
 
       return;
@@ -413,6 +435,22 @@ export default function AddCartItemScreen() {
 
     if (target.skuId) {
       setReading(result);
+      setProductCheck(
+        printedSku
+          ? printedSku.id === target.skuId
+            ? 'same'
+            : 'other'
+          : undefined,
+      );
+      setReadingKey((key) => key + 1);
+
+      return;
+    }
+
+    if (printedSku) {
+      offerSku(printedSku, printedCode?.barcode ?? null, 'shelfLabel');
+      setReading(result);
+      setProductCheck('same');
       setReadingKey((key) => key + 1);
 
       return;
@@ -447,12 +485,50 @@ export default function AddCartItemScreen() {
     openDetails(
       nextDraft,
       null,
-      target.barcode ?? result.gtin ?? null,
+      printedCode?.barcode ?? target.barcode ?? result.gtin ?? null,
       'shelfLabel',
       LABEL_FILLED_NOTICE,
     );
     setReading(result);
     setFormPrice(nextDraft.priceAmount);
+  };
+
+  /** Photographs the framed label and reads it. */
+  const shoot = async () => {
+    const camera = scannerRef.current;
+
+    if (!camera || shooting) return;
+
+    setShooting(true);
+
+    let photo: LabelPhoto;
+
+    try {
+      photo = await camera.takeLabelPhoto();
+    } catch {
+      setNotice(LABEL_FAILED_NOTICE);
+
+      return;
+    } finally {
+      setShooting(false);
+    }
+
+    await readPhoto(photo);
+  };
+
+  /** Barcodes as they come into view, or a label once photographed. */
+  const changeMode = (next: CaptureMode) => {
+    if (next === 'barcode') {
+      label.cancel();
+
+      return;
+    }
+
+    closeQuickAdd();
+    // The unknown code on screen is what the label will fill.
+    readLabelFor({
+      barcode: manualOpen ? (scannedCode ?? undefined) : undefined,
+    });
   };
 
   /** Reads the photographed label and puts the result to use. */
@@ -466,9 +542,7 @@ export default function AddCartItemScreen() {
     }
     if (outcome.status !== 'done') return;
 
-    setLastCapture({ request: outcome.request, reading: outcome.reading });
-    setExported(null);
-    await applyReading(outcome.reading, outcome.target);
+    await applyReading(outcome.reading, outcome.target, outcome.printedCode);
   };
 
   /**
@@ -662,6 +736,14 @@ export default function AddCartItemScreen() {
     manualOpen ||
     quickAdd !== null ||
     addedLabel !== null;
+  // The controls step aside for whatever rises from the bottom, and for the
+  // keyboard; the label mode itself always keeps its shutter.
+  const dockVisible =
+    support.available &&
+    !keyboardVisible &&
+    (labelActive || (!manualOpen && quickAdd === null)) &&
+    !historyOpen &&
+    addedLabel === null;
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
@@ -684,14 +766,12 @@ export default function AddCartItemScreen() {
             }
             mode={labelActive ? 'label' : 'barcode'}
             onDetected={({ data }) => void lookUp(data)}
-            onLabelPhoto={(photo) => void readPhoto(photo)}
-            onLabelPhotoFailed={() => setNotice(LABEL_FAILED_NOTICE)}
-            onLeaveLabel={label.cancel}
             onManualEntry={() => {
               setEntryPath('manual');
               setManualOpen(true);
             }}
             paused={capturePaused}
+            ref={scannerRef}
           />
 
           <View style={styles.searchRow}>
@@ -733,20 +813,6 @@ export default function AddCartItemScreen() {
               label="Da minha lista"
               onPress={() => router.push('/lists')}
             />
-            {support.available ? (
-              <Chip
-                label="Ler etiqueta"
-                onPress={() => {
-                  closeQuickAdd();
-                  readLabelFor({
-                    barcode: manualOpen
-                      ? (scannedCode ?? undefined)
-                      : undefined,
-                  });
-                }}
-                selected={labelActive && !pending}
-              />
-            ) : null}
           </View>
           {__DEV__ && !support.available ? (
             <Text style={styles.devHint}>
@@ -759,6 +825,23 @@ export default function AddCartItemScreen() {
           {notice ? (
             <View style={styles.notice}>
               <Text style={styles.noticeText}>{notice}</Text>
+              {notice === SKU_UNKNOWN_READ_NOTICE &&
+              support.available &&
+              !labelActive ? (
+                <Pressable
+                  accessibilityLabel="Ler a etiqueta"
+                  accessibilityRole="button"
+                  onPress={() =>
+                    readLabelFor({ barcode: scannedCode ?? undefined })
+                  }
+                  style={({ pressed }) => [
+                    styles.noticeAction,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.noticeActionLabel}>Ler a etiqueta</Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
 
@@ -766,28 +849,6 @@ export default function AddCartItemScreen() {
             <Text accessibilityRole="alert" style={styles.error}>
               {errorMessage}
             </Text>
-          ) : null}
-
-          {__DEV__ && lastCapture ? (
-            <Pressable
-              accessibilityLabel="Salvar leitura para avaliação"
-              accessibilityRole="button"
-              onPress={() =>
-                setExported(
-                  saveLabelForEvaluation(
-                    lastCapture.request,
-                    lastCapture.reading,
-                  ),
-                )
-              }
-              style={styles.backToSearch}
-            >
-              <Text style={styles.backToSearchLabel}>
-                {exported
-                  ? `Leitura salva: ${exported}`
-                  : 'Salvar leitura para avaliação'}
-              </Text>
-            </Pressable>
           ) : null}
 
           {manualOpen ? (
@@ -885,24 +946,39 @@ export default function AddCartItemScreen() {
         </View>
       </ScrollView>
 
-      {confirmation ? (
-        <View accessibilityLiveRegion="polite" style={styles.confirmation}>
-          <Text style={styles.confirmationText}>
-            {confirmation} entrou no carrinho
-          </Text>
-          <Pressable
-            accessibilityLabel="Ver carrinho"
-            accessibilityRole="button"
-            onPress={() => router.push('/basket')}
-            style={({ pressed }) => [
-              styles.confirmationAction,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.confirmationActionLabel}>Ver carrinho</Text>
-          </Pressable>
-        </View>
-      ) : null}
+      <View pointerEvents="box-none" style={styles.bottom}>
+        {confirmation ? (
+          <View accessibilityLiveRegion="polite" style={styles.confirmation}>
+            <Text style={styles.confirmationText}>
+              {confirmation} entrou no carrinho
+            </Text>
+            <Pressable
+              accessibilityLabel="Ver carrinho"
+              accessibilityRole="button"
+              onPress={() => router.push('/basket')}
+              style={({ pressed }) => [
+                styles.confirmationAction,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.confirmationActionLabel}>Ver carrinho</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {dockVisible ? (
+          <CaptureDock
+            mode={labelActive ? 'label' : 'barcode'}
+            onModeChange={changeMode}
+            onShoot={() => void shoot()}
+            working={
+              shooting ||
+              label.state.status === 'processing' ||
+              label.state.status === 'reading'
+            }
+          />
+        ) : null}
+      </View>
 
       {quickAdd && !labelActive ? (
         <QuickAddCard
@@ -914,6 +990,7 @@ export default function AddCartItemScreen() {
               ? () => readLabelFor({ skuId: pending.skuId })
               : undefined
           }
+          productCheck={productCheck}
           reading={reading}
           onAdd={(values) => void addQuickly(values)}
           onCancel={closeQuickAdd}
@@ -1107,24 +1184,43 @@ const styles = StyleSheet.create({
     fontSize: typography.size.caption,
     lineHeight: typography.lineHeight.meta,
   },
+  noticeAction: {
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+    minHeight: 40,
+    paddingTop: spacing.xs,
+  },
+  noticeActionLabel: {
+    color: colors.status.warning,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.bold,
+    textDecorationLine: 'underline',
+  },
   error: {
     color: colors.status.danger,
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
   },
+  // The confirmation and the camera's controls share the bottom edge, the
+  // confirmation above.
+  bottom: {
+    bottom: 0,
+    gap: spacing.md,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+  },
   confirmation: {
     alignItems: 'center',
     backgroundColor: colors.brand.primary,
     borderRadius: radii.lg,
-    bottom: spacing.xl,
     flexDirection: 'row',
     gap: spacing.md,
     justifyContent: 'space-between',
-    left: spacing.lg,
+    marginHorizontal: spacing.lg,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    position: 'absolute',
-    right: spacing.lg,
   },
   confirmationText: {
     color: colors.text.inverse,

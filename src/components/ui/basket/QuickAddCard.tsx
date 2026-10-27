@@ -48,6 +48,11 @@ type QuickAddCardProps = {
   onAdd: (values: { priceAmount: string; quantity: string }) => void;
   /** A shelf-label reading for this product; it fills the price. */
   reading?: LabelReading | null;
+  /**
+   * What the code printed on the label says about the product: `same` settles
+   * a doubt the reading raised, `other` is certain it is another product.
+   */
+  productCheck?: 'same' | 'other';
   /** Offered only where the device can read a label. */
   onReadLabel?: () => void;
   /** The quantity to start from, so reading a label again keeps it. */
@@ -79,6 +84,7 @@ export function QuickAddCard({
   onDetails,
   onAdd,
   reading = null,
+  productCheck,
   onReadLabel,
   initialQuantity = 1,
   onQuantityChange,
@@ -87,8 +93,11 @@ export function QuickAddCard({
   const [price, setPrice] = useState(
     readPrice ? toPriceField(readPrice) : (product.suggestedPrice ?? ''),
   );
-  const mismatch = reading?.warnings.includes('PRODUCT_MISMATCH') ?? false;
-  // A label that seems to describe another product is used only on purpose.
+  const suspected =
+    productCheck !== 'same' &&
+    (reading?.warnings.includes('PRODUCT_MISMATCH') ?? false);
+  const mismatch = productCheck === 'other' || suspected;
+  // A label of another product is used only on purpose.
   const [mismatchAccepted, setMismatchAccepted] = useState(false);
   const blocked = mismatch && !mismatchAccepted;
   const [quantity, setQuantityState] = useState(initialQuantity);
@@ -160,7 +169,9 @@ export function QuickAddCard({
       {blocked ? (
         <View accessibilityRole="alert" style={styles.mismatch}>
           <Text style={styles.mismatchText}>
-            Esta etiqueta parece ser de outro produto. Usar mesmo assim?
+            {productCheck === 'other'
+              ? 'O código desta etiqueta é de outro produto. Usar mesmo assim?'
+              : 'Esta etiqueta parece ser de outro produto. Usar mesmo assim?'}
           </Text>
           <Pressable
             accessibilityLabel="Usar mesmo assim"

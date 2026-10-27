@@ -1,16 +1,23 @@
+import { createRef } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
-import { BarcodeScannerView } from '@/components/ui/basket/BarcodeScannerView';
+import {
+  BarcodeScannerView,
+  type BarcodeScannerHandle,
+} from '@/components/ui/basket/BarcodeScannerView';
 
 const mockTakePicture = jest.fn();
 const mockCameraProps = jest.fn();
+const mockCameraMounts = jest.fn();
 
 jest.mock('expo-camera', () => {
-  const { forwardRef, useImperativeHandle } = jest.requireActual('react');
+  const { forwardRef, useEffect, useImperativeHandle } =
+    jest.requireActual('react');
 
   return {
     CameraView: forwardRef((props: Record<string, unknown>, ref: unknown) => {
       useImperativeHandle(ref, () => ({ takePictureAsync: mockTakePicture }));
+      useEffect(() => mockCameraMounts(), []);
       mockCameraProps(props);
 
       return null;
@@ -23,34 +30,20 @@ jest.mock('expo-camera', () => {
 });
 
 const lastCamera = () =>
-  mockCameraProps.mock.calls.at(-1)?.[0] as {
-    onCameraReady?: () => void;
-    onBarcodeScanned?: unknown;
-  };
+  mockCameraProps.mock.calls.at(-1)?.[0] as { onBarcodeScanned?: unknown };
+
+const props = { onDetected: jest.fn(), onManualEntry: jest.fn() };
 
 async function renderLabelMode() {
-  const onLabelPhoto = jest.fn();
-  const onLabelPhotoFailed = jest.fn();
+  const ref = createRef<BarcodeScannerHandle>();
 
-  await render(
-    <BarcodeScannerView
-      mode="label"
-      onDetected={jest.fn()}
-      onLabelPhoto={onLabelPhoto}
-      onLabelPhotoFailed={onLabelPhotoFailed}
-      onManualEntry={jest.fn()}
-    />,
-  );
-
-  // The preview is measured, then the camera reports that it runs.
-  await fireEvent(screen.getByTestId('label-preview'), 'layout', {
+  await render(<BarcodeScannerView {...props} mode="label" ref={ref} />);
+  await fireEvent(screen.getByTestId('camera-preview'), 'layout', {
     nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 168 } },
   });
 
-  return { onLabelPhoto, onLabelPhotoFailed };
+  return ref;
 }
-
-const shutter = () => screen.getByLabelText('Fotografar a etiqueta');
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -61,51 +54,64 @@ describe('BarcodeScannerView in label mode', () => {
     expect(lastCamera().onBarcodeScanned).toBeUndefined();
   });
 
-  it('waits for the camera to run before offering the shutter', async () => {
-    await renderLabelMode();
-
-    expect(shutter().props.accessibilityState).toMatchObject({
-      disabled: true,
-    });
-
-    await act(async () => lastCamera().onCameraReady?.());
-
-    expect(shutter().props.accessibilityState).toMatchObject({
-      disabled: false,
-    });
-  });
-
-  it('reports the photo with the frame and the preview it was taken in', async () => {
+  it('photographs the label with the frame and the preview it was taken in', async () => {
     mockTakePicture.mockResolvedValue({
       uri: 'file:///photo.jpg',
       width: 3000,
       height: 4000,
     });
-    const { onLabelPhoto } = await renderLabelMode();
+    const ref = await renderLabelMode();
 
-    await act(async () => lastCamera().onCameraReady?.());
-    await fireEvent.press(shutter());
+    let photo: unknown;
+
+    await act(async () => {
+      photo = await ref.current?.takeLabelPhoto();
+    });
 
     expect(mockTakePicture).toHaveBeenCalledWith({
       quality: 1,
       exif: false,
       shutterSound: false,
     });
-    expect(onLabelPhoto).toHaveBeenCalledWith({
+    expect(photo).toEqual({
       photo: { uri: 'file:///photo.jpg', width: 3000, height: 4000 },
       frame: { x: 0, y: 0, width: 300, height: 168 },
       preview: { width: 300, height: 168 },
     });
   });
 
-  it('says so when the camera cannot take the photo', async () => {
+  it('rejects when the camera cannot take the photo', async () => {
     mockTakePicture.mockRejectedValue(new Error('Camera is not running'));
-    const { onLabelPhoto, onLabelPhotoFailed } = await renderLabelMode();
+    const ref = await renderLabelMode();
 
-    await act(async () => lastCamera().onCameraReady?.());
-    await fireEvent.press(shutter());
+    await expect(ref.current?.takeLabelPhoto()).rejects.toThrow(
+      'Camera is not running',
+    );
+  });
 
-    expect(onLabelPhotoFailed).toHaveBeenCalled();
-    expect(onLabelPhoto).not.toHaveBeenCalled();
+  it('rejects before the preview is shown', async () => {
+    const ref = createRef<BarcodeScannerHandle>();
+
+    await render(<BarcodeScannerView {...props} mode="label" ref={ref} />);
+
+    await expect(ref.current?.takeLabelPhoto()).rejects.toThrow();
+    expect(mockTakePicture).not.toHaveBeenCalled();
+  });
+
+  it('keeps the same camera when switching between the modes', async () => {
+    const view = await render(<BarcodeScannerView {...props} mode="barcode" />);
+
+    await view.rerender(<BarcodeScannerView {...props} mode="label" />);
+    await view.rerender(<BarcodeScannerView {...props} mode="barcode" />);
+
+    expect(mockCameraMounts).toHaveBeenCalledTimes(1);
+    expect(lastCamera().onBarcodeScanned).toEqual(expect.any(Function));
+  });
+
+  it('draws no controls over the camera', async () => {
+    await renderLabelMode();
+
+    expect(screen.queryByLabelText('Fotografar a etiqueta')).toBeNull();
+    expect(screen.queryByLabelText('Etiqueta')).toBeNull();
   });
 });

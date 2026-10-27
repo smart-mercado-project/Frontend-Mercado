@@ -13,27 +13,65 @@ Only where the build can read text on the device (see [Availability](#availabili
 
 | Place | Reads for |
 | --- | --- |
-| The **Ler etiqueta** chip on the add screen | A product not scanned yet: the label fills a new line |
-| **Ler etiqueta** on the quick-add card of a scanned or searched product | That product's price; the API also checks the label describes it |
-| The notice after an unknown barcode | Points to the chip, so the label fills the form |
+| **Etiqueta**, in the dock at the bottom of the screen | A product not scanned yet: the label fills a new line |
+| **Ler a etiqueta deste produto** on the quick-add card of a scanned or searched product | That product's price; the API also checks the label describes it |
+| **Ler a etiqueta** on the notice after an unknown barcode | That code: the label fills the form |
+
+The camera reads barcodes as they come into view, with no tap. Its controls sit in a dock at the
+bottom of the screen, within reach of the thumb, since the camera is at the top: two buttons in one
+row, **Código** and **Etiqueta**. Tapping **Etiqueta** frames the label and turns that button into
+**Fotografar**, in the same place, like a phone's camera app; a second tap within half a second is
+taken for a double tap and ignored, so a label is never shot before it is framed. After the reading
+the camera goes back to barcodes. The dock keeps one size in every state, and steps aside for the
+quick-add card, the form, the sheets and the keyboard; from the form, the unknown-code notice offers
+**Ler a etiqueta** instead.
+
+One camera serves both modes, and switching only changes what is drawn over it: remounting it on
+each switch made some phones fail to configure the camera and left the shutter dead. The camera
+always opens in the barcode mode.
 
 ## Flow
 
 ```
-Ler etiqueta → camera frames the label → photo
-  → crop to the frame (full resolution) → on-device OCR (ML Kit) → lines with boxes
+Etiqueta → camera frames the label → photo
+  → crop to the frame (full resolution)
+      ├─ on-device OCR (ML Kit) → lines with boxes
+      └─ printed product code (expo-camera scanFromURLAsync, 1.5 s at most)
+  → a printed code the catalog knows → its SKU goes along as context.skuId
   → a smaller copy of the crop (longest side ≤ 1024 px, JPEG, no EXIF)
   → POST /api/capture/label-readings (8 s timeout)
       └─ no answer in time, no network, 5xx or 404 → read on the device instead
   → result:
       scanned product        → its quick-add card, price filled in
-      barcode on the label   → that catalog product, price filled in
+      code on the label      → that catalog product, price filled in
       anything else          → the full form, filled from the label
       nothing readable       → "Não consegui ler...", try again
 ```
 
 `useLabelReading` holds the steps (`framing`, `processing`, `reading`, `result`, `failed`). One photo
 is taken at a time; cancelling or leaving the screen drops a reading still in flight.
+
+## The code printed on the label
+
+Shelf labels usually print the product's barcode. It is read from the same full-resolution crop as
+the text, so a code outside the frame (the neighbouring label) is never seen
+(`src/services/device/photoBarcode.ts`, `src/utils/capture/photoBarcode.ts`):
+
+- only EAN-13, EAN-8 and UPC-A with a valid GS1 check digit count, so a misread code does not turn
+  into another product;
+- two different codes in the frame mean neither is trusted;
+- a failure or a code not found within 1.5 s is no code, never a failed reading.
+
+| Reading for | Code on the photo | Result |
+| --- | --- | --- |
+| Nothing yet | Known to the catalog | That product's quick-add card with the read price; the API checks the label against it |
+| Nothing yet | Unknown, or none | As without a code: the code read in the text, then the form |
+| A scanned product | The same product | The price, and no doubt about the product even if the reading raised one |
+| A scanned product | Another product | "O código desta etiqueta é de outro produto. Usar mesmo assim?"; adding waits for that tap |
+| An unknown code | Any | The form, filled from the label, with the code |
+
+A code the catalog knows is used even when the text could not be read: the product comes up and
+the shopper types the price.
 
 ## What the shopper sees
 
@@ -76,9 +114,7 @@ so its result is never more than `MEDIUM`.
   location.
 - The photo and every crop are deleted as soon as the reading ends, whether it worked or not.
 - The text read and the image never go to logs.
-- Development builds can save a reading for the backend's evaluation set with **Salvar leitura para
-  avaliação**; `npm run android:pull-labels` copies them to `dist/labels`. Release builds never
-  write readings to disk.
+- Nothing read is kept on the phone: no reading is ever written to disk.
 
 ## Availability
 

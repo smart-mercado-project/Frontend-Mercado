@@ -9,6 +9,9 @@ jest.mock('@/services/device/labelImage', () => ({
 jest.mock('@/services/domains/labelReading', () => ({
   readLabel: jest.fn(),
 }));
+jest.mock('@/services/domains/catalog', () => ({
+  lookUpBarcode: jest.fn(),
+}));
 
 const photo = {
   photo: { uri: 'file:///photo.jpg', width: 3000, height: 4000 },
@@ -30,12 +33,33 @@ const lines = [
   { text: 'R$ 13,90', box: { left: 0, top: 0, width: 100, height: 40 } },
 ];
 
-async function setUp() {
-  const prepare = jest.fn().mockResolvedValue({ lines });
-  const read = jest.fn().mockResolvedValue(reading);
-  const hook = await renderHook(() => useLabelReading({ prepare, read }));
+const coffee = { id: 'sku-cafe', name: 'Café Pilão Tradicional' };
 
-  return { prepare, read, hook };
+async function setUp(barcode?: string) {
+  const prepare = jest
+    .fn()
+    .mockResolvedValue(barcode ? { lines, barcode } : { lines });
+  const read = jest.fn().mockResolvedValue(reading);
+  const lookUp = jest.fn().mockResolvedValue(coffee);
+  const hook = await renderHook(() =>
+    useLabelReading({ prepare, read, lookUp }),
+  );
+
+  return { prepare, read, lookUp, hook };
+}
+
+async function photograph(
+  hook: Awaited<ReturnType<typeof setUp>>['hook'],
+  target?: { skuId?: string; barcode?: string },
+) {
+  let outcome: LabelOutcome | undefined;
+
+  await act(async () => hook.result.current.start(target));
+  await act(async () => {
+    outcome = await hook.result.current.capture(photo);
+  });
+
+  return outcome;
 }
 
 describe('useLabelReading', () => {
@@ -62,7 +86,6 @@ describe('useLabelReading', () => {
       status: 'done',
       target: { skuId: 'sku-cafe' },
       reading,
-      request: expect.objectContaining({ lines }),
     });
     expect(hook.result.current.state.status).toBe('idle');
   });
@@ -138,5 +161,84 @@ describe('useLabelReading', () => {
     expect(outcome).toEqual({ status: 'cancelled' });
     expect(hook.result.current.state.status).toBe('idle');
     expect(read.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+
+  describe('with a code printed on the label', () => {
+    it('checks the label against the catalog product the code names', async () => {
+      const { read, lookUp, hook } = await setUp('7896005800010');
+
+      const outcome = await photograph(hook);
+
+      expect(lookUp).toHaveBeenCalledWith('7896005800010');
+      expect(read.mock.calls[0][0].context).toEqual({ skuId: 'sku-cafe' });
+      expect(outcome).toMatchObject({
+        status: 'done',
+        printedCode: { barcode: '7896005800010', sku: coffee },
+      });
+    });
+
+    it('keeps checking against the scanned product, reporting the code', async () => {
+      const { read, lookUp, hook } = await setUp('7896005800010');
+      lookUp.mockResolvedValue({ id: 'sku-outro', name: 'Outro' });
+
+      const outcome = await photograph(hook, { skuId: 'sku-cafe' });
+
+      expect(read.mock.calls[0][0].context).toEqual({ skuId: 'sku-cafe' });
+      expect(outcome).toMatchObject({
+        printedCode: { sku: { id: 'sku-outro' } },
+      });
+    });
+
+    it('does not look up again the unknown code the shopper scanned', async () => {
+      const { lookUp, hook } = await setUp('7896005800010');
+
+      const outcome = await photograph(hook, { barcode: '7896005800010' });
+
+      expect(lookUp).not.toHaveBeenCalled();
+      expect(outcome).toMatchObject({
+        printedCode: { barcode: '7896005800010', sku: null },
+      });
+    });
+
+    it('reads the label without the product when the lookup fails', async () => {
+      const { read, lookUp, hook } = await setUp('7896005800010');
+      lookUp.mockRejectedValue(new Error('network'));
+
+      const outcome = await photograph(hook);
+
+      expect(read.mock.calls[0][0].context).toBeUndefined();
+      expect(outcome).toMatchObject({
+        status: 'done',
+        printedCode: { barcode: '7896005800010', sku: null },
+      });
+    });
+
+    it('drops the reading when the shopper cancels during the lookup', async () => {
+      const { read, lookUp, hook } = await setUp('7896005800010');
+      let found: (value: unknown) => void = () => {};
+      let inFlight: Promise<LabelOutcome> = Promise.resolve({
+        status: 'cancelled',
+      });
+
+      lookUp.mockImplementationOnce(
+        () => new Promise((resolve) => (found = resolve)),
+      );
+
+      await act(async () => hook.result.current.start());
+      await act(async () => {
+        inFlight = hook.result.current.capture(photo);
+      });
+      await act(async () => hook.result.current.cancel());
+
+      let outcome: LabelOutcome | undefined;
+
+      await act(async () => {
+        found(coffee);
+        outcome = await inFlight;
+      });
+
+      expect(outcome).toEqual({ status: 'cancelled' });
+      expect(read).not.toHaveBeenCalled();
+    });
   });
 });

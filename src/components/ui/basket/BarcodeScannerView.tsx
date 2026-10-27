@@ -4,7 +4,13 @@ import {
   type BarcodeScanningResult,
   type BarcodeType,
 } from 'expo-camera';
-import { useEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -17,6 +23,7 @@ import {
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import BarcodeIcon from '@assets/svg/basket/barcode.svg';
+import type { CaptureMode } from '@/components/ui/basket/CaptureDock';
 import { colors } from '@/theme/colors';
 import type { Rect as FrameRect, Size } from '@/utils/capture/cropRect';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
@@ -44,7 +51,14 @@ export type LabelPhoto = {
   preview: Size;
 };
 
+/** What the screen asks of the camera; the shutter lives with the screen's controls. */
+export type BarcodeScannerHandle = {
+  /** Photographs the label in the frame; rejects when the camera cannot. */
+  takeLabelPhoto: () => Promise<LabelPhoto>;
+};
+
 type BarcodeScannerViewProps = {
+  ref?: Ref<BarcodeScannerHandle>;
   onDetected: (barcode: ScannedBarcode) => void;
   /** Always offered, so a denied camera never blocks basket entry. */
   onManualEntry: () => void;
@@ -56,12 +70,7 @@ type BarcodeScannerViewProps = {
    * `label` stops reading barcodes and frames a shelf label for a photo. The
    * caller offers it only where on-device text recognition exists.
    */
-  mode?: 'barcode' | 'label';
-  onLabelPhoto?: (capture: LabelPhoto) => void;
-  /** Leaves the label mode without a photo. */
-  onLeaveLabel?: () => void;
-  /** The camera could not take the photo. */
-  onLabelPhotoFailed?: () => void;
+  mode?: CaptureMode;
 };
 
 /**
@@ -81,24 +90,18 @@ function isCameraAvailable(): boolean {
 }
 
 export function BarcodeScannerView({
+  ref,
   onDetected,
   onManualEntry,
   paused = false,
   busy = false,
   mode = 'barcode',
-  onLabelPhoto,
-  onLeaveLabel,
-  onLabelPhotoFailed,
 }: BarcodeScannerViewProps) {
   const [permission, requestPermission] = useCameraPermissions();
   const lastDetectionRef = useRef<string | null>(null);
   const cameraRef = useRef<CameraView>(null);
   const [preview, setPreview] = useState<Size | null>(null);
-  const [shooting, setShooting] = useState(false);
-  // Each mode mounts its own camera; the shutter waits for the label one.
-  const [readyMode, setReadyMode] = useState<'barcode' | 'label' | null>(null);
   const labelMode = mode === 'label';
-  const cameraReady = labelMode && readyMode === 'label';
 
   // Allow the same code again once the caller resumes scanning on purpose.
   useEffect(() => {
@@ -108,33 +111,29 @@ export function BarcodeScannerView({
   const scanningEnabled =
     Boolean(permission?.granted) && !paused && !busy && !labelMode;
 
-  const takeLabelPhoto = async () => {
-    const camera = cameraRef.current;
+  useImperativeHandle(ref, () => ({
+    takeLabelPhoto: async () => {
+      const camera = cameraRef.current;
 
-    if (!camera || !preview || !cameraReady || shooting || busy) return;
+      if (!camera || !preview) throw new Error('The camera is not shown yet.');
 
-    setShooting(true);
-
-    try {
-      // Processing stays on so the photo comes upright; EXIF and the shutter
-      // sound are not needed.
+      // No wait for onCameraReady, which proved unreliable right after the
+      // camera changed configuration: a camera that is not running yet
+      // rejects, and the shopper is told to try again. Processing stays on so
+      // the photo comes upright; EXIF and the shutter sound are not needed.
       const photo = await camera.takePictureAsync({
         quality: 1,
         exif: false,
         shutterSound: false,
       });
 
-      onLabelPhoto?.({
+      return {
         photo: { uri: photo.uri, width: photo.width, height: photo.height },
         frame: { x: 0, y: 0, width: preview.width, height: preview.height },
         preview,
-      });
-    } catch {
-      onLabelPhotoFailed?.();
-    } finally {
-      setShooting(false);
-    }
-  };
+      };
+    },
+  }));
 
   const handleBarcodeScanned = ({ data, type }: BarcodeScanningResult) => {
     const code = data.trim();
@@ -197,124 +196,80 @@ export function BarcodeScannerView({
     );
   }
 
-  if (labelMode) {
-    const working = shooting || busy;
-
-    return (
-      <ScannerFrame>
-        <View
-          onLayout={({ nativeEvent }) =>
-            setPreview({
-              width: nativeEvent.layout.width,
-              height: nativeEvent.layout.height,
-            })
-          }
-          style={[styles.viewport, styles.viewportLabel]}
-          testID="label-preview"
-        >
-          <CameraView
-            facing="back"
-            onCameraReady={() => setReadyMode('label')}
-            ref={cameraRef}
-            style={StyleSheet.absoluteFill}
-          />
-          <View pointerEvents="none" style={styles.labelOutline}>
-            {working ? (
-              <ActivityIndicator color={colors.gold.highlight} size="large" />
-            ) : null}
-          </View>
-        </View>
-
-        <Text style={styles.hint}>
-          {working
-            ? 'Lendo a etiqueta...'
-            : 'Enquadre a etiqueta inteira, com o preço.'}
-        </Text>
-
-        <Pressable
-          accessibilityLabel="Fotografar a etiqueta"
-          accessibilityRole="button"
-          accessibilityState={{
-            busy: working,
-            disabled: working || !preview || !cameraReady,
-          }}
-          disabled={working || !preview || !cameraReady}
-          onPress={() => void takeLabelPhoto()}
-          style={({ pressed }) => [
-            styles.messageAction,
-            styles.shutter,
-            (working || !preview || !cameraReady) && styles.disabled,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text style={styles.messageActionLabel}>Fotografar a etiqueta</Text>
-        </Pressable>
-        <Pressable
-          accessibilityLabel="Voltar para o código de barras"
-          accessibilityRole="button"
-          disabled={working}
-          onPress={onLeaveLabel}
-          style={({ pressed }) => [
-            styles.messageSecondary,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text style={styles.messageSecondaryLabel}>
-            Voltar para o código de barras
-          </Text>
-        </Pressable>
-      </ScannerFrame>
-    );
-  }
-
+  // One camera serves both modes: switching only changes what is drawn over
+  // it and whether it reads barcodes. Remounting it on each switch made some
+  // phones fail to configure the camera and left the shutter dead.
   return (
     <ScannerFrame>
-      <View style={styles.viewport}>
+      <View
+        onLayout={({ nativeEvent }) =>
+          setPreview({
+            width: nativeEvent.layout.width,
+            height: nativeEvent.layout.height,
+          })
+        }
+        style={styles.viewport}
+        testID="camera-preview"
+      >
         <CameraView
           barcodeScannerSettings={{ barcodeTypes: SUPPORTED_BARCODE_TYPES }}
           facing="back"
           onBarcodeScanned={scanningEnabled ? handleBarcodeScanned : undefined}
-          onCameraReady={() => setReadyMode('barcode')}
+          ref={cameraRef}
           style={StyleSheet.absoluteFill}
         />
 
-        <View style={styles.reticle}>
-          {busy ? (
-            <ActivityIndicator color={colors.gold.highlight} size="large" />
-          ) : (
-            <BarcodeIcon />
-          )}
-          <Text style={styles.reticleLabel}>Enquadre as barras</Text>
-        </View>
+        {labelMode ? (
+          <View pointerEvents="none" style={styles.labelOutline}>
+            {busy ? (
+              <ActivityIndicator color={colors.gold.highlight} size="large" />
+            ) : null}
+          </View>
+        ) : (
+          <>
+            <View style={styles.reticle}>
+              {busy ? (
+                <ActivityIndicator color={colors.gold.highlight} size="large" />
+              ) : (
+                <BarcodeIcon />
+              )}
+              <Text style={styles.reticleLabel}>Enquadre as barras</Text>
+            </View>
 
-        <View pointerEvents="none" style={styles.scanLine}>
-          <Svg height="6" width="100%">
-            <Defs>
-              <LinearGradient id="scanLine" x1="0" x2="1" y1="0" y2="0">
-                <Stop
-                  offset="0"
-                  stopColor={colors.gold.highlight}
-                  stopOpacity="0"
-                />
-                <Stop
-                  offset="0.5"
-                  stopColor={colors.gold.highlight}
-                  stopOpacity="1"
-                />
-                <Stop
-                  offset="1"
-                  stopColor={colors.gold.highlight}
-                  stopOpacity="0"
-                />
-              </LinearGradient>
-            </Defs>
-            <Rect fill="url(#scanLine)" height="6" width="100%" />
-          </Svg>
-        </View>
+            <View pointerEvents="none" style={styles.scanLine}>
+              <Svg height="6" width="100%">
+                <Defs>
+                  <LinearGradient id="scanLine" x1="0" x2="1" y1="0" y2="0">
+                    <Stop
+                      offset="0"
+                      stopColor={colors.gold.highlight}
+                      stopOpacity="0"
+                    />
+                    <Stop
+                      offset="0.5"
+                      stopColor={colors.gold.highlight}
+                      stopOpacity="1"
+                    />
+                    <Stop
+                      offset="1"
+                      stopColor={colors.gold.highlight}
+                      stopOpacity="0"
+                    />
+                  </LinearGradient>
+                </Defs>
+                <Rect fill="url(#scanLine)" height="6" width="100%" />
+              </Svg>
+            </View>
+          </>
+        )}
       </View>
 
       <Text style={styles.hint}>
-        Aponte a câmera para a embalagem do produto.
+        {labelMode
+          ? busy
+            ? 'Lendo a etiqueta...'
+            : 'Enquadre a etiqueta inteira, com o preço.'
+          : 'Aponte a câmera para a embalagem do produto.'}
       </Text>
     </ScannerFrame>
   );
@@ -396,15 +351,15 @@ const styles = StyleSheet.create({
     minHeight: 272,
     padding: spacing.xl,
   },
+  // The same size in both modes, so switching never resizes the camera.
   viewport: {
     alignItems: 'center',
+    alignSelf: 'stretch',
     borderRadius: radii.lg,
-    height: 144,
+    height: 168,
     justifyContent: 'center',
     overflow: 'hidden',
-    width: 224,
   },
-  viewportLabel: { alignSelf: 'stretch', height: 168, width: 'auto' },
   labelOutline: {
     alignItems: 'center',
     borderColor: colors.gold.action,
@@ -414,8 +369,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: '100%',
   },
-  shutter: { alignSelf: 'stretch', marginTop: spacing.md },
-  disabled: { opacity: 0.6 },
   reticle: {
     alignItems: 'center',
     backgroundColor: colors.surface.scrim,
@@ -423,9 +376,9 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     borderWidth: borderWidths.thick,
     gap: spacing.sm,
-    height: '100%',
+    height: 144,
     justifyContent: 'center',
-    width: '100%',
+    width: 224,
   },
   reticleLabel: {
     color: colors.text.inverse,
@@ -436,10 +389,9 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   scanLine: {
-    left: 0,
     position: 'absolute',
-    right: 0,
     top: '50%',
+    width: 224,
   },
   hint: {
     color: colors.text.inverseMuted,
