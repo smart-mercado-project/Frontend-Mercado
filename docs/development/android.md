@@ -146,6 +146,17 @@ EXPO_PUBLIC_API_URL=http://localhost:18080 npm run start:dev -- --clear
 Only debug builds accept plain HTTP; a release APK cannot reach a local backend. `EXPO_PUBLIC_*`
 values are inlined when Metro bundles, so changing one needs a restart with `--clear`.
 
+## Development build and release APK
+
+The GitHub Actions workflow **Release APK** (`.github/workflows/apk.yml`) builds either variant:
+
+- `release`: the APK testers install, published as the latest release.
+- `dev`: the development build, published as a prerelease (`apk-dev-<run>`) that does not replace
+  the latest release.
+
+Both variants use the package `com.smartmercado.app`, so installing one replaces the other on the
+phone. If the signatures differ, uninstall the installed app first; its saved sign-in is lost.
+
 ## Troubleshooting
 
 `npm run android:doctor` checks each piece and says what to do:
