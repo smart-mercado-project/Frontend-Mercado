@@ -8,8 +8,11 @@ import {
   type LabelReadingRequest,
 } from '@/services/domains/labelReading';
 
-/** What the reading is for: the scanned product, when there is one. */
-export type LabelTarget = { skuId?: string };
+/**
+ * What the reading is for: the scanned product, when there is one, or the
+ * unknown code the shopper scanned before reading the label.
+ */
+export type LabelTarget = { skuId?: string; barcode?: string };
 
 export type LabelReadingState =
   | { status: 'idle' }

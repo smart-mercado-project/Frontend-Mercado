@@ -442,10 +442,12 @@ export default function AddCartItemScreen() {
 
     const nextDraft = draftFromReading(result);
 
+    // The code the shopper scanned before reading the label stays with the
+    // line, so the API can still check it.
     openDetails(
       nextDraft,
       null,
-      result.gtin ?? null,
+      target.barcode ?? result.gtin ?? null,
       'shelfLabel',
       LABEL_FILLED_NOTICE,
     );
@@ -467,6 +469,55 @@ export default function AddCartItemScreen() {
     setLastCapture({ request: outcome.request, reading: outcome.reading });
     setExported(null);
     await applyReading(outcome.reading, outcome.target);
+  };
+
+  /**
+   * The quick-add product in the full form, carrying what the card held: the
+   * price and quantity as they stand, and the label reading behind them.
+   */
+  const openQuickAddDetails = (values: {
+    priceAmount: string;
+    quantity: string;
+  }) => {
+    if (!quickAdd) return;
+
+    const kept = reading;
+    const identity =
+      quickAdd.origin === 'history'
+        ? draftFromHistoryEntry({
+            name: quickAdd.name,
+            brand: quickAdd.brand,
+            variant: quickAdd.variant,
+            packageContent: quickAdd.packageContent,
+            lastPrice: {
+              amount: pending?.priceAmount ?? '0',
+              unit: quickAdd.unit,
+              observedAt: new Date().toISOString(),
+            },
+            skuId: pending?.skuId ?? null,
+            timesPurchased: 1,
+            lastPurchasedAt: new Date().toISOString(),
+          })
+        : draftFromSku({
+            id: pending?.skuId ?? 'sku',
+            name: quickAdd.name,
+            brand: quickAdd.brand,
+            variant: quickAdd.variant,
+            packageContent: quickAdd.packageContent,
+          });
+    const nextDraft: CartItemDraft = {
+      ...identity,
+      quantity: values.quantity,
+      ...(values.priceAmount ? { priceAmount: values.priceAmount } : {}),
+    };
+
+    // More details do not change how the product arrived.
+    openDetails(nextDraft, null, quickAdd.barcode ?? null, entryPath);
+
+    if (kept) {
+      setReading(kept);
+      setFormPrice(nextDraft.priceAmount);
+    }
   };
 
   /** Frames a label for the product on screen, or for a new one. */
@@ -672,7 +723,11 @@ export default function AddCartItemScreen() {
                 label="Ler etiqueta"
                 onPress={() => {
                   closeQuickAdd();
-                  readLabelFor({});
+                  readLabelFor({
+                    barcode: manualOpen
+                      ? (scannedCode ?? undefined)
+                      : undefined,
+                  });
                 }}
                 selected={labelActive && !pending}
               />
@@ -734,6 +789,7 @@ export default function AddCartItemScreen() {
               ) : null}
               <CartItemForm
                 draft={draft}
+                onPriceChange={setFormPrice}
                 onSubmit={(values) => void submitItem(values)}
                 ref={formRef}
                 scannedCode={scannedCode}
@@ -845,36 +901,7 @@ export default function AddCartItemScreen() {
           reading={reading}
           onAdd={(values) => void addQuickly(values)}
           onCancel={closeQuickAdd}
-          onDetails={() =>
-            openDetails(
-              quickAdd.origin === 'history'
-                ? draftFromHistoryEntry({
-                    name: quickAdd.name,
-                    brand: quickAdd.brand,
-                    variant: quickAdd.variant,
-                    packageContent: quickAdd.packageContent,
-                    lastPrice: {
-                      amount: pending?.priceAmount ?? '0',
-                      unit: quickAdd.unit,
-                      observedAt: new Date().toISOString(),
-                    },
-                    skuId: pending?.skuId ?? null,
-                    timesPurchased: 1,
-                    lastPurchasedAt: new Date().toISOString(),
-                  })
-                : draftFromSku({
-                    id: pending?.skuId ?? 'sku',
-                    name: quickAdd.name,
-                    brand: quickAdd.brand,
-                    variant: quickAdd.variant,
-                    packageContent: quickAdd.packageContent,
-                  }),
-              null,
-              quickAdd.barcode ?? null,
-              // More details do not change how the product arrived.
-              entryPath,
-            )
-          }
+          onDetails={openQuickAddDetails}
           product={quickAdd}
           submitting={busy}
           units={units}

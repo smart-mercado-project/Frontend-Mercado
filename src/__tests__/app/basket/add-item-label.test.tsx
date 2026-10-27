@@ -374,4 +374,74 @@ describe('AddCartItemScreen reading a shelf label', () => {
     ).toBe('');
     expect(screen.queryByText('Preço lido da etiqueta.')).toBeNull();
   });
+
+  it('keeps the unknown code scanned before reading the label', async () => {
+    mockLookUpBarcode.mockResolvedValue(null);
+    mockReadLabel.mockResolvedValue(biscuit);
+
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Ler código'));
+    await screen.findByLabelText('Nome do produto *');
+    await fireEvent.press(screen.getByLabelText('Ler etiqueta'));
+    await photographLabel();
+    await fireEvent.press(
+      await screen.findByLabelText('Adicionar ao carrinho'),
+    );
+
+    expect(await addedLine()).toMatchObject({
+      barcode: '7896089012019',
+      name: 'Biscoito Amanteigado Triplo',
+      entryMethod: 'SHELF_LABEL',
+    });
+  });
+
+  it('carries the read price and the reading into more details', async () => {
+    mockLookUpBarcode.mockResolvedValue(coffee);
+    mockReadLabel.mockResolvedValue(reading());
+
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Ler código'));
+    await fireEvent.press(
+      await screen.findByLabelText('Ler a etiqueta deste produto'),
+    );
+    await photographLabel();
+    await fireEvent.press(
+      await screen.findByLabelText('Preencher mais detalhes'),
+    );
+
+    expect(
+      (await screen.findByLabelText('Preço por embalagem (R$) *')).props.value,
+    ).toBe('13,90');
+    expect(screen.getByText('Preço lido da etiqueta.')).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
+
+    expect((await addedLine()).priceSource).toBe('SHELF_LABEL');
+  });
+
+  it('stops showing a read price as chosen once the shopper types another', async () => {
+    mockReadLabel.mockResolvedValue({
+      ...biscuit,
+      prices: [
+        { amount: '4.79', type: 'PROMOTIONAL', selected: true },
+        { amount: '5.29', type: 'REGULAR', selected: false },
+      ],
+    });
+
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Ler etiqueta'));
+    await photographLabel();
+
+    const chosen = () =>
+      screen.getByLabelText(/Promoção R\$\s4,79/).props.accessibilityState;
+
+    expect(chosen()).toMatchObject({ selected: true });
+
+    await fireEvent.changeText(
+      screen.getByLabelText('Preço por embalagem (R$) *'),
+      '5,00',
+    );
+
+    expect(chosen()).toMatchObject({ selected: false });
+  });
 });

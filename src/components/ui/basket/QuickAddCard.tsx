@@ -42,7 +42,8 @@ type QuickAddCardProps = {
   submitting?: boolean;
   errorMessage?: string;
   onCancel: () => void;
-  onDetails: () => void;
+  /** Opens the full form with the price and quantity as they stand. */
+  onDetails: (values: { priceAmount: string; quantity: string }) => void;
   onAdd: (values: { priceAmount: string; quantity: string }) => void;
   /** A shelf-label reading for this product; it fills the price. */
   reading?: LabelReading | null;
@@ -272,7 +273,9 @@ export function QuickAddCard({
         <Pressable
           accessibilityLabel="Preencher mais detalhes"
           accessibilityRole="button"
-          onPress={onDetails}
+          onPress={() =>
+            onDetails({ priceAmount: price, quantity: String(quantity) })
+          }
         >
           <Text style={styles.link}>Preencher mais detalhes</Text>
         </Pressable>

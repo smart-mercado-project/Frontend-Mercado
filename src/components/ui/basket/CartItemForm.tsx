@@ -115,6 +115,8 @@ type CartItemFormProps = {
   /** Hides the catalog card when the form edits a line already in the cart. */
   showSummary?: boolean;
   onSubmit: (values: CartItemValues) => void;
+  /** Follows the price field, for a caller that shows what it matches. */
+  onPriceChange?: (price: string) => void;
   ref?: Ref<CartItemFormHandle>;
 };
 
@@ -127,6 +129,7 @@ export function CartItemForm({
   submitLabel = 'Adicionar ao carrinho',
   showSummary = true,
   onSubmit,
+  onPriceChange,
   ref,
 }: CartItemFormProps) {
   const {
@@ -151,8 +154,10 @@ export function CartItemForm({
         setValue('priceAmount', next.priceAmount);
       }
     },
-    setPrice: (price) =>
-      setValue('priceAmount', price, { shouldValidate: true }),
+    setPrice: (price) => {
+      setValue('priceAmount', price, { shouldValidate: true });
+      onPriceChange?.(price);
+    },
   }));
 
   const [packageQuantityText, packageUnit, quantityText, priceText] = useWatch({
@@ -337,7 +342,10 @@ export function CartItemForm({
               keyboardType="decimal-pad"
               label="Preço por embalagem (R$) *"
               onBlur={onBlur}
-              onChangeText={onChange}
+              onChangeText={(text) => {
+                onChange(text);
+                onPriceChange?.(text);
+              }}
               placeholder="0,00"
               prefix="R$"
               returnKeyType="done"
