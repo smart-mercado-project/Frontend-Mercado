@@ -4,7 +4,7 @@ import {
   type BarcodeScanningResult,
   type BarcodeType,
 } from 'expo-camera';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -18,6 +18,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import BarcodeIcon from '@assets/svg/basket/barcode.svg';
 import { colors } from '@/theme/colors';
+import type { Rect as FrameRect, Size } from '@/utils/capture/cropRect';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 
 /** Symbologies printed on Brazilian grocery packaging. */
@@ -32,6 +33,17 @@ export const SUPPORTED_BARCODE_TYPES: BarcodeType[] = [
 
 export type ScannedBarcode = { data: string; type: string };
 
+/**
+ * A photo of a label and where the frame was: the frame is the whole preview,
+ * so `frame` and `preview` are in the same view points and `cropRect` maps them
+ * onto the photo's pixels.
+ */
+export type LabelPhoto = {
+  photo: { uri: string; width: number; height: number };
+  frame: FrameRect;
+  preview: Size;
+};
+
 type BarcodeScannerViewProps = {
   onDetected: (barcode: ScannedBarcode) => void;
   /** Always offered, so a denied camera never blocks basket entry. */
@@ -40,6 +52,14 @@ type BarcodeScannerViewProps = {
   paused?: boolean;
   /** Shows progress over the reticle while a lookup is in flight. */
   busy?: boolean;
+  /**
+   * `label` stops reading barcodes and frames a shelf label for a photo. The
+   * caller offers it only where on-device text recognition exists.
+   */
+  mode?: 'barcode' | 'label';
+  onLabelPhoto?: (capture: LabelPhoto) => void;
+  /** Leaves the label mode without a photo. */
+  onLeaveLabel?: () => void;
 };
 
 /**
@@ -63,16 +83,50 @@ export function BarcodeScannerView({
   onManualEntry,
   paused = false,
   busy = false,
+  mode = 'barcode',
+  onLabelPhoto,
+  onLeaveLabel,
 }: BarcodeScannerViewProps) {
   const [permission, requestPermission] = useCameraPermissions();
   const lastDetectionRef = useRef<string | null>(null);
+  const cameraRef = useRef<CameraView>(null);
+  const [preview, setPreview] = useState<Size | null>(null);
+  const [shooting, setShooting] = useState(false);
+  const labelMode = mode === 'label';
 
   // Allow the same code again once the caller resumes scanning on purpose.
   useEffect(() => {
     if (!paused) lastDetectionRef.current = null;
   }, [paused]);
 
-  const scanningEnabled = Boolean(permission?.granted) && !paused && !busy;
+  const scanningEnabled =
+    Boolean(permission?.granted) && !paused && !busy && !labelMode;
+
+  const takeLabelPhoto = async () => {
+    const camera = cameraRef.current;
+
+    if (!camera || !preview || shooting || busy) return;
+
+    setShooting(true);
+
+    try {
+      // Processing stays on so the photo comes upright; EXIF and the shutter
+      // sound are not needed.
+      const photo = await camera.takePictureAsync({
+        quality: 1,
+        exif: false,
+        shutterSound: false,
+      });
+
+      onLabelPhoto?.({
+        photo: { uri: photo.uri, width: photo.width, height: photo.height },
+        frame: { x: 0, y: 0, width: preview.width, height: preview.height },
+        preview,
+      });
+    } finally {
+      setShooting(false);
+    }
+  };
 
   const handleBarcodeScanned = ({ data, type }: BarcodeScanningResult) => {
     const code = data.trim();
@@ -131,6 +185,71 @@ export function BarcodeScannerView({
             title="Câmera bloqueada"
           />
         )}
+      </ScannerFrame>
+    );
+  }
+
+  if (labelMode) {
+    const working = shooting || busy;
+
+    return (
+      <ScannerFrame>
+        <View
+          onLayout={({ nativeEvent }) =>
+            setPreview({
+              width: nativeEvent.layout.width,
+              height: nativeEvent.layout.height,
+            })
+          }
+          style={[styles.viewport, styles.viewportLabel]}
+        >
+          <CameraView
+            facing="back"
+            ref={cameraRef}
+            style={StyleSheet.absoluteFill}
+          />
+          <View pointerEvents="none" style={styles.labelOutline}>
+            {working ? (
+              <ActivityIndicator color={colors.gold.highlight} size="large" />
+            ) : null}
+          </View>
+        </View>
+
+        <Text style={styles.hint}>
+          {working
+            ? 'Lendo a etiqueta...'
+            : 'Enquadre a etiqueta inteira, com o preço.'}
+        </Text>
+
+        <Pressable
+          accessibilityLabel="Fotografar a etiqueta"
+          accessibilityRole="button"
+          accessibilityState={{ busy: working, disabled: working || !preview }}
+          disabled={working || !preview}
+          onPress={() => void takeLabelPhoto()}
+          style={({ pressed }) => [
+            styles.messageAction,
+            styles.shutter,
+            (working || !preview) && styles.disabled,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={styles.messageActionLabel}>Fotografar a etiqueta</Text>
+        </Pressable>
+        <Pressable
+          accessibilityLabel="Voltar para o código de barras"
+          accessibilityRole="button"
+          disabled={working}
+          onPress={onLeaveLabel}
+          style={({ pressed }) => [
+            styles.messageSecondary,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={styles.messageSecondaryLabel}>
+            Voltar para o código de barras
+          </Text>
+        </Pressable>
       </ScannerFrame>
     );
   }
@@ -271,6 +390,18 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     width: 224,
   },
+  viewportLabel: { alignSelf: 'stretch', height: 168, width: 'auto' },
+  labelOutline: {
+    alignItems: 'center',
+    borderColor: colors.gold.action,
+    borderRadius: radii.lg,
+    borderWidth: borderWidths.thick,
+    height: '100%',
+    justifyContent: 'center',
+    width: '100%',
+  },
+  shutter: { alignSelf: 'stretch', marginTop: spacing.md },
+  disabled: { opacity: 0.6 },
   reticle: {
     alignItems: 'center',
     backgroundColor: colors.surface.scrim,

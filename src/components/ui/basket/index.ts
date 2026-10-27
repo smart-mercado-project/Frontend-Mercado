@@ -24,7 +24,10 @@ export type {
   CartItemDraft,
   CartItemFormHandle,
 } from '@/components/ui/basket/CartItemForm';
-export type { ScannedBarcode } from '@/components/ui/basket/BarcodeScannerView';
+export type {
+  LabelPhoto,
+  ScannedBarcode,
+} from '@/components/ui/basket/BarcodeScannerView';
 export type { ItemHistoryEntry } from '@/services/domains/itemHistory';
 export { QuickAddCard } from '@/components/ui/basket/QuickAddCard';
 export type { QuickAddProduct } from '@/components/ui/basket/QuickAddCard';
