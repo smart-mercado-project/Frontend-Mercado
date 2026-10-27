@@ -173,15 +173,17 @@ export function parseLabelLocally(
   if (!main) return emptyReading(kind);
 
   const unit = unitPrices[0];
+  // A value printed twice is one choice, not two chips.
+  const choices = [...new Set(others.map((other) => other.cents))].filter(
+    (cents) => cents !== main.cents,
+  );
   const prices: LabelPrice[] = [
     { amount: centsToAmount(main.cents), type: 'REGULAR', selected: true },
-    ...others
-      .filter((other) => other.cents !== main.cents)
-      .map((other) => ({
-        amount: centsToAmount(other.cents),
-        type: 'REGULAR' as const,
-        selected: false,
-      })),
+    ...choices.map((cents) => ({
+      amount: centsToAmount(cents),
+      type: 'REGULAR' as const,
+      selected: false,
+    })),
   ];
 
   return {

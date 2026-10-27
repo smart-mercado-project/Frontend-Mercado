@@ -101,6 +101,23 @@ describe('parseLabelLocally', () => {
     ]);
   });
 
+  it('offers a value printed twice as one choice', () => {
+    const reading = parseLabelLocally(
+      'SHELF_LABEL',
+      lines(
+        ['R$ 13,90', 40],
+        ['R$ 4,99', 20],
+        ['R$ 4,99', 18],
+        ['R$ 13,90', 16],
+      ),
+    );
+
+    expect(reading.prices.map((option) => option.amount)).toEqual([
+      '13.90',
+      '4.99',
+    ]);
+  });
+
   it('reads a produce sign, whose price is the price per kilo', () => {
     const reading = parseLabelLocally(
       'PRODUCE_SIGN',
