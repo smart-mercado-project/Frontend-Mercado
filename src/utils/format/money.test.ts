@@ -1,4 +1,4 @@
-import { toCents } from '@/utils/format/money';
+import { centsToAmount, toCents } from '@/utils/format/money';
 
 describe('toCents', () => {
   it.each([
@@ -24,5 +24,16 @@ describe('toCents', () => {
   it('compares a read price and a typed one exactly', () => {
     expect(toCents('4.79')).toBe(toCents('4,79'));
     expect(toCents('4.79')).not.toBe(toCents('4,80'));
+  });
+});
+
+describe('centsToAmount', () => {
+  it.each([
+    [479, '4.79'],
+    [1390, '13.90'],
+    [5, '0.05'],
+    [129900, '1299.00'],
+  ])('writes %i cents as %s', (cents, amount) => {
+    expect(centsToAmount(cents)).toBe(amount);
   });
 });

@@ -27,3 +27,11 @@ export function toCents(text: string): number | null {
 
   return Number.isSafeInteger(cents) ? cents : null;
 }
+
+/** Whole cents as the decimal string the API carries: 479 → '4.79'. */
+export function centsToAmount(cents: number): string {
+  const whole = Math.trunc(cents / 100);
+  const fraction = String(cents % 100).padStart(2, '0');
+
+  return `${whole}.${fraction}`;
+}
