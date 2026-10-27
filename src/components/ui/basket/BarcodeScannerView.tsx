@@ -60,6 +60,8 @@ type BarcodeScannerViewProps = {
   onLabelPhoto?: (capture: LabelPhoto) => void;
   /** Leaves the label mode without a photo. */
   onLeaveLabel?: () => void;
+  /** The camera could not take the photo. */
+  onLabelPhotoFailed?: () => void;
 };
 
 /**
@@ -86,13 +88,17 @@ export function BarcodeScannerView({
   mode = 'barcode',
   onLabelPhoto,
   onLeaveLabel,
+  onLabelPhotoFailed,
 }: BarcodeScannerViewProps) {
   const [permission, requestPermission] = useCameraPermissions();
   const lastDetectionRef = useRef<string | null>(null);
   const cameraRef = useRef<CameraView>(null);
   const [preview, setPreview] = useState<Size | null>(null);
   const [shooting, setShooting] = useState(false);
+  // Each mode mounts its own camera; the shutter waits for the label one.
+  const [readyMode, setReadyMode] = useState<'barcode' | 'label' | null>(null);
   const labelMode = mode === 'label';
+  const cameraReady = labelMode && readyMode === 'label';
 
   // Allow the same code again once the caller resumes scanning on purpose.
   useEffect(() => {
@@ -105,7 +111,7 @@ export function BarcodeScannerView({
   const takeLabelPhoto = async () => {
     const camera = cameraRef.current;
 
-    if (!camera || !preview || shooting || busy) return;
+    if (!camera || !preview || !cameraReady || shooting || busy) return;
 
     setShooting(true);
 
@@ -123,6 +129,8 @@ export function BarcodeScannerView({
         frame: { x: 0, y: 0, width: preview.width, height: preview.height },
         preview,
       });
+    } catch {
+      onLabelPhotoFailed?.();
     } finally {
       setShooting(false);
     }
@@ -202,9 +210,11 @@ export function BarcodeScannerView({
             })
           }
           style={[styles.viewport, styles.viewportLabel]}
+          testID="label-preview"
         >
           <CameraView
             facing="back"
+            onCameraReady={() => setReadyMode('label')}
             ref={cameraRef}
             style={StyleSheet.absoluteFill}
           />
@@ -224,13 +234,16 @@ export function BarcodeScannerView({
         <Pressable
           accessibilityLabel="Fotografar a etiqueta"
           accessibilityRole="button"
-          accessibilityState={{ busy: working, disabled: working || !preview }}
-          disabled={working || !preview}
+          accessibilityState={{
+            busy: working,
+            disabled: working || !preview || !cameraReady,
+          }}
+          disabled={working || !preview || !cameraReady}
           onPress={() => void takeLabelPhoto()}
           style={({ pressed }) => [
             styles.messageAction,
             styles.shutter,
-            (working || !preview) && styles.disabled,
+            (working || !preview || !cameraReady) && styles.disabled,
             pressed && styles.pressed,
           ]}
         >
@@ -261,6 +274,7 @@ export function BarcodeScannerView({
           barcodeScannerSettings={{ barcodeTypes: SUPPORTED_BARCODE_TYPES }}
           facing="back"
           onBarcodeScanned={scanningEnabled ? handleBarcodeScanned : undefined}
+          onCameraReady={() => setReadyMode('barcode')}
           style={StyleSheet.absoluteFill}
         />
 

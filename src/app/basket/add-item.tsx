@@ -685,6 +685,7 @@ export default function AddCartItemScreen() {
             mode={labelActive ? 'label' : 'barcode'}
             onDetected={({ data }) => void lookUp(data)}
             onLabelPhoto={(photo) => void readPhoto(photo)}
+            onLabelPhotoFailed={() => setNotice(LABEL_FAILED_NOTICE)}
             onLeaveLabel={label.cancel}
             onManualEntry={() => {
               setEntryPath('manual');
