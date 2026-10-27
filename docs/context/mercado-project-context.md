@@ -42,6 +42,9 @@ Its visual references include rounded cards, light surfaces, wine headers, gold 
 - Shared React Native components in `src/components/ui/shared/` cover buttons, text fields, cards, badges, section headers, empty states, bottom sheets, and budget progress.
 - `src/dev/MercadoUiPreview.tsx` presents the components and tokens in the first tab. Its examples are local and have no API or persistence behavior.
 - `docs/design/mercado-ui-kit-map.md` maps native components and tokens to their web-prototype references.
+- The add screen can read a shelf label with on-device OCR to fill a price, or a new product's name, brand and contents; the backend interprets the text. It needs a development build: Expo Go and the web hide it and keep every other way into the basket. See `docs/capture/label-reading.md`.
+- Every cart line sends `entryMethod` (how its identity was filled in) and `priceSource` (how its price was), so the backend can measure how items are entered.
+- `docs/development/android.md` covers the run modes, the Dev Container's Android toolchain, the ADB bridge and the development build.
 
 The divergent prototype values have semantic roles: `#320A28` maps to the primary wine token, `#24051B` is used as the primary text value, and `#F8D36A` remains a brighter gold action token. The official champagne gold stays the default accent. See the design map for the detailed token decisions.
 
