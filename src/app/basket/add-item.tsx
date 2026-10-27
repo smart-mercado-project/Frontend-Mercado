@@ -205,9 +205,10 @@ export default function AddCartItemScreen() {
         origin: 'catalog',
         barcode: code ?? undefined,
       },
+      // The SKU already names the product, and the API refuses a line that
+      // carries both a SKU and a barcode.
       {
         skuId: found.id,
-        barcode: code ?? undefined,
         name: found.name,
         brand: found.brand,
         variant: found.variant,
@@ -369,10 +370,12 @@ export default function AddCartItemScreen() {
     setBusy(true);
     setErrorMessage(undefined);
 
+    const skuId = sku && identityMatches(sku, values) ? sku.id : undefined;
+
     try {
       await addCartItem(await ensureSession(), {
-        skuId: sku && identityMatches(sku, values) ? sku.id : undefined,
-        barcode: scannedCode ?? undefined,
+        skuId,
+        barcode: skuId ? undefined : (scannedCode ?? undefined),
         name: values.name,
         brand: values.brand,
         variant: values.variant,
