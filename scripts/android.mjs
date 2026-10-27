@@ -12,7 +12,10 @@ const apkDirectory = path.join(root, 'android/app/build/outputs/apk');
 
 const commands = {
   help: [help, 'Show this list.'],
-  doctor: [doctor, 'Check Java, the SDK packages, the ADB server and the phone.'],
+  doctor: [
+    doctor,
+    'Check Java, the SDK packages, the ADB server and the phone.',
+  ],
   sdk: [sdk, 'Install the SDK packages the installed React Native declares.'],
   build: [build, 'prebuild + Gradle; --release for the self-contained APK.'],
   run: [runOnDevice, 'Build a debug app, install it over ADB and start Metro.'],
@@ -187,7 +190,9 @@ function requireDevice() {
 
   if (!adb.ok) fail(adb.message);
   if (adb.unauthorized.length > 0) {
-    fail('The phone is attached but unauthorized: accept the USB debugging prompt on it.');
+    fail(
+      'The phone is attached but unauthorized: accept the USB debugging prompt on it.',
+    );
   }
   if (adb.phones.length === 0) {
     fail('No device. Plug the phone in with USB debugging on.');
@@ -200,7 +205,10 @@ function doctor() {
   const home = androidHome();
 
   checks.push([java === 17, `Java 17: found ${java ?? 'none'}`]);
-  checks.push([Boolean(home), `ANDROID_HOME: ${process.env.ANDROID_HOME || 'not set'}`]);
+  checks.push([
+    Boolean(home),
+    `ANDROID_HOME: ${process.env.ANDROID_HOME || 'not set'}`,
+  ]);
 
   let sdkMissing = !home;
 
@@ -237,10 +245,13 @@ function doctor() {
     ]);
   }
 
-  for (const [ok, label] of checks) console.log(`${ok ? ' ok ' : 'MISS'}  ${label}`);
+  for (const [ok, label] of checks)
+    console.log(`${ok ? ' ok ' : 'MISS'}  ${label}`);
 
   if (sdkMissing && home) {
-    console.log('\nRun "npm run android:sdk" to download the missing SDK packages.');
+    console.log(
+      '\nRun "npm run android:sdk" to download the missing SDK packages.',
+    );
   }
 }
 
@@ -274,7 +285,9 @@ function sdk() {
     `ndk;${ndkVersion}`,
   ];
 
-  console.log(`Installing ${packages.join(', ')} (several GB the first time)...`);
+  console.log(
+    `Installing ${packages.join(', ')} (several GB the first time)...`,
+  );
   run('sdkmanager', ['--install', ...packages]);
 }
 
@@ -342,7 +355,9 @@ function reverse([port = '8081', target]) {
     target ?? (port === '8081' ? (process.env.METRO_HOST_PORT ?? port) : port);
 
   run('adb', ['reverse', `tcp:${port}`, `tcp:${hostPort}`]);
-  console.log(`Phone port ${port} now reaches port ${hostPort} on the ADB host.`);
+  console.log(
+    `Phone port ${port} now reaches port ${hostPort} on the ADB host.`,
+  );
 }
 
 function logs() {
