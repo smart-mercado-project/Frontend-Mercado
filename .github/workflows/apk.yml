@@ -37,6 +37,9 @@ jobs:
       GRADLE_TASK: ${{ inputs.variant == 'dev' && 'assembleDebug' || 'assembleRelease' }}
       APK_PATH: android/app/build/outputs/apk/${{ inputs.variant == 'dev' && 'debug/app-debug' || 'release/app-release' }}.apk
       TAG_PREFIX: ${{ inputs.variant == 'dev' && 'apk-dev' || 'apk' }}
+      # app.config.ts: the development build gets its own package, so it
+      # installs next to the release app.
+      APP_VARIANT: ${{ inputs.variant == 'dev' && 'development' || '' }}
     steps:
       - name: Check out the selected ref
         uses: actions/checkout@v4

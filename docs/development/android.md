@@ -156,8 +156,12 @@ The GitHub Actions workflow **Release APK** (`.github/workflows/apk.yml`) builds
 - `dev`: the development build, published as a prerelease (`apk-dev-<run>`) that does not replace
   the latest release.
 
-Both variants use the package `com.smartmercado.app`, so installing one replaces the other on the
-phone. If the signatures differ, uninstall the installed app first; its saved sign-in is lost.
+The development build is its own app (`app.config.ts` with `APP_VARIANT=development`): package
+`com.smartmercado.app.dev`, name "Mercadô (dev)" and scheme `mercado-dev`. It installs next to the
+release app (`com.smartmercado.app`) instead of replacing it. `npm run android:build` and
+`npm run android:run` build the development variant; `npm run android:build -- --release` builds
+the release one. Commands that target the installed app (`android:logs`, `android:pull-labels`)
+use the development build; prefix them with `APP_VARIANT=release` for the release app.
 
 ## Troubleshooting
 

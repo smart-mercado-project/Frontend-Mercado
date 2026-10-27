@@ -7,8 +7,21 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
-const packageName = 'com.smartmercado.app';
 const apkDirectory = path.join(root, 'android/app/build/outputs/apk');
+
+/**
+ * Debug builds are the development build (app.config.ts): its own package,
+ * so it installs next to the release app. APP_VARIANT=release points logs
+ * and pull-labels at the release app instead.
+ */
+const PACKAGES = {
+  development: 'com.smartmercado.app.dev',
+  release: 'com.smartmercado.app',
+};
+const packageName =
+  process.env.APP_VARIANT === 'release'
+    ? PACKAGES.release
+    : PACKAGES.development;
 
 const commands = {
   help: [help, 'Show this list.'],
@@ -295,17 +308,67 @@ function sdk() {
   run('sdkmanager', ['--install', ...packages]);
 }
 
+/** The application id the generated android/ project was made for, if any. */
+function generatedPackage() {
+  const gradle = path.join(root, 'android/app/build.gradle');
+
+  if (!existsSync(gradle)) return null;
+
+  return (
+    readFileSync(gradle, 'utf8').match(
+      /applicationId\s+['"]([^'"]+)['"]/,
+    )?.[1] ?? null
+  );
+}
+
+/**
+ * Generates android/ for a variant. Switching variants changes the package,
+ * which prebuild does not rewrite in place, so it starts over then.
+ */
+function prebuild(variant) {
+  const clean =
+    generatedPackage() !== null && generatedPackage() !== PACKAGES[variant];
+
+  run(
+    'npx',
+    [
+      'expo',
+      'prebuild',
+      '--platform',
+      'android',
+      '--no-install',
+      ...(clean ? ['--clean'] : []),
+    ],
+    { env: variantEnv(variant) },
+  );
+}
+
+function variantEnv(variant) {
+  const env = { ...process.env };
+
+  if (variant === 'development') env.APP_VARIANT = 'development';
+  else delete env.APP_VARIANT;
+
+  return env;
+}
+
 function build(buildArgs) {
   requireAndroidHome();
   requireJava17();
 
-  const variant = buildArgs.includes('--release') ? 'Release' : 'Debug';
+  const release = buildArgs.includes('--release');
+  const variant = release ? 'release' : 'development';
   const gradleArgs = buildArgs.filter((arg) => arg !== '--release');
 
-  run('npx', ['expo', 'prebuild', '--platform', 'android', '--no-install']);
-  run('./gradlew', [`assemble${variant}`, ...gradleArgs], {
-    cwd: path.join(root, 'android'),
-  });
+  prebuild(variant);
+  run(
+    './gradlew',
+    [`assemble${release ? 'Release' : 'Debug'}`, ...gradleArgs],
+    {
+      cwd: path.join(root, 'android'),
+      env: variantEnv(variant),
+    },
+  );
 
   console.log(`\nAPK: ${newestApk() ?? 'not found'}`);
 }
@@ -316,7 +379,10 @@ function runOnDevice(runArgs) {
   requireJava17();
   requireDevice();
 
-  run('npx', ['expo', 'run:android', ...runArgs]);
+  prebuild('development');
+  run('npx', ['expo', 'run:android', ...runArgs], {
+    env: variantEnv('development'),
+  });
 }
 
 function newestApk() {
