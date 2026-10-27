@@ -18,7 +18,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "O Mercadô usa a câmera para ler o código de barras dos produtos.",
+          "cameraPermission": "O Mercadô usa a câmera para ler códigos de barras, etiquetas de preço e reconhecer frutas e legumes.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
