@@ -149,7 +149,6 @@ npm run android:flash                    # install the newest APK; or pass a pat
 npm run start:dev                        # serve JavaScript to an installed development build
 npm run android:reverse -- 18080         # let the phone reach port 18080 of the computer as localhost
 npm run android:logs                     # follow the app's JavaScript and crash logs
-npm run android:pull-labels              # copy readings saved for the label evaluation set
 ```
 
 Gradle properties go after `--`, for example a single architecture for a faster build:
@@ -168,9 +167,8 @@ The development build is its own app (`app.config.ts` with `APP_VARIANT=developm
 `com.smartmercado.app.dev`, name "Mercadô (dev)" and scheme `mercado-dev`. It installs next to the
 release app (`com.smartmercado.app`) instead of replacing it. `npm run dev`, `npm run android:build`
 and `npm run android:run` build the development variant; `npm run android:build -- --release` builds
-the release one. `android:logs` and `android:pull-labels` target the development build;
-`APP_VARIANT=release npm run android:logs` follows the release app (readings are saved only by the
-development build).
+the release one. `android:logs` follows the development build;
+`APP_VARIANT=release npm run android:logs` follows the release app.
 
 ## Troubleshooting
 

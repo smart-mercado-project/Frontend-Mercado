@@ -5,13 +5,7 @@
 // docs/development/android.md.
 
 import { spawn, spawnSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-} from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -68,10 +62,6 @@ const commands = {
     'Let a USB phone reach a port on the ADB host: [port] [host port], default Metro.',
   ],
   logs: [logs, "Follow the app's JavaScript and crash logs."],
-  'pull-labels': [
-    pullLabels,
-    'Copy readings saved for the label evaluation set: [folder], default dist/labels.',
-  ],
 };
 
 const [command = 'help', ...args] = process.argv.slice(2);
@@ -484,54 +474,6 @@ function reverse([port = '8081', target]) {
   run('adb', ['reverse', `tcp:${port}`, `tcp:${hostPort}`]);
   console.log(
     `Phone port ${port} now reaches port ${hostPort} on the ADB host.`,
-  );
-}
-
-/**
- * Readings live in the app's private files, which `run-as` can read on a
- * debug build without any storage permission.
- */
-function pullLabels([destination = 'dist/labels']) {
-  // Only a debug build offers the export, and only a debuggable app allows
-  // run-as, so there is nothing to pull from the release app.
-  if (packageName !== PACKAGES.development) {
-    fail(
-      'Readings are saved only by the development build; unset APP_VARIANT.',
-    );
-  }
-
-  requireDevice();
-
-  const target = path.resolve(root, destination);
-  const archive = spawnSync(
-    'adb',
-    [
-      'exec-out',
-      'run-as',
-      packageName,
-      'tar',
-      '-c',
-      '-C',
-      'files',
-      'mercado-labels',
-    ],
-    { maxBuffer: 512 * 1024 * 1024 },
-  );
-
-  if (archive.status !== 0 || archive.stdout.length === 0) {
-    fail(
-      'No readings to copy. Save one with "Salvar leitura para avaliação" in a ' +
-        'development build first.',
-    );
-  }
-
-  mkdirSync(target, { recursive: true });
-  run('tar', ['-x', '-C', target], {
-    input: archive.stdout,
-    stdio: ['pipe', 'inherit', 'inherit'],
-  });
-  console.log(
-    `Readings copied to ${path.relative(root, target)}/mercado-labels.`,
   );
 }
 

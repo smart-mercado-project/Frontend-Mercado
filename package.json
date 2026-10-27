@@ -65,7 +65,6 @@
     "android:flash": "node scripts/android.mjs flash",
     "android:reverse": "node scripts/android.mjs reverse",
     "android:logs": "node scripts/android.mjs logs",
-    "android:pull-labels": "node scripts/android.mjs pull-labels",
     "prototype": "node docs/prototype/serve.mjs",
     "doctor": "expo-doctor",
     "typecheck": "tsc --noEmit",
