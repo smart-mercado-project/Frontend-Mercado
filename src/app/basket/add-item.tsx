@@ -60,6 +60,7 @@ import {
   type AddPath,
 } from '@/utils/capture/itemOrigin';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
+import { toPriceField } from '@/utils/format/money';
 import { describePackage } from '@/utils/format/measurement';
 import {
   formatStoredDecimal,
@@ -87,10 +88,6 @@ const LABEL_FAILED_NOTICE = 'Não consegui ler a etiqueta. Tente de novo.';
 /** Package contents the form can hold: mass and volume, not counts. */
 const CONTENT_UNITS = new Set(['G', 'KG', 'ML', 'L']);
 
-/** A read amount as a field shows it: '13.90' → '13,90'. */
-const fieldPrice = (amount: string) =>
-  Number(amount).toFixed(MONEY_SCALE).replace('.', ',');
-
 /** The form, filled with what a shelf label said about an unknown product. */
 function draftFromReading(reading: LabelReading): CartItemDraft {
   const selected = reading.prices.find((option) => option.selected)?.amount;
@@ -103,7 +100,7 @@ function draftFromReading(reading: LabelReading): CartItemDraft {
     brand: reading.product?.brand ?? '',
     packageQuantity: usable ? formatStoredDecimal(content.quantity) : '',
     packageUnit: usable ? content.unit : '',
-    priceAmount: selected ? fieldPrice(selected) : '',
+    priceAmount: selected ? toPriceField(selected) : '',
   };
 }
 
@@ -798,8 +795,8 @@ export default function AddCartItemScreen() {
               {reading ? (
                 <LabelReadingPanel
                   onSelectPrice={(amount) => {
-                    setFormPrice(fieldPrice(amount));
-                    formRef.current?.setPrice(fieldPrice(amount));
+                    setFormPrice(toPriceField(amount));
+                    formRef.current?.setPrice(toPriceField(amount));
                   }}
                   price={formPrice}
                   reading={reading}

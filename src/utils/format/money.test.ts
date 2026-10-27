@@ -1,4 +1,4 @@
-import { centsToAmount, toCents } from '@/utils/format/money';
+import { centsToAmount, toCents, toPriceField } from '@/utils/format/money';
 
 describe('toCents', () => {
   it.each([
@@ -35,5 +35,16 @@ describe('centsToAmount', () => {
     [129900, '1299.00'],
   ])('writes %i cents as %s', (cents, amount) => {
     expect(centsToAmount(cents)).toBe(amount);
+  });
+});
+
+describe('toPriceField', () => {
+  it.each([
+    ['13.90', '13,90'],
+    ['13.9', '13,90'],
+    ['4.79', '4,79'],
+    ['', ''],
+  ])('shows %p as %p', (amount, field) => {
+    expect(toPriceField(amount)).toBe(field);
   });
 });

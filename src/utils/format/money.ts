@@ -35,3 +35,13 @@ export function centsToAmount(cents: number): string {
 
   return `${whole}.${fraction}`;
 }
+
+/**
+ * An amount from the API as a price field shows it, exactly: '13.9' → '13,90'.
+ * Goes through cents, so a read price is never rounded on the way in.
+ */
+export function toPriceField(amount: string): string {
+  const cents = toCents(amount);
+
+  return cents === null ? '' : centsToAmount(cents).replace('.', ',');
+}

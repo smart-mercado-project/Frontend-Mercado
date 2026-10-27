@@ -15,6 +15,7 @@ import {
   spacing,
   typography,
 } from '@/theme/tokens';
+import { toPriceField } from '@/utils/format/money';
 import { formatCurrencyBRL, parseDecimalInput } from '@/utils/format/number';
 import { describePackage } from '@/utils/format/measurement';
 import { getUnitPrice } from '@/utils/pricing/unitPrice';
@@ -54,10 +55,6 @@ type QuickAddCardProps = {
   onQuantityChange?: (quantity: number) => void;
 };
 
-/** A read amount as the field shows it: '13.90' → '13,90'. */
-const fieldPrice = (amount: string) =>
-  Number(amount).toFixed(2).replace('.', ',');
-
 const BADGES: Record<QuickAddProduct['origin'], string> = {
   catalog: 'No catálogo',
   history: 'Comprado antes',
@@ -88,7 +85,7 @@ export function QuickAddCard({
 }: QuickAddCardProps) {
   const readPrice = reading?.prices.find((option) => option.selected)?.amount;
   const [price, setPrice] = useState(
-    readPrice ? fieldPrice(readPrice) : (product.suggestedPrice ?? ''),
+    readPrice ? toPriceField(readPrice) : (product.suggestedPrice ?? ''),
   );
   const mismatch = reading?.warnings.includes('PRODUCT_MISMATCH') ?? false;
   // A label that seems to describe another product is used only on purpose.
@@ -154,7 +151,7 @@ export function QuickAddCard({
 
       {reading ? (
         <LabelReadingPanel
-          onSelectPrice={(amount) => setPrice(fieldPrice(amount))}
+          onSelectPrice={(amount) => setPrice(toPriceField(amount))}
           price={price}
           reading={reading}
         />
