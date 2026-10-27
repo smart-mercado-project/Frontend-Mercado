@@ -24,14 +24,19 @@ import {
   draftFromSku,
   type CartItemDraft,
   type CartItemFormHandle,
+  type LabelPhoto,
   type QuickAddProduct,
 } from '@/components/ui/basket';
+import { LabelReadingPanel } from '@/components/ui/basket/LabelReadingPanel';
+import { useLabelReading, type LabelTarget } from '@/hooks/useLabelReading';
+import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
 import {
   lookUpBarcode,
   searchSkus,
   type CatalogSku,
 } from '@/services/domains/catalog';
 import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
+import type { LabelReading } from '@/services/domains/labelReading';
 import {
   listMeasurementUnits,
   UNIT_CODES,
@@ -52,7 +57,11 @@ import {
 } from '@/utils/capture/itemOrigin';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { describePackage } from '@/utils/format/measurement';
-import { parseDecimalInput, toDecimalString } from '@/utils/format/number';
+import {
+  formatStoredDecimal,
+  parseDecimalInput,
+  toDecimalString,
+} from '@/utils/format/number';
 import { goBack } from '@/utils/navigation/goBack';
 import {
   isSupportedIdentifier,
@@ -63,6 +72,36 @@ const LOOKUP_FAILED_NOTICE =
   'A consulta ao catálogo falhou. Confirme os dados do produto para seguir com a compra.';
 const SKU_UNKNOWN_NOTICE =
   'Produto sem cadastro no catálogo. Confirme o nome e o preço da prateleira.';
+const SKU_UNKNOWN_READ_NOTICE =
+  'Não encontramos este código. Leia a etiqueta para preencher, ou digite os dados.';
+const LABEL_FILLED_NOTICE =
+  'Lido da etiqueta: confira os dados antes de adicionar.';
+const LABEL_UNREADABLE_NOTICE =
+  'Não consegui ler. Tente de novo mais perto ou digite.';
+const LABEL_FAILED_NOTICE = 'Não consegui ler a etiqueta. Tente de novo.';
+
+/** Package contents the form can hold: mass and volume, not counts. */
+const CONTENT_UNITS = new Set(['G', 'KG', 'ML', 'L']);
+
+/** A read amount as a field shows it: '13.90' → '13,90'. */
+const fieldPrice = (amount: string) =>
+  Number(amount).toFixed(MONEY_SCALE).replace('.', ',');
+
+/** The form, filled with what a shelf label said about an unknown product. */
+function draftFromReading(reading: LabelReading): CartItemDraft {
+  const selected = reading.prices.find((option) => option.selected)?.amount;
+  const content = reading.product?.packageContent;
+  const usable = content && CONTENT_UNITS.has(content.unit);
+
+  return {
+    ...EMPTY_DRAFT,
+    name: reading.product?.name ?? '',
+    brand: reading.product?.brand ?? '',
+    packageQuantity: usable ? formatStoredDecimal(content.quantity) : '',
+    packageUnit: usable ? content.unit : '',
+    priceAmount: selected ? fieldPrice(selected) : '',
+  };
+}
 
 /** A line waiting for its price; how it was filled in is decided on adding. */
 type PendingLine = Omit<AddCartItemInput, 'entryMethod' | 'priceSource'>;
@@ -122,6 +161,17 @@ export default function AddCartItemScreen() {
   const [busy, setBusy] = useState(false);
   const formRef = useRef<CartItemFormHandle>(null);
 
+  const support = useLabelReadingSupport();
+  /** The shelf-label reading behind the product on screen, if any. */
+  const [reading, setReading] = useState<LabelReading | null>(null);
+  /** Remounts the quick-add card so a new reading refills its price. */
+  const [readingKey, setReadingKey] = useState(0);
+  /** The price the form holds from a reading, so its chip shows as chosen. */
+  const [formPrice, setFormPrice] = useState('');
+  const readPrices = reading?.prices.map((option) => option.amount) ?? [];
+  const label = useLabelReading();
+  const labelActive = label.state.status !== 'idle';
+
   useEffect(() => {
     let active = true;
 
@@ -171,6 +221,7 @@ export default function AddCartItemScreen() {
     setQuickAdd(null);
     setPending(null);
     setQuickAddError(undefined);
+    setReading(null);
   };
 
   /** Offers the product for a price and a quantity, without leaving. */
@@ -180,6 +231,7 @@ export default function AddCartItemScreen() {
     path: AddPath,
   ) => {
     setEntryPath(path);
+    setReading(null);
     setManualOpen(false);
     setHistoryOpen(false);
     setAddedLabel(null);
@@ -198,6 +250,7 @@ export default function AddCartItemScreen() {
     nextNotice: string | null = null,
   ) => {
     setEntryPath(path);
+    setReading(null);
     setDraft(nextDraft);
     setSku(resolved);
     setScannedCode(code);
@@ -250,7 +303,13 @@ export default function AddCartItemScreen() {
         // An unknown code still gets the quick path: only the name is missing,
         // and the form is one tap away for whoever wants to fill the rest. The
         // shopper types the identity, so the line is a manual one.
-        openDetails(EMPTY_DRAFT, null, code, 'manual', SKU_UNKNOWN_NOTICE);
+        openDetails(
+          EMPTY_DRAFT,
+          null,
+          code,
+          'manual',
+          support.available ? SKU_UNKNOWN_READ_NOTICE : SKU_UNKNOWN_NOTICE,
+        );
       }
     } catch (error) {
       openDetails(
@@ -325,6 +384,78 @@ export default function AddCartItemScreen() {
       'history',
     );
 
+  /**
+   * Puts a label reading where it belongs. With a scanned product it fills the
+   * quick-add price; a printed barcode the catalog knows becomes that product;
+   * anything else fills the form for a new, manual line.
+   */
+  const applyReading = async (result: LabelReading, target: LabelTarget) => {
+    if (result.confidence === 'NONE') {
+      setNotice(LABEL_UNREADABLE_NOTICE);
+
+      return;
+    }
+
+    setNotice(null);
+
+    if (target.skuId) {
+      setReading(result);
+      setReadingKey((key) => key + 1);
+
+      return;
+    }
+
+    if (result.gtin) {
+      try {
+        const found = await lookUpBarcode(result.gtin);
+
+        if (found) {
+          offerSku(found, null, 'shelfLabel');
+          setReading(result);
+          setReadingKey((key) => key + 1);
+
+          return;
+        }
+      } catch {
+        // Without the catalog the label still fills the form below.
+      }
+    }
+
+    const nextDraft = draftFromReading(result);
+
+    openDetails(
+      nextDraft,
+      null,
+      result.gtin ?? null,
+      'shelfLabel',
+      LABEL_FILLED_NOTICE,
+    );
+    setReading(result);
+    setFormPrice(nextDraft.priceAmount);
+  };
+
+  /** Reads the photographed label and puts the result to use. */
+  const readPhoto = async (photo: LabelPhoto) => {
+    const outcome = await label.capture(photo);
+
+    if (outcome.status === 'failed') {
+      setNotice(LABEL_FAILED_NOTICE);
+
+      return;
+    }
+    if (outcome.status !== 'done') return;
+
+    await applyReading(outcome.reading, outcome.target);
+  };
+
+  /** Frames a label for the product on screen, or for a new one. */
+  const readLabelFor = (target: LabelTarget) => {
+    setNotice(null);
+    setErrorMessage(undefined);
+    setManualOpen(false);
+    label.start(target);
+  };
+
   /** Starting the trip is the side effect of adding its first product. */
   const ensureSession = async () => {
     const target = sessionId ?? (await startSession()).id;
@@ -366,7 +497,7 @@ export default function AddCartItemScreen() {
         priceAmount: toDecimalString(price, MONEY_SCALE),
         priceUnit: pending.unit,
         entryMethod: entryMethodFor(entryPath),
-        priceSource: priceSourceFor(values.priceAmount),
+        priceSource: priceSourceFor(values.priceAmount, readPrices),
       });
 
       const added = quickAdd?.name ?? pending.name ?? 'Item';
@@ -411,10 +542,11 @@ export default function AddCartItemScreen() {
         priceAmount: values.priceAmount,
         priceUnit: values.unit,
         entryMethod: entryMethodFor(entryPath),
-        priceSource: priceSourceFor(values.priceAmount),
+        priceSource: priceSourceFor(values.priceAmount, readPrices),
       });
 
       setDraft(EMPTY_DRAFT);
+      setReading(null);
       setSku(null);
       setScannedCode(null);
       setNotice(null);
@@ -459,8 +591,15 @@ export default function AddCartItemScreen() {
       >
         <View style={styles.capture}>
           <BarcodeScannerView
-            busy={busy}
+            busy={
+              busy ||
+              label.state.status === 'processing' ||
+              label.state.status === 'reading'
+            }
+            mode={labelActive ? 'label' : 'barcode'}
             onDetected={({ data }) => void lookUp(data)}
+            onLabelPhoto={(photo) => void readPhoto(photo)}
+            onLeaveLabel={label.cancel}
             onManualEntry={() => {
               setEntryPath('manual');
               setManualOpen(true);
@@ -507,7 +646,22 @@ export default function AddCartItemScreen() {
               label="Da minha lista"
               onPress={() => router.push('/lists')}
             />
+            {support.available ? (
+              <Chip
+                label="Ler etiqueta"
+                onPress={() => {
+                  closeQuickAdd();
+                  readLabelFor({});
+                }}
+                selected={labelActive && !pending}
+              />
+            ) : null}
           </View>
+          {__DEV__ && !support.available ? (
+            <Text style={styles.devHint}>
+              {`Leitura de etiqueta indisponível neste ambiente (${support.reason}).`}
+            </Text>
+          ) : null}
         </View>
 
         <View style={styles.results}>
@@ -525,6 +679,16 @@ export default function AddCartItemScreen() {
 
           {manualOpen ? (
             <>
+              {reading ? (
+                <LabelReadingPanel
+                  onSelectPrice={(amount) => {
+                    setFormPrice(fieldPrice(amount));
+                    formRef.current?.setPrice(fieldPrice(amount));
+                  }}
+                  price={formPrice}
+                  reading={reading}
+                />
+              ) : null}
               <CartItemForm
                 draft={draft}
                 onSubmit={(values) => void submitItem(values)}
@@ -626,9 +790,16 @@ export default function AddCartItemScreen() {
         </View>
       ) : null}
 
-      {quickAdd ? (
+      {quickAdd && !labelActive ? (
         <QuickAddCard
           errorMessage={quickAddError}
+          key={readingKey}
+          onReadLabel={
+            support.available && pending?.skuId
+              ? () => readLabelFor({ skuId: pending.skuId })
+              : undefined
+          }
+          reading={reading}
           onAdd={(values) => void addQuickly(values)}
           onCancel={closeQuickAdd}
           onDetails={() =>
@@ -884,6 +1055,12 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
   },
   backToSearch: { alignSelf: 'center', paddingVertical: spacing.sm },
+  devHint: {
+    color: colors.text.inverseMuted,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.micro,
+    paddingBottom: spacing.md,
+  },
   backToSearchLabel: {
     color: colors.text.label,
     fontFamily: typography.family.display,

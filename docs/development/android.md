@@ -10,9 +10,10 @@ the Dev Container. Every command here is an `npm run` script backed by `scripts/
 | --- | --- | --- | --- |
 | Expo Go | `npm start` or `npm run start:tunnel` | No | Screens, cart, barcode scanning; nothing to build or install |
 | Web | `npm run web` | No, and no camera | Layout in the browser |
-| Development build | `npm run android:run`, or install once and then `npm run start:dev` | Yes | Native code the app adds itself |
+| Development build | `npm run android:run`, or install once and then `npm run start:dev` | Yes | Everything, including label reading |
 
-Expo Go cannot load native code the app adds itself.
+Expo Go cannot load native code the app adds itself, such as on-device text recognition. The app
+detects that and hides those features, so Expo Go and the web stay fully usable without them.
 
 A development build is the app compiled in debug mode with `expo-dev-client`. It loads JavaScript
 from Metro like Expo Go does, with Fast Refresh and the debugger, and has to be rebuilt only when a

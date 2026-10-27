@@ -4,6 +4,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import BoxIcon from '@assets/svg/basket/coffee.svg';
 import PlusIcon from '@assets/svg/basket/plus.svg';
 import { EntryField } from '@/components/ui/basket/EntryField';
+import { LabelReadingPanel } from '@/components/ui/basket/LabelReadingPanel';
+import type { LabelReading } from '@/services/domains/labelReading';
 import type { MeasurementUnit } from '@/services/domains/referenceData';
 import { colors } from '@/theme/colors';
 import {
@@ -42,7 +44,15 @@ type QuickAddCardProps = {
   onCancel: () => void;
   onDetails: () => void;
   onAdd: (values: { priceAmount: string; quantity: string }) => void;
+  /** A shelf-label reading for this product; it fills the price. */
+  reading?: LabelReading | null;
+  /** Offered only where the device can read a label. */
+  onReadLabel?: () => void;
 };
+
+/** A read amount as the field shows it: '13.90' → '13,90'. */
+const fieldPrice = (amount: string) =>
+  Number(amount).toFixed(2).replace('.', ',');
 
 const BADGES: Record<QuickAddProduct['origin'], string> = {
   catalog: 'No catálogo',
@@ -67,8 +77,17 @@ export function QuickAddCard({
   onCancel,
   onDetails,
   onAdd,
+  reading = null,
+  onReadLabel,
 }: QuickAddCardProps) {
-  const [price, setPrice] = useState(product.suggestedPrice ?? '');
+  const readPrice = reading?.prices.find((option) => option.selected)?.amount;
+  const [price, setPrice] = useState(
+    readPrice ? fieldPrice(readPrice) : (product.suggestedPrice ?? ''),
+  );
+  const mismatch = reading?.warnings.includes('PRODUCT_MISMATCH') ?? false;
+  // A label that seems to describe another product is used only on purpose.
+  const [mismatchAccepted, setMismatchAccepted] = useState(false);
+  const blocked = mismatch && !mismatchAccepted;
   const [quantity, setQuantity] = useState(1);
 
   const parsedPrice = parseDecimalInput(price);
@@ -115,10 +134,37 @@ export function QuickAddCard({
         </Text>
       </View>
 
-      {product.origin === 'history' ? (
+      {product.origin === 'history' && !reading ? (
         <Text style={styles.notice}>
           Preço da última compra. Confirme o valor na prateleira.
         </Text>
+      ) : null}
+
+      {reading ? (
+        <LabelReadingPanel
+          onSelectPrice={(amount) => setPrice(fieldPrice(amount))}
+          price={price}
+          reading={reading}
+        />
+      ) : null}
+
+      {blocked ? (
+        <View accessibilityRole="alert" style={styles.mismatch}>
+          <Text style={styles.mismatchText}>
+            Esta etiqueta parece ser de outro produto. Usar mesmo assim?
+          </Text>
+          <Pressable
+            accessibilityLabel="Usar mesmo assim"
+            accessibilityRole="button"
+            onPress={() => setMismatchAccepted(true)}
+            style={({ pressed }) => [
+              styles.mismatchAction,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.mismatchActionLabel}>Usar mesmo assim</Text>
+          </Pressable>
+        </View>
       ) : null}
 
       <View style={styles.row}>
@@ -182,8 +228,11 @@ export function QuickAddCard({
       <Pressable
         accessibilityLabel="Adicionar e continuar lendo"
         accessibilityRole="button"
-        accessibilityState={{ busy: submitting, disabled: submitting }}
-        disabled={submitting}
+        accessibilityState={{
+          busy: submitting,
+          disabled: submitting || blocked,
+        }}
+        disabled={submitting || blocked}
         onPress={() =>
           onAdd({
             priceAmount: price,
@@ -193,7 +242,7 @@ export function QuickAddCard({
         style={({ pressed }) => [
           styles.add,
           pressed && styles.pressed,
-          submitting && styles.disabled,
+          (submitting || blocked) && styles.disabled,
         ]}
       >
         <PlusIcon />
@@ -203,6 +252,23 @@ export function QuickAddCard({
       </Pressable>
 
       <View style={styles.links}>
+        {onReadLabel ? (
+          <Pressable
+            accessibilityLabel={
+              reading
+                ? 'Ler a etiqueta de novo'
+                : 'Ler a etiqueta deste produto'
+            }
+            accessibilityRole="button"
+            onPress={onReadLabel}
+          >
+            <Text style={styles.link}>
+              {reading
+                ? 'Ler a etiqueta de novo'
+                : 'Ler a etiqueta deste produto'}
+            </Text>
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityLabel="Preencher mais detalhes"
           accessibilityRole="button"
@@ -286,6 +352,26 @@ const styles = StyleSheet.create({
   badgeHistory: {
     backgroundColor: colors.surface.info,
     color: colors.text.label,
+  },
+  mismatch: {
+    backgroundColor: colors.statusSurface.warning,
+    borderRadius: radii.md,
+    gap: spacing.sm,
+    padding: spacing.md,
+  },
+  mismatchText: {
+    color: colors.status.warning,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.bold,
+  },
+  mismatchAction: { alignSelf: 'flex-start', paddingVertical: spacing.xs },
+  mismatchActionLabel: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.heavy,
+    textDecorationLine: 'underline',
   },
   notice: {
     color: colors.status.warning,

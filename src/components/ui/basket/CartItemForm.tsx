@@ -100,6 +100,8 @@ export function draftFromCartItem(item: CartItem): CartItemDraft {
 export type CartItemFormHandle = {
   /** Replaces identity and applies a supplied historical price when present. */
   fillIdentity: (draft: CartItemDraft) => void;
+  /** Puts a price chosen elsewhere, such as from a label reading, in the field. */
+  setPrice: (price: string) => void;
 };
 
 type CartItemFormProps = {
@@ -149,6 +151,8 @@ export function CartItemForm({
         setValue('priceAmount', next.priceAmount);
       }
     },
+    setPrice: (price) =>
+      setValue('priceAmount', price, { shouldValidate: true }),
   }));
 
   const [packageQuantityText, packageUnit, quantityText, priceText] = useWatch({
