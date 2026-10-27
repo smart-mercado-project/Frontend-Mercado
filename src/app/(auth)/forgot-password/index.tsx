@@ -82,7 +82,7 @@ export default function ForgotPasswordEmailScreen() {
             label="E-MAIL CADASTRADO"
             onBlur={onBlur}
             onChangeText={onChange}
-            onSubmitEditing={submit}
+            onSubmitEditing={() => void submit()}
             placeholder="voce@email.com"
             returnKeyType="send"
             textContentType="emailAddress"
@@ -112,7 +112,7 @@ export default function ForgotPasswordEmailScreen() {
       <Button
         fullWidth
         loading={isSubmitting}
-        onPress={submit}
+        onPress={() => void submit()}
         size="large"
         title="Enviar código de recuperação"
         variant="accent"

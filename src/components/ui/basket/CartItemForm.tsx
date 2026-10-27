@@ -355,7 +355,7 @@ export function CartItemForm({
         accessibilityRole="button"
         accessibilityState={{ busy: submitting, disabled: submitting }}
         disabled={submitting}
-        onPress={handleSubmit(onSubmit)}
+        onPress={() => void handleSubmit(onSubmit)()}
         style={({ pressed }) => [
           styles.primaryAction,
           pressed && styles.pressed,

@@ -192,7 +192,7 @@ export default function ForgotPasswordResetScreen() {
             label="CONFIRMAR NOVA SENHA"
             onBlur={onBlur}
             onChangeText={onChange}
-            onSubmitEditing={submit}
+            onSubmitEditing={() => void submit()}
             placeholder="Repita a nova senha"
             returnKeyType="done"
             secureTextEntry={!isConfirmVisible}
@@ -239,7 +239,7 @@ export default function ForgotPasswordResetScreen() {
       <Button
         fullWidth
         loading={isSubmitting}
-        onPress={submit}
+        onPress={() => void submit()}
         size="large"
         title="Redefinir e Concluir"
         variant="accent"

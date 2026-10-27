@@ -78,7 +78,7 @@ export function CredentialsForm({
       />
 
       <Button
-        onPress={submitCredentials}
+        onPress={() => void submitCredentials()}
         title={submitLabel}
         loading={isSubmitting}
       />
