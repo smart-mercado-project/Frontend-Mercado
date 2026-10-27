@@ -17,6 +17,12 @@ services:
     volumes:
       - ..:/workspace:cached
       - node_modules:/workspace/node_modules
+      # Seeded from the image on first use (tools and licenses), then grows
+      # with the SDK packages a build needs; survives image rebuilds.
+      - android_sdk:/opt/android-sdk
+      - gradle_cache:/home/node/.gradle
 
 volumes:
   node_modules:
+  android_sdk:
+  gradle_cache:
