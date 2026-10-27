@@ -170,6 +170,8 @@ export default function AddCartItemScreen() {
   const [reading, setReading] = useState<LabelReading | null>(null);
   /** Remounts the quick-add card so a new reading refills its price. */
   const [readingKey, setReadingKey] = useState(0);
+  /** The quick-add quantity, kept when the card comes back after a reading. */
+  const [quickQuantity, setQuickQuantity] = useState(1);
   /** The price the form holds from a reading, so its chip shows as chosen. */
   const [formPrice, setFormPrice] = useState('');
   const readPrices = reading?.prices.map((option) => option.amount) ?? [];
@@ -244,6 +246,7 @@ export default function AddCartItemScreen() {
     label.cancel();
     setEntryPath(path);
     setReading(null);
+    setQuickQuantity(1);
     setManualOpen(false);
     setHistoryOpen(false);
     setAddedLabel(null);
@@ -907,6 +910,7 @@ export default function AddCartItemScreen() {
       {quickAdd && !labelActive ? (
         <QuickAddCard
           errorMessage={quickAddError}
+          initialQuantity={quickQuantity}
           key={readingKey}
           onReadLabel={
             support.available && pending?.skuId
@@ -916,6 +920,7 @@ export default function AddCartItemScreen() {
           reading={reading}
           onAdd={(values) => void addQuickly(values)}
           onCancel={closeQuickAdd}
+          onQuantityChange={setQuickQuantity}
           onDetails={openQuickAddDetails}
           product={quickAdd}
           submitting={busy}

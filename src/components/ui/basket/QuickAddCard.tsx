@@ -49,6 +49,9 @@ type QuickAddCardProps = {
   reading?: LabelReading | null;
   /** Offered only where the device can read a label. */
   onReadLabel?: () => void;
+  /** The quantity to start from, so reading a label again keeps it. */
+  initialQuantity?: number;
+  onQuantityChange?: (quantity: number) => void;
 };
 
 /** A read amount as the field shows it: '13.90' → '13,90'. */
@@ -80,6 +83,8 @@ export function QuickAddCard({
   onAdd,
   reading = null,
   onReadLabel,
+  initialQuantity = 1,
+  onQuantityChange,
 }: QuickAddCardProps) {
   const readPrice = reading?.prices.find((option) => option.selected)?.amount;
   const [price, setPrice] = useState(
@@ -89,7 +94,13 @@ export function QuickAddCard({
   // A label that seems to describe another product is used only on purpose.
   const [mismatchAccepted, setMismatchAccepted] = useState(false);
   const blocked = mismatch && !mismatchAccepted;
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantityState] = useState(initialQuantity);
+  const setQuantity = (next: (current: number) => number) => {
+    const value = next(quantity);
+
+    setQuantityState(value);
+    onQuantityChange?.(value);
+  };
 
   const parsedPrice = parseDecimalInput(price);
   const lineTotal = parsedPrice === null ? null : parsedPrice * quantity;

@@ -444,4 +444,26 @@ describe('AddCartItemScreen reading a shelf label', () => {
 
     expect(chosen()).toMatchObject({ selected: false });
   });
+
+  it('keeps the quantity the shopper chose when the label is read again', async () => {
+    mockLookUpBarcode.mockResolvedValue(coffee);
+    mockReadLabel.mockResolvedValue(reading());
+
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Ler código'));
+    await fireEvent.press(await screen.findByLabelText('Aumentar quantidade'));
+    await fireEvent.press(screen.getByLabelText('Aumentar quantidade'));
+    await fireEvent.press(
+      screen.getByLabelText('Ler a etiqueta deste produto'),
+    );
+    await photographLabel();
+    await fireEvent.press(
+      await screen.findByLabelText('Adicionar e continuar lendo'),
+    );
+
+    expect(await addedLine()).toMatchObject({
+      quantity: '3.000000',
+      priceAmount: '13.90',
+    });
+  });
 });
