@@ -10,11 +10,14 @@ the Dev Container. Every command here is an `npm run` script backed by `scripts/
 | --- | --- | --- | --- |
 | Expo Go | `npm start` or `npm run start:tunnel` | No | Screens, cart, barcode scanning; nothing to build or install |
 | Web | `npm run web` | No, and no camera | Layout in the browser |
-| Debug build | `npm run android:run` | Yes | Native code the app adds itself |
+| Development build | `npm run android:run`, or install once and then `npm run start:dev` | Yes | Native code the app adds itself |
 
-Expo Go cannot load native code the app adds itself. A debug build is the app compiled on this
-machine or in the Dev Container; it loads JavaScript from Metro like Expo Go does, with Fast Refresh
-and the debugger, and has to be rebuilt only when a native dependency changes.
+Expo Go cannot load native code the app adds itself.
+
+A development build is the app compiled in debug mode with `expo-dev-client`. It loads JavaScript
+from Metro like Expo Go does, with Fast Refresh and the debugger, and has to be rebuilt only when a
+native dependency changes. `npm start` keeps opening Expo Go (`--go`); `npm run start:dev` serves a
+development build (`--dev-client`).
 
 ## The Dev Container
 
@@ -114,6 +117,7 @@ npm run android:run                      # debug build, install, Metro, JavaScri
 npm run android:build                    # debug APK (needs Metro to run)
 npm run android:build -- --release       # self-contained APK
 npm run android:flash                    # install the newest APK; or pass a path
+npm run start:dev                        # serve JavaScript to an installed development build
 npm run android:reverse                  # let a USB phone reach Metro on the host
 npm run android:reverse -- 18080         # let it reach a local backend on port 18080
 npm run android:logs                     # follow the app's JavaScript and crash logs
@@ -132,11 +136,11 @@ Inside the Dev Container, Compose publishes Metro on a host port between 8080 an
 ### Against a local backend
 
 With the Backend-Mercado stack running on this machine (`./api all up`, API on port 18080), point a
-debug build at it:
+debug or development build at it:
 
 ```bash
 npm run android:reverse -- 18080
-EXPO_PUBLIC_API_URL=http://localhost:18080 npm run android:run
+EXPO_PUBLIC_API_URL=http://localhost:18080 npm run start:dev -- --clear
 ```
 
 Only debug builds accept plain HTTP; a release APK cannot reach a local backend. `EXPO_PUBLIC_*`

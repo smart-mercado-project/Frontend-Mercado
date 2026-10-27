@@ -10,6 +10,7 @@
     "expo": "~58.0.19",
     "expo-camera": "~58.0.12",
     "expo-constants": "~58.0.13",
+    "expo-dev-client": "~58.0.15",
     "expo-font": "~58.0.10",
     "expo-linking": "~58.0.14",
     "expo-router": "~58.0.26",
@@ -46,8 +47,10 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "node .devcontainer/prepare-devtools-sandbox.mjs && expo start --host lan --port 8081",
-    "start:tunnel": "node .devcontainer/prepare-devtools-sandbox.mjs && expo start --tunnel ngrok --port 8081",
+    "start": "node .devcontainer/prepare-devtools-sandbox.mjs && expo start --go --host lan --port 8081",
+    "start:tunnel": "node .devcontainer/prepare-devtools-sandbox.mjs && expo start --go --tunnel ngrok --port 8081",
+    "start:dev": "node .devcontainer/prepare-devtools-sandbox.mjs && expo start --dev-client --host lan --port 8081",
+    "start:dev:tunnel": "node .devcontainer/prepare-devtools-sandbox.mjs && expo start --dev-client --tunnel ngrok --port 8081",
     "web": "node .devcontainer/prepare-devtools-sandbox.mjs && expo start --web --port 8081",
     "android:help": "node scripts/android.mjs help",
     "android:doctor": "node scripts/android.mjs doctor",
