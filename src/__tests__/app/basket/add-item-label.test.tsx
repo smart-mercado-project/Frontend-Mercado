@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -10,7 +11,7 @@ import type { PropsWithChildren } from 'react';
 import AddCartItemScreen from '@/app/basket/add-item';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
 import { prepareLabelImage } from '@/services/device/labelImage';
-import { lookUpBarcode } from '@/services/domains/catalog';
+import { lookUpBarcode, searchSkus } from '@/services/domains/catalog';
 import { readLabel, type LabelReading } from '@/services/domains/labelReading';
 import { addCartItem, getActiveSession } from '@/services/domains/shopping';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
@@ -98,6 +99,7 @@ const mockSupport = jest.mocked(useLabelReadingSupport);
 const mockPrepare = jest.mocked(prepareLabelImage);
 const mockReadLabel = jest.mocked(readLabel);
 const mockLookUpBarcode = jest.mocked(lookUpBarcode);
+const mockSearchSkus = jest.mocked(searchSkus);
 const mockAddCartItem = jest.mocked(addCartItem);
 const mockGetActiveSession = jest.mocked(getActiveSession);
 const mockListMeasurementUnits = jest.mocked(listMeasurementUnits);
@@ -336,5 +338,40 @@ describe('AddCartItemScreen reading a shelf label', () => {
     await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
 
     expect((await addedLine()).priceSource).toBe('SHELF_LABEL');
+  });
+
+  it('drops a reading that lands after the shopper picked another product', async () => {
+    let answer: (value: LabelReading) => void = () => {};
+
+    mockLookUpBarcode.mockResolvedValue(coffee);
+    mockSearchSkus.mockResolvedValue([
+      { id: 'sku-acucar', name: 'Açúcar refinado', brand: 'União' },
+    ]);
+    mockReadLabel.mockImplementationOnce(
+      () => new Promise<LabelReading>((resolve) => (answer = resolve)),
+    );
+
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Ler código'));
+    await fireEvent.press(
+      await screen.findByLabelText('Ler a etiqueta deste produto'),
+    );
+    await photographLabel();
+
+    // While the label of the coffee is still being read, the shopper moves on.
+    await fireEvent.changeText(
+      screen.getByLabelText('Nome ou código de barras'),
+      'açúcar',
+    );
+    await fireEvent.press(screen.getByLabelText('Buscar'));
+    await fireEvent.press(
+      await screen.findByLabelText('Adicionar Açúcar refinado'),
+    );
+    await act(async () => answer(reading()));
+
+    expect(
+      (await screen.findByLabelText('Preço na prateleira')).props.value,
+    ).toBe('');
+    expect(screen.queryByText('Preço lido da etiqueta.')).toBeNull();
   });
 });

@@ -240,6 +240,8 @@ export default function AddCartItemScreen() {
     payload: PendingLine,
     path: AddPath,
   ) => {
+    // Another product on screen: a reading still in flight was for the last one.
+    label.cancel();
     setEntryPath(path);
     setReading(null);
     setManualOpen(false);
@@ -259,6 +261,7 @@ export default function AddCartItemScreen() {
     path: AddPath,
     nextNotice: string | null = null,
   ) => {
+    label.cancel();
     setEntryPath(path);
     setReading(null);
     setDraft(nextDraft);
@@ -416,6 +419,10 @@ export default function AddCartItemScreen() {
     }
 
     if (result.gtin) {
+      // Busy keeps the barcode scanner paused, so a code it catches cannot race
+      // the product the label named.
+      setBusy(true);
+
       try {
         const found = await lookUpBarcode(result.gtin);
 
@@ -428,6 +435,8 @@ export default function AddCartItemScreen() {
         }
       } catch {
         // Without the catalog the label still fills the form below.
+      } finally {
+        setBusy(false);
       }
     }
 
