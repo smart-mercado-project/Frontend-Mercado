@@ -122,6 +122,7 @@ npm run start:dev                        # serve JavaScript to an installed deve
 npm run android:reverse                  # let a USB phone reach Metro on the host
 npm run android:reverse -- 18080         # let it reach a local backend on port 18080
 npm run android:logs                     # follow the app's JavaScript and crash logs
+npm run android:pull-labels              # copy readings saved for the label evaluation set
 ```
 
 `android:run` is the equivalent of `flutter run`: it compiles the debug app, installs it over ADB,

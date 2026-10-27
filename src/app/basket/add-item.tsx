@@ -36,7 +36,11 @@ import {
   type CatalogSku,
 } from '@/services/domains/catalog';
 import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
-import type { LabelReading } from '@/services/domains/labelReading';
+import type {
+  LabelReading,
+  LabelReadingRequest,
+} from '@/services/domains/labelReading';
+import { saveLabelForEvaluation } from '@/services/device/labelExport';
 import {
   listMeasurementUnits,
   UNIT_CODES,
@@ -169,6 +173,12 @@ export default function AddCartItemScreen() {
   /** The price the form holds from a reading, so its chip shows as chosen. */
   const [formPrice, setFormPrice] = useState('');
   const readPrices = reading?.prices.map((option) => option.amount) ?? [];
+  /** The last reading and what produced it, for the evaluation export. */
+  const [lastCapture, setLastCapture] = useState<{
+    request: LabelReadingRequest;
+    reading: LabelReading;
+  } | null>(null);
+  const [exported, setExported] = useState<string | null>(null);
   const label = useLabelReading();
   const labelActive = label.state.status !== 'idle';
 
@@ -445,6 +455,8 @@ export default function AddCartItemScreen() {
     }
     if (outcome.status !== 'done') return;
 
+    setLastCapture({ request: outcome.request, reading: outcome.reading });
+    setExported(null);
     await applyReading(outcome.reading, outcome.target);
   };
 
@@ -675,6 +687,28 @@ export default function AddCartItemScreen() {
             <Text accessibilityRole="alert" style={styles.error}>
               {errorMessage}
             </Text>
+          ) : null}
+
+          {__DEV__ && lastCapture ? (
+            <Pressable
+              accessibilityLabel="Salvar leitura para avaliação"
+              accessibilityRole="button"
+              onPress={() =>
+                setExported(
+                  saveLabelForEvaluation(
+                    lastCapture.request,
+                    lastCapture.reading,
+                  ),
+                )
+              }
+              style={styles.backToSearch}
+            >
+              <Text style={styles.backToSearchLabel}>
+                {exported
+                  ? `Leitura salva: ${exported}`
+                  : 'Salvar leitura para avaliação'}
+              </Text>
+            </Pressable>
           ) : null}
 
           {manualOpen ? (

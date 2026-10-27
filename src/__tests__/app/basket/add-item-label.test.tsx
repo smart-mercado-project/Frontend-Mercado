@@ -67,6 +67,9 @@ jest.mock('@/services/device/labelImage', () => ({
 jest.mock('@/services/domains/labelReading', () => ({
   readLabel: jest.fn(),
 }));
+jest.mock('@/services/device/labelExport', () => ({
+  saveLabelForEvaluation: jest.fn(),
+}));
 jest.mock('@/services/domains/itemHistory', () => ({
   listItemHistory: jest.fn().mockResolvedValue([]),
 }));

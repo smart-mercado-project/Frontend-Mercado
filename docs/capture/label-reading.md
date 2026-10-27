@@ -76,7 +76,9 @@ so its result is never more than `MEDIUM`.
   location.
 - The photo and every crop are deleted as soon as the reading ends, whether it worked or not.
 - The text read and the image never go to logs.
-- Nothing read is written to disk.
+- Development builds can save a reading for the backend's evaluation set with **Salvar leitura para
+  avaliação**; `npm run android:pull-labels` copies them to `dist/labels`. Release builds never
+  write readings to disk.
 
 ## Availability
 
