@@ -45,6 +45,11 @@ import {
 } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
+import {
+  entryMethodFor,
+  priceSourceFor,
+  type AddPath,
+} from '@/utils/capture/itemOrigin';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { describePackage } from '@/utils/format/measurement';
 import { parseDecimalInput, toDecimalString } from '@/utils/format/number';
@@ -58,6 +63,9 @@ const LOOKUP_FAILED_NOTICE =
   'A consulta ao catálogo falhou. Confirme os dados do produto para seguir com a compra.';
 const SKU_UNKNOWN_NOTICE =
   'Produto sem cadastro no catálogo. Confirme o nome e o preço da prateleira.';
+
+/** A line waiting for its price; how it was filled in is decided on adding. */
+type PendingLine = Omit<AddCartItemInput, 'entryMethod' | 'priceSource'>;
 
 /** Scales the API stores: money with two decimals, amounts with six. */
 const MONEY_SCALE = 2;
@@ -96,7 +104,7 @@ export default function AddCartItemScreen() {
   const [searching, setSearching] = useState(false);
 
   const [quickAdd, setQuickAdd] = useState<QuickAddProduct | null>(null);
-  const [pending, setPending] = useState<AddCartItemInput | null>(null);
+  const [pending, setPending] = useState<PendingLine | null>(null);
   const [quickAddError, setQuickAddError] = useState<string>();
 
   const [manualOpen, setManualOpen] = useState(false);
@@ -104,6 +112,8 @@ export default function AddCartItemScreen() {
   const [sku, setSku] = useState<CatalogSku | null>(null);
   const [scannedCode, setScannedCode] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** The way the product on screen arrived, recorded with the line. */
+  const [entryPath, setEntryPath] = useState<AddPath>('manual');
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [addedLabel, setAddedLabel] = useState<string | null>(null);
@@ -164,7 +174,12 @@ export default function AddCartItemScreen() {
   };
 
   /** Offers the product for a price and a quantity, without leaving. */
-  const offer = (product: QuickAddProduct, payload: AddCartItemInput) => {
+  const offer = (
+    product: QuickAddProduct,
+    payload: PendingLine,
+    path: AddPath,
+  ) => {
+    setEntryPath(path);
     setManualOpen(false);
     setHistoryOpen(false);
     setAddedLabel(null);
@@ -179,8 +194,10 @@ export default function AddCartItemScreen() {
     nextDraft: CartItemDraft,
     resolved: CatalogSku | null,
     code: string | null,
+    path: AddPath,
     nextNotice: string | null = null,
   ) => {
+    setEntryPath(path);
     setDraft(nextDraft);
     setSku(resolved);
     setScannedCode(code);
@@ -194,7 +211,7 @@ export default function AddCartItemScreen() {
     setManualOpen(true);
   };
 
-  const offerSku = (found: CatalogSku, code: string | null) =>
+  const offerSku = (found: CatalogSku, code: string | null, path: AddPath) =>
     offer(
       {
         name: found.name,
@@ -217,6 +234,7 @@ export default function AddCartItemScreen() {
         unit: UNIT_CODES.package,
         priceAmount: '0.00',
       },
+      path,
     );
 
   const lookUp = async (code: string) => {
@@ -227,17 +245,19 @@ export default function AddCartItemScreen() {
       const found = await lookUpBarcode(code);
 
       if (found) {
-        offerSku(found, code);
+        offerSku(found, code, 'barcode');
       } else {
         // An unknown code still gets the quick path: only the name is missing,
-        // and the form is one tap away for whoever wants to fill the rest.
-        openDetails(EMPTY_DRAFT, null, code, SKU_UNKNOWN_NOTICE);
+        // and the form is one tap away for whoever wants to fill the rest. The
+        // shopper types the identity, so the line is a manual one.
+        openDetails(EMPTY_DRAFT, null, code, 'manual', SKU_UNKNOWN_NOTICE);
       }
     } catch (error) {
       openDetails(
         EMPTY_DRAFT,
         null,
         code,
+        'manual',
         describeRequestError(error, {
           fallback: LOOKUP_FAILED_NOTICE,
           networkMessage: `Sem conexão para consultar o catálogo. ${SKU_UNKNOWN_NOTICE}`,
@@ -302,6 +322,7 @@ export default function AddCartItemScreen() {
         unit: entry.lastPrice.unit,
         priceAmount: entry.lastPrice.amount,
       },
+      'history',
     );
 
   /** Starting the trip is the side effect of adding its first product. */
@@ -344,6 +365,8 @@ export default function AddCartItemScreen() {
         quantity: toDecimalString(amount ?? 1, QUANTITY_SCALE),
         priceAmount: toDecimalString(price, MONEY_SCALE),
         priceUnit: pending.unit,
+        entryMethod: entryMethodFor(entryPath),
+        priceSource: priceSourceFor(values.priceAmount),
       });
 
       const added = quickAdd?.name ?? pending.name ?? 'Item';
@@ -387,6 +410,8 @@ export default function AddCartItemScreen() {
         unit: values.unit,
         priceAmount: values.priceAmount,
         priceUnit: values.unit,
+        entryMethod: entryMethodFor(entryPath),
+        priceSource: priceSourceFor(values.priceAmount),
       });
 
       setDraft(EMPTY_DRAFT);
@@ -436,7 +461,10 @@ export default function AddCartItemScreen() {
           <BarcodeScannerView
             busy={busy}
             onDetected={({ data }) => void lookUp(data)}
-            onManualEntry={() => setManualOpen(true)}
+            onManualEntry={() => {
+              setEntryPath('manual');
+              setManualOpen(true);
+            }}
             paused={capturePaused}
           />
 
@@ -471,7 +499,7 @@ export default function AddCartItemScreen() {
           <View style={styles.chips}>
             <Chip
               label="Sem código de barras"
-              onPress={() => openDetails(EMPTY_DRAFT, null, null)}
+              onPress={() => openDetails(EMPTY_DRAFT, null, null, 'manual')}
               selected={manualOpen}
             />
             <Chip label="Do histórico" onPress={() => setHistoryOpen(true)} />
@@ -533,7 +561,7 @@ export default function AddCartItemScreen() {
                   accessibilityLabel={`Adicionar ${found.name}`}
                   accessibilityRole="button"
                   key={found.id}
-                  onPress={() => offerSku(found, null)}
+                  onPress={() => offerSku(found, null, 'catalogSearch')}
                   style={({ pressed }) => [
                     styles.result,
                     pressed && styles.pressed,
@@ -561,7 +589,7 @@ export default function AddCartItemScreen() {
               <Pressable
                 accessibilityLabel="Preencher manualmente"
                 accessibilityRole="button"
-                onPress={() => openDetails(EMPTY_DRAFT, null, null)}
+                onPress={() => openDetails(EMPTY_DRAFT, null, null, 'manual')}
                 style={styles.ghost}
               >
                 <Text style={styles.ghostLabel}>Preencher manualmente</Text>
@@ -629,6 +657,8 @@ export default function AddCartItemScreen() {
                   }),
               null,
               quickAdd.barcode ?? null,
+              // More details do not change how the product arrived.
+              entryPath,
             )
           }
           product={quickAdd}
@@ -641,7 +671,7 @@ export default function AddCartItemScreen() {
         onClose={() => setHistoryOpen(false)}
         onManualEntry={() => {
           setHistoryOpen(false);
-          openDetails(EMPTY_DRAFT, null, null);
+          openDetails(EMPTY_DRAFT, null, null, 'manual');
         }}
         onSelect={selectHistoryEntry}
         units={units}
@@ -653,7 +683,7 @@ export default function AddCartItemScreen() {
         onClose={() => setAddedLabel(null)}
         onFillAnother={() => {
           setAddedLabel(null);
-          openDetails(EMPTY_DRAFT, null, null);
+          openDetails(EMPTY_DRAFT, null, null, 'manual');
         }}
         onOpenCart={() => {
           setAddedLabel(null);

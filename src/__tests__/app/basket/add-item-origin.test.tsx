@@ -9,7 +9,8 @@ import {
 import type { PropsWithChildren } from 'react';
 
 import AddCartItemScreen from '@/app/basket/add-item';
-import { lookUpBarcode } from '@/services/domains/catalog';
+import { lookUpBarcode, searchSkus } from '@/services/domains/catalog';
+import { listItemHistory } from '@/services/domains/itemHistory';
 import { addCartItem, getActiveSession } from '@/services/domains/shopping';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 
@@ -29,7 +30,7 @@ jest.mock('expo-camera', () => ({
 }));
 
 jest.mock('@/services/domains/itemHistory', () => ({
-  listItemHistory: jest.fn().mockResolvedValue([]),
+  listItemHistory: jest.fn(),
 }));
 
 jest.mock('@/services/domains/referenceData', () => ({
@@ -56,6 +57,8 @@ jest.mock('@/services/domains/shopping', () => ({
 }));
 
 const mockLookUpBarcode = jest.mocked(lookUpBarcode);
+const mockSearchSkus = jest.mocked(searchSkus);
+const mockListItemHistory = jest.mocked(listItemHistory);
 const mockAddCartItem = jest.mocked(addCartItem);
 const mockGetActiveSession = jest.mocked(getActiveSession);
 const mockListMeasurementUnits = jest.mocked(listMeasurementUnits);
@@ -103,6 +106,7 @@ beforeEach(() => {
   mockGetActiveSession.mockResolvedValue({ id: 'session-1' } as Awaited<
     ReturnType<typeof getActiveSession>
   >);
+  mockListItemHistory.mockResolvedValue([]);
   mockAddCartItem.mockResolvedValue({
     id: 'session-1',
     items: [],
@@ -130,5 +134,155 @@ describe('AddCartItemScreen with a scanned catalog product', () => {
     expect(payload.skuId).toBe('sku-cafe');
     expect(payload).not.toHaveProperty('barcode');
     expect(payload.priceAmount).toBe('13.90');
+  });
+});
+
+/** The payload of the only add the test expects. */
+async function addedLine() {
+  await waitFor(() => expect(mockAddCartItem).toHaveBeenCalledTimes(1));
+
+  return mockAddCartItem.mock.calls[0][1];
+}
+
+async function confirmQuickAdd(price = '13,90') {
+  await fireEvent.changeText(
+    await screen.findByLabelText('Preço na prateleira'),
+    price,
+  );
+  await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
+}
+
+async function fillManualForm(name = 'Biscoito regional') {
+  await fireEvent.changeText(
+    await screen.findByLabelText('Nome do produto *'),
+    name,
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText('Preço por embalagem (R$) *'),
+    '4,79',
+  );
+  await fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
+}
+
+describe('AddCartItemScreen records how each line was entered', () => {
+  it('a scanned catalog product is BARCODE with a typed price', async () => {
+    mockLookUpBarcode.mockResolvedValue(coffee);
+
+    await renderScreen();
+    await scan('7896089012019');
+    await confirmQuickAdd();
+
+    expect(await addedLine()).toMatchObject({
+      entryMethod: 'BARCODE',
+      priceSource: 'MANUAL',
+    });
+  });
+
+  it('a code typed in the search field is BARCODE too', async () => {
+    mockLookUpBarcode.mockResolvedValue(coffee);
+
+    await renderScreen();
+    await fireEvent.changeText(
+      screen.getByLabelText('Nome ou código de barras'),
+      '7896089012019',
+    );
+    await fireEvent.press(screen.getByLabelText('Buscar'));
+    await confirmQuickAdd();
+
+    expect((await addedLine()).entryMethod).toBe('BARCODE');
+  });
+
+  it('a search result is CATALOG_SEARCH', async () => {
+    mockSearchSkus.mockResolvedValue([coffee]);
+
+    await renderScreen();
+    await fireEvent.changeText(
+      screen.getByLabelText('Nome ou código de barras'),
+      'café',
+    );
+    await fireEvent.press(screen.getByLabelText('Buscar'));
+    await fireEvent.press(
+      await screen.findByLabelText('Adicionar Café torrado e moído'),
+    );
+    await confirmQuickAdd();
+
+    expect(await addedLine()).toMatchObject({
+      skuId: 'sku-cafe',
+      entryMethod: 'CATALOG_SEARCH',
+      priceSource: 'MANUAL',
+    });
+  });
+
+  it('a pick from history is HISTORY', async () => {
+    mockListItemHistory.mockResolvedValue([
+      {
+        skuId: 'sku-cafe',
+        name: coffee.name,
+        brand: coffee.brand,
+        packageContent: coffee.packageContent,
+        lastPrice: {
+          amount: '12.50',
+          unit: 'PACKAGE',
+          observedAt: '2026-10-12T10:00:00.000Z',
+        },
+        timesPurchased: 2,
+        lastPurchasedAt: '2026-10-12T10:00:00.000Z',
+      },
+    ]);
+
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Do histórico'));
+    await fireEvent.press(
+      await screen.findByLabelText('Selecionar Café torrado e moído'),
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
+
+    expect((await addedLine()).entryMethod).toBe('HISTORY');
+  });
+
+  it('a product typed from scratch is MANUAL', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Sem código de barras'));
+    await fillManualForm();
+
+    expect(await addedLine()).toMatchObject({
+      entryMethod: 'MANUAL',
+      priceSource: 'MANUAL',
+    });
+  });
+
+  it('an unknown code is MANUAL, keeping the barcode for the API to check', async () => {
+    mockLookUpBarcode.mockResolvedValue(null);
+
+    await renderScreen();
+    await scan('7896089012019');
+    await fillManualForm();
+
+    expect(await addedLine()).toMatchObject({
+      barcode: '7896089012019',
+      entryMethod: 'MANUAL',
+    });
+  });
+
+  it('opening more details keeps the way the product arrived', async () => {
+    mockSearchSkus.mockResolvedValue([coffee]);
+
+    await renderScreen();
+    await fireEvent.changeText(
+      screen.getByLabelText('Nome ou código de barras'),
+      'café',
+    );
+    await fireEvent.press(screen.getByLabelText('Buscar'));
+    await fireEvent.press(
+      await screen.findByLabelText('Adicionar Café torrado e moído'),
+    );
+    await fireEvent.press(screen.getByLabelText('Preencher mais detalhes'));
+    await fireEvent.changeText(
+      await screen.findByLabelText('Preço por embalagem (R$) *'),
+      '13,90',
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
+
+    expect((await addedLine()).entryMethod).toBe('CATALOG_SEARCH');
   });
 });
