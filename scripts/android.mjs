@@ -12,7 +12,7 @@ const apkDirectory = path.join(root, 'android/app/build/outputs/apk');
 /**
  * Debug builds are the development build (app.config.ts): its own package,
  * so it installs next to the release app. APP_VARIANT=release points logs
- * and pull-labels at the release app instead.
+ * at the release app instead.
  */
 const PACKAGES = {
   development: 'com.smartmercado.app.dev',
@@ -435,6 +435,14 @@ function reverse([port = '8081', target]) {
  * debug build without any storage permission.
  */
 function pullLabels([destination = 'dist/labels']) {
+  // Only a debug build offers the export, and only a debuggable app allows
+  // run-as, so there is nothing to pull from the release app.
+  if (packageName !== PACKAGES.development) {
+    fail(
+      'Readings are saved only by the development build; unset APP_VARIANT.',
+    );
+  }
+
   requireDevice();
 
   const target = path.resolve(root, destination);

@@ -160,8 +160,9 @@ The development build is its own app (`app.config.ts` with `APP_VARIANT=developm
 `com.smartmercado.app.dev`, name "Mercadô (dev)" and scheme `mercado-dev`. It installs next to the
 release app (`com.smartmercado.app`) instead of replacing it. `npm run android:build` and
 `npm run android:run` build the development variant; `npm run android:build -- --release` builds
-the release one. Commands that target the installed app (`android:logs`, `android:pull-labels`)
-use the development build; prefix them with `APP_VARIANT=release` for the release app.
+the release one. `android:logs` and `android:pull-labels` target the development build;
+`APP_VARIANT=release npm run android:logs` follows the release app (readings are saved only by the
+development build).
 
 ## Troubleshooting
 
