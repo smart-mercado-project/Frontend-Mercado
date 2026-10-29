@@ -15,7 +15,7 @@ export const recoveryEmailSchema = z.object({
 export const RECOVERY_CODE_LENGTH = 6;
 
 export const recoveryCodeSchema = z.object({
-  code: z.string().regex(new RegExp(`^\d{${RECOVERY_CODE_LENGTH}}$`), {
+  code: z.string().regex(new RegExp(`^\\d{${RECOVERY_CODE_LENGTH}}$`), {
     error: `Informe os ${RECOVERY_CODE_LENGTH} dígitos do código.`,
   }),
 });

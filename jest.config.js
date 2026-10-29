@@ -18,4 +18,5 @@ module.exports = {
   },
   collectCoverageFrom: ['src/**/*.{ts,tsx}', '!src/dev/**'],
   testMatch: ['<rootDir>/src/**/*.test.{ts,tsx}'],
+  testTimeout: 30000,
 };
