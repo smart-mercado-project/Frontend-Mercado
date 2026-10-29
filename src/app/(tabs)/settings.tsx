@@ -8,13 +8,14 @@ export default function SettingsScreen() {
   return (
     <View style={styles.container}>
       <SectionHeader
-        title="Settings"
-        description="App preferences can be added here."
+        title="Perfil"
+        description="Seus dados e preferências de compra."
       />
       <Card>
-        <Text style={styles.title}>Project foundation is ready</Text>
+        <Text style={styles.title}>Em breve</Text>
         <Text style={styles.description}>
-          The Mercado UI kit is available in the first tab for review.
+          A tela de perfil ainda está sendo construída. O UI Kit do Mercadô
+          continua disponível em /ui-kit para revisão.
         </Text>
       </Card>
     </View>

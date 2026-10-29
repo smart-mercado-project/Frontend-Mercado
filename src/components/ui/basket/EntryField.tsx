@@ -1,0 +1,140 @@
+import {
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type ViewStyle,
+} from 'react-native';
+
+import { colors } from '@/theme/colors';
+import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
+
+type EntryFieldProps = Omit<TextInputProps, 'style'> & {
+  label: string;
+  /** 'primary' is the uppercase label the design gives required fields. */
+  tone?: 'primary' | 'muted';
+  size?: 'small' | 'medium' | 'large';
+  /** Fixed affix rendered inside the input, such as the currency symbol. */
+  prefix?: string;
+  errorMessage?: string;
+  helperText?: string;
+  containerStyle?: StyleProp<ViewStyle>;
+};
+
+/**
+ * Field styling owned by the item entry screens: a canvas-filled input on a
+ * white card, with the design's uppercase label for the fields it marks
+ * required.
+ */
+export function EntryField({
+  label,
+  tone = 'primary',
+  size = 'medium',
+  prefix,
+  errorMessage,
+  helperText,
+  containerStyle,
+  ...inputProps
+}: EntryFieldProps) {
+  const hasError = Boolean(errorMessage);
+
+  return (
+    <View style={[styles.container, containerStyle]}>
+      <Text
+        style={tone === 'primary' ? styles.labelPrimary : styles.labelMuted}
+      >
+        {label}
+      </Text>
+
+      <View style={styles.inputRow}>
+        {prefix ? <Text style={styles.prefix}>{prefix}</Text> : null}
+        <TextInput
+          {...inputProps}
+          accessibilityLabel={inputProps.accessibilityLabel ?? label}
+          accessibilityHint={
+            errorMessage ?? helperText ?? inputProps.accessibilityHint
+          }
+          placeholderTextColor={colors.text.subtle}
+          selectionColor={colors.brand.secondary}
+          style={[
+            styles.input,
+            sizeStyles[size],
+            prefix ? styles.inputWithPrefix : null,
+            hasError && styles.inputError,
+          ]}
+        />
+      </View>
+
+      {errorMessage ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {errorMessage}
+        </Text>
+      ) : helperText ? (
+        <Text style={styles.helper}>{helperText}</Text>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { gap: spacing.xs },
+  labelPrimary: {
+    color: colors.text.label,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.label,
+    fontWeight: typography.weight.heavy,
+    letterSpacing: typography.letterSpacing.wide,
+    lineHeight: typography.lineHeight.label,
+    textTransform: 'uppercase',
+  },
+  labelMuted: {
+    color: colors.text.subtle,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.label,
+    fontWeight: typography.weight.bold,
+    lineHeight: typography.lineHeight.label,
+  },
+  inputRow: { justifyContent: 'center' },
+  input: {
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.field,
+    borderRadius: radii.md,
+    borderWidth: borderWidths.thin,
+    color: colors.text.primary,
+    fontFamily: typography.family.body,
+    fontWeight: typography.weight.bold,
+    paddingHorizontal: spacing.md,
+  },
+  small: { fontSize: typography.size.caption, minHeight: 34 },
+  medium: { fontSize: typography.size.bodySmall, minHeight: 42 },
+  large: { fontSize: typography.size.subtitle, minHeight: 50 },
+  inputWithPrefix: { paddingLeft: 40 },
+  prefix: {
+    color: colors.text.subtle,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.bodySmall,
+    fontWeight: typography.weight.heavy,
+    left: spacing.md,
+    position: 'absolute',
+    zIndex: 1,
+  },
+  inputError: { borderColor: colors.status.danger },
+  helper: {
+    color: colors.text.subtle,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.micro,
+  },
+  error: {
+    color: colors.status.danger,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.micro,
+  },
+});
+
+const sizeStyles = {
+  small: styles.small,
+  medium: styles.medium,
+  large: styles.large,
+} as const;

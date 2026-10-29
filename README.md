@@ -66,7 +66,8 @@ Expo Router uses files in `src/app/` as routes. Route files own screen compositi
 
 - `src/app/_layout.tsx` sets up the root Stack and app-wide providers.
 - `src/app/(tabs)/_layout.tsx` configures the bottom tabs.
-- `src/app/(tabs)/index.tsx` is the Home route, and `settings.tsx` is the Settings route.
+- `src/app/index.tsx` redirects to `/login`, and `src/app/login.tsx` is the login route.
+- `src/app/(tabs)/ui-kit.tsx` is the UI kit preview route, and `settings.tsx` is the Settings route.
 - Add a route inside `(tabs)` when it belongs in the tab bar. Add a route outside that group for screens pushed onto the root Stack.
 
 Keep route files focused. Leave one-off UI with its route; extract components when reuse or clearer composition justifies it. Add nested stacks when a real tab needs a drill-down flow.

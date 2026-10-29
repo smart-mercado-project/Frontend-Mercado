@@ -1,17 +1,38 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
-import { QueryProvider } from '@/providers/QueryProvider';
 import { DevicePreview } from '@/dev/DevicePreview';
+import { QueryProvider } from '@/providers/QueryProvider';
+import { SessionGate } from '@/providers/SessionGate';
+import { registerAuthHandlers } from '@/services/domains/auth/auth.service';
+import { setUnauthorizedHandler } from '@/services/http/api';
+
+registerAuthHandlers();
+
+setUnauthorizedHandler(() => {
+  router.replace('/login');
+});
+
+/**
+ * A launch that carries no route starts at the entry screen rather than at
+ * whichever screen happens to be declared first.
+ */
+export const unstable_settings = { initialRouteName: 'index' };
 
 export default function RootLayout() {
   return (
     <QueryProvider>
       <DevicePreview>
         <StatusBar style="dark" />
-        <Stack>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        </Stack>
+        <SessionGate>
+          <Stack>
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="login" options={{ headerShown: false }} />
+            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="basket" options={{ headerShown: false }} />
+          </Stack>
+        </SessionGate>
       </DevicePreview>
     </QueryProvider>
   );
