@@ -125,11 +125,12 @@ describe('BudgetHeader', () => {
     });
   });
 
-  it('never invents a near-budget state between the two', async () => {
-    // The story rules out a threshold nobody approved, so 84% and 86% read the
-    // same: under the ceiling.
-    for (const percent of [84, 86]) {
-      const view = await render(
+  // The story rules out a threshold nobody approved, so 84% and 86% read the
+  // same: under the ceiling.
+  it.each([84, 86])(
+    'never invents a near-budget state at %i%%',
+    async (percent) => {
+      await render(
         <BudgetHeader
           budgetAmount="200.50"
           summary={summary({ budgetUsedPercent: percent })}
@@ -137,7 +138,6 @@ describe('BudgetHeader', () => {
       );
 
       expect(screen.getByText(/não bloqueia a compra/)).toBeTruthy();
-      view.unmount();
-    }
-  });
+    },
+  );
 });

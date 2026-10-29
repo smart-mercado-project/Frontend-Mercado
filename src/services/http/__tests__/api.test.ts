@@ -1,9 +1,12 @@
 import MockAdapter from 'axios-mock-adapter';
 
+import { env } from '@/config/env';
 import {
   api,
   clearAccessToken,
+  hasAccessToken,
   setAccessToken,
+  setRefreshHandler,
   setUnauthorizedHandler,
 } from '@/services/http/api';
 
@@ -14,6 +17,7 @@ describe('api (axios instance)', () => {
     mock = new MockAdapter(api);
     clearAccessToken();
     setUnauthorizedHandler(undefined);
+    setRefreshHandler(undefined);
   });
 
   afterEach(() => {
@@ -60,6 +64,8 @@ describe('api (axios instance)', () => {
     const handler = jest.fn();
     setAccessToken('token-expirado');
     setUnauthorizedHandler(handler);
+    // Sessão encerrada de verdade: o refresh responde que não há mais sessão.
+    setRefreshHandler(async () => null);
     mock.onGet('/profile').reply(401);
 
     await expect(api.get('/profile')).rejects.toBeTruthy();
@@ -71,6 +77,18 @@ describe('api (axios instance)', () => {
     mock.onGet('/products').reply(200, []);
     const response = await api.get('/products');
     expect(response.config.headers.Authorization).toBeUndefined();
+  });
+
+  it('sem refresh handler, um 401 apenas rejeita e mantém o token', async () => {
+    const handler = jest.fn();
+    setAccessToken('token-expirado');
+    setUnauthorizedHandler(handler);
+    mock.onGet('/profile').reply(401);
+
+    await expect(api.get('/profile')).rejects.toBeTruthy();
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(hasAccessToken()).toBe(true);
   });
 
   it('não chama o unauthorizedHandler para outros códigos de erro (ex.: 500)', async () => {
@@ -85,7 +103,7 @@ describe('api (axios instance)', () => {
   });
 
   it('usa a baseURL configurada em env.apiUrl', () => {
-    expect(api.defaults.baseURL).toBe('https://api.mercado.test');
+    expect(api.defaults.baseURL).toBe(env.apiUrl);
   });
 
   it('usa timeout de 15 segundos', () => {
