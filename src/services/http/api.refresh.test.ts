@@ -142,9 +142,9 @@ describe('401 handling', () => {
     setRefreshHandler(refresh);
     adapter.mockImplementation(unauthorized);
 
-    await expect(api.get('/api/shopping-sessions/active')).rejects.toMatchObject(
-      { response: { status: 401 } },
-    );
+    await expect(
+      api.get('/api/shopping-sessions/active'),
+    ).rejects.toMatchObject({ response: { status: 401 } });
 
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(adapter).toHaveBeenCalledTimes(2);
@@ -169,9 +169,9 @@ describe('401 handling', () => {
     setRefreshHandler(jest.fn(async () => null));
     adapter.mockImplementation(unauthorized);
 
-    await expect(api.get('/api/shopping-sessions/active')).rejects.toMatchObject(
-      { response: { status: 401 } },
-    );
+    await expect(
+      api.get('/api/shopping-sessions/active'),
+    ).rejects.toMatchObject({ response: { status: 401 } });
 
     expect(hasAccessToken()).toBe(false);
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
@@ -184,12 +184,14 @@ describe('401 handling', () => {
     setAccessToken('old');
     const onUnauthorized = jest.fn();
     setUnauthorizedHandler(onUnauthorized);
-    setRefreshHandler(jest.fn(async () => Promise.reject(new Error('offline'))));
+    setRefreshHandler(
+      jest.fn(async () => Promise.reject(new Error('offline'))),
+    );
     adapter.mockImplementation(unauthorized);
 
-    await expect(api.get('/api/shopping-sessions/active')).rejects.toMatchObject(
-      { response: { status: 401 } },
-    );
+    await expect(
+      api.get('/api/shopping-sessions/active'),
+    ).rejects.toMatchObject({ response: { status: 401 } });
 
     expect(hasAccessToken()).toBe(true);
     expect(onUnauthorized).not.toHaveBeenCalled();
@@ -198,9 +200,9 @@ describe('401 handling', () => {
   it('rejects with the original error when no refresh handler is set', async () => {
     adapter.mockImplementation(unauthorized);
 
-    await expect(api.get('/api/shopping-sessions/active')).rejects.toMatchObject(
-      { response: { status: 401 } },
-    );
+    await expect(
+      api.get('/api/shopping-sessions/active'),
+    ).rejects.toMatchObject({ response: { status: 401 } });
     expect(adapter).toHaveBeenCalledTimes(1);
   });
 
@@ -209,9 +211,9 @@ describe('401 handling', () => {
     setRefreshHandler(refresh);
     adapter.mockImplementation(unauthorized);
 
-    await expect(api.get('https://other.example.com/data')).rejects.toMatchObject(
-      { response: { status: 401 } },
-    );
+    await expect(
+      api.get('https://other.example.com/data'),
+    ).rejects.toMatchObject({ response: { status: 401 } });
 
     expect(refresh).not.toHaveBeenCalled();
   });
@@ -221,9 +223,9 @@ describe('401 handling', () => {
     setRefreshHandler(refresh);
     adapter.mockImplementation((config) => respond(config, 500));
 
-    await expect(api.get('/api/shopping-sessions/active')).rejects.toMatchObject(
-      { response: { status: 500 } },
-    );
+    await expect(
+      api.get('/api/shopping-sessions/active'),
+    ).rejects.toMatchObject({ response: { status: 500 } });
 
     expect(refresh).not.toHaveBeenCalled();
   });
