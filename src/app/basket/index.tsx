@@ -128,7 +128,7 @@ export default function BasketScreen() {
           fallback: 'Não foi possível salvar o item. Tente novamente.',
           httpStatusMessages: {
             400: 'Os dados do item não foram aceitos. Revise e tente novamente.',
-            409: 'A compra mudou enquanto você editava. Recarregue e tente de novo.',
+            409: 'A compra mudou enquanto você editava. Recarregue e tente novamente.',
           },
         }),
       );

@@ -301,8 +301,8 @@ function ErrorCard({
         title="Não foi possível carregar sua compra"
         description={
           describeRequestError(error, {
-            fallback: 'Algo deu errado. Tente novamente.',
-          }) ?? 'Algo deu errado. Tente novamente.'
+            fallback: 'Tente novamente em instantes.',
+          }) ?? 'Tente novamente em instantes.'
         }
         actionLabel="Tentar novamente"
         onAction={onRetry}

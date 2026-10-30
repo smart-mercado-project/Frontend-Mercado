@@ -90,7 +90,7 @@ describe('LabelReadingPanel', () => {
       warnings: ['PRICE_INCONSISTENT', 'MULTIBUY_NOT_APPLIED'],
     });
 
-    expect(screen.getByText(/não bate com o da embalagem/)).toBeTruthy();
+    expect(screen.getByText(/não corresponde ao da embalagem/)).toBeTruthy();
     expect(screen.getByText(/Leve X pague Y vale no caixa/)).toBeTruthy();
   });
 });

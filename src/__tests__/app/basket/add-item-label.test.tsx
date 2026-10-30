@@ -318,7 +318,9 @@ describe('AddCartItemScreen reading a shelf label', () => {
     await fireEvent.press(screen.getByLabelText('Etiqueta'));
     await photographLabel();
 
-    expect(await screen.findByText(/Não deu para ler a etiqueta/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Não foi possível ler a etiqueta/),
+    ).toBeTruthy();
     expect(mockAddCartItem).not.toHaveBeenCalled();
   });
 

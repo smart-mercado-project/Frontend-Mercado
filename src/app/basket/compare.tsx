@@ -268,7 +268,7 @@ export default function CompareScreen() {
           fallback: 'Não foi possível trocar o item. Tente novamente.',
           httpStatusMessages: {
             404: 'Este item não está mais na compra. Volte ao carrinho.',
-            409: 'A compra mudou enquanto você comparava. Volte e tente de novo.',
+            409: 'A compra mudou enquanto você comparava. Volte e tente novamente.',
           },
         }),
       );

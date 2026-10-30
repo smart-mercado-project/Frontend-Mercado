@@ -5,6 +5,9 @@
  * Only what helps a decision or fixes a problem is said. Words of the system
  * ("catálogo", "cadastro", "base de comparação") stay out, and nothing
  * confirms what the screen already shows, such as a price it filled in.
+ *
+ * The tone is plain but not casual: a failure says "Não foi possível..." and
+ * asks to "tente novamente", never "Não deu para..." or "tente de novo".
  */
 export const captureCopy = {
   header: { subtitle: 'escaneie, busque ou digite' },
@@ -19,7 +22,7 @@ export const captureCopy = {
     notFound: 'Não encontramos este produto.',
     readLabel: 'Ler a etiqueta',
     failed:
-      'Não deu para buscar este produto. Preencha os dados para continuar.',
+      'Não foi possível buscar este produto. Preencha os dados para continuar.',
   },
 
   search: {
@@ -27,7 +30,7 @@ export const captureCopy = {
     emptyTitle: 'Nenhum produto encontrado',
     emptyBody: 'Preencha os dados para adicionar.',
     idle: 'Escaneie ou busque um produto',
-    failed: 'A busca falhou. Tente novamente.',
+    failed: 'Não foi possível buscar. Tente novamente.',
   },
 
   card: {
@@ -45,19 +48,20 @@ export const captureCopy = {
     choose: 'Qual destes é o preço?',
     offline: 'Sem internet: confira o preço.',
     unreadable:
-      'Não deu para ler a etiqueta. Aproxime a câmera e tente de novo.',
+      'Não foi possível ler a etiqueta. Aproxime a câmera e tente novamente.',
     priceInconsistent:
-      'O preço por kg da etiqueta não bate com o da embalagem. Confira.',
+      'O preço por kg da etiqueta não corresponde ao da embalagem. Confira.',
     multibuy: 'Leve X pague Y vale no caixa. Aqui está o preço de uma unidade.',
-    memberPrice: 'Tem preço de clube. Toque nele se você for cliente.',
+    memberPrice:
+      'Esta etiqueta tem preço de clube. Toque nele se você for cliente.',
   },
 
   add: {
     failed: 'Não foi possível adicionar o item. Tente novamente.',
-    rejected: 'Confira os dados do item e tente de novo.',
+    rejected: 'Confira os dados do item e tente novamente.',
     changed: 'A compra mudou enquanto você adicionava.',
     changedWhileEditing:
-      'A compra mudou enquanto você editava. Abra o carrinho e tente de novo.',
+      'A compra mudou enquanto você editava. Abra o carrinho e tente novamente.',
     loadFailed: 'Não foi possível carregar a compra em andamento.',
   },
 } as const;

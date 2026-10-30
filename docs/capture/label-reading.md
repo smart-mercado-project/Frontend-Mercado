@@ -45,7 +45,7 @@ Etiqueta → camera frames the label → photo
       scanned product        → its quick-add card, price filled in
       code on the label      → that catalog product, price filled in
       anything else          → the full form, filled from the label
-      nothing readable       → "Não deu para ler a etiqueta...", try again
+      nothing readable       → "Não foi possível ler a etiqueta...", try again
 ```
 
 `useLabelReading` holds the steps (`framing`, `processing`, `reading`, `result`, `failed`). One photo
