@@ -29,26 +29,22 @@ const renderPanel = async (reading: Partial<LabelReading>, price = '13,90') => {
 };
 
 describe('LabelReadingPanel', () => {
-  it('says a confident price came from the label and matches the contents', async () => {
+  it('says nothing about a confident price: it is already in the field', async () => {
     await renderPanel({});
 
-    expect(screen.getByText('Preço lido da etiqueta.')).toBeTruthy();
-    expect(
-      screen.getByText(/R\$\s27,80\/kg na etiqueta, confere/),
-    ).toBeTruthy();
-    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.toJSON()).toBeNull();
   });
 
   it('asks to check a MEDIUM reading', async () => {
     await renderPanel({ confidence: 'MEDIUM', priceConsistency: 'UNKNOWN' });
 
-    expect(screen.getByText('Confira o preço lido.')).toBeTruthy();
+    expect(screen.getByText('Confira o preço.')).toBeTruthy();
   });
 
   it('says the reading was made offline', async () => {
     await renderPanel({ interpreter: 'LOCAL', confidence: 'MEDIUM' });
 
-    expect(screen.getByText('Sem conexão: confira o preço.')).toBeTruthy();
+    expect(screen.getByText('Sem internet: confira o preço.')).toBeTruthy();
   });
 
   it('offers every price as a chip and fills the field with the tapped one', async () => {
@@ -64,7 +60,7 @@ describe('LabelReadingPanel', () => {
       '',
     );
 
-    expect(screen.getByText('Escolha o preço da etiqueta.')).toBeTruthy();
+    expect(screen.getByText('Qual destes é o preço?')).toBeTruthy();
     expect(screen.getAllByRole('radio')).toHaveLength(3);
 
     await fireEvent.press(screen.getByLabelText(/Promoção R\$\s13,90/));
@@ -94,7 +90,7 @@ describe('LabelReadingPanel', () => {
       warnings: ['PRICE_INCONSISTENT', 'MULTIBUY_NOT_APPLIED'],
     });
 
-    expect(screen.getByText(/não bate com o conteúdo/)).toBeTruthy();
-    expect(screen.getByText(/leve\/pague não aplicada/)).toBeTruthy();
+    expect(screen.getByText(/não bate com o da embalagem/)).toBeTruthy();
+    expect(screen.getByText(/Leve X pague Y vale no caixa/)).toBeTruthy();
   });
 });

@@ -8,6 +8,13 @@ import {
 
 const mockCameraView = jest.fn();
 const mockUseCameraPermissions = jest.fn();
+const mockAccept = jest.fn(() => true);
+
+// When a sighting counts has its own tests; here every sighting does, unless
+// a test says otherwise.
+jest.mock('@/utils/capture/barcodeGate', () => ({
+  createBarcodeGate: () => ({ arm: jest.fn(), accept: mockAccept }),
+}));
 
 jest.mock('expo-camera', () => ({
   CameraView: (props: Record<string, unknown>) => {
@@ -157,6 +164,23 @@ describe('BarcodeScannerView', () => {
       });
     });
 
+    it('waits until the code counts as the shopper’s choice', async () => {
+      mockAccept.mockReturnValueOnce(false);
+      const { onDetected } = await renderScanner();
+
+      const onBarcodeScanned = cameraProps().onBarcodeScanned as (result: {
+        data: string;
+        type: string;
+      }) => void;
+      onBarcodeScanned({ data: '7891234567895', type: 'ean13' });
+
+      expect(onDetected).not.toHaveBeenCalled();
+
+      onBarcodeScanned({ data: '7891234567895', type: 'ean13' });
+
+      expect(onDetected).toHaveBeenCalledTimes(1);
+    });
+
     it('reads the same code only once while the camera holds steady', async () => {
       const { onDetected } = await renderScanner();
 
@@ -198,10 +222,7 @@ describe('BarcodeScannerView', () => {
     it('prompts the shopper to frame the barcode', async () => {
       await renderScanner();
 
-      expect(screen.getByText('Enquadre as barras')).toBeTruthy();
-      expect(
-        screen.getByText('Aponte a câmera para a embalagem do produto.'),
-      ).toBeTruthy();
+      expect(screen.getByText('Aponte para o código de barras')).toBeTruthy();
     });
   });
 });

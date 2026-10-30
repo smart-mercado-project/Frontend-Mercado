@@ -108,7 +108,6 @@ type CartItemFormProps = {
   draft: CartItemDraft;
   /** The catalog hit behind the draft, shown as read-only context. */
   sku?: CatalogSku | null;
-  scannedCode?: string | null;
   units: MeasurementUnit[];
   submitting?: boolean;
   submitLabel?: string;
@@ -123,7 +122,6 @@ type CartItemFormProps = {
 export function CartItemForm({
   draft,
   sku = null,
-  scannedCode = null,
   units,
   submitting = false,
   submitLabel = 'Adicionar ao carrinho',
@@ -174,13 +172,16 @@ export function CartItemForm({
       ? null
       : getUnitPrice(price, packageQuantity, packageUnit);
 
-  /** Names the one thing still blocking the comparison, rather than guessing. */
+  /**
+   * Names the one thing still blocking the comparison. A content that does
+   * not compare (a count) has nothing to ask for, so it shows no figure.
+   */
   const missingForComparison =
     price === null
       ? 'Informe o preço'
       : packageQuantity === null || !packageUnit
         ? 'Informe o conteúdo'
-        : 'Sem base de comparação';
+        : '--';
 
   const lineTotal =
     price === null || quantity === null ? null : price * quantity;
@@ -195,9 +196,7 @@ export function CartItemForm({
 
   return (
     <View style={styles.container}>
-      {showSummary ? (
-        <SkuSummaryCard scannedCode={scannedCode} sku={sku} />
-      ) : null}
+      {showSummary ? <SkuSummaryCard sku={sku} /> : null}
 
       <View style={styles.card}>
         <Controller
@@ -338,7 +337,6 @@ export function CartItemForm({
           render={({ field: { onBlur, onChange, value } }) => (
             <EntryField
               errorMessage={errors.priceAmount?.message}
-              helperText="Confira o valor na etiqueta da prateleira."
               keyboardType="decimal-pad"
               label="Preço por embalagem (R$) *"
               onBlur={onBlur}
