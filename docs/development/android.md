@@ -163,6 +163,12 @@ The GitHub Actions workflow **Release APK** (`.github/workflows/apk.yml`) builds
 - `dev`: the development build, published as a prerelease (`apk-dev-<run>`) that does not replace
   the latest release.
 
+Tick **prerelease** to publish a `release` build for a test without making it the latest release.
+
+The release build does not run R8 (`plugins/withoutReleaseMinify.js`): with it, ML Kit lost what it
+reaches through reflection and the camera stopped reading barcodes, only in the release and without
+an error.
+
 The development build is its own app (`app.config.ts` with `APP_VARIANT=development`): package
 `com.smartmercado.app.dev`, name "Mercadô (dev)" and scheme `mercado-dev`. It installs next to the
 release app (`com.smartmercado.app`) instead of replacing it. `npm run dev`, `npm run android:build`
