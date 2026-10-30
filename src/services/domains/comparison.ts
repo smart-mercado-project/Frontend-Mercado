@@ -55,9 +55,27 @@ export type ComparisonAlternative = {
   comparableDifference?: { amount: string; percent: number };
 };
 
-/** Words worth searching on: the product, narrowed by its brand. */
+/**
+ * The one word worth searching on.
+ *
+ * Catalog search demands that every word match, so the more of the line's
+ * name is used, the more surely it finds that line and nothing else: 'Arroz
+ * Integral Camil' returns the Camil, and comparing a product against itself
+ * is no comparison. The first word is the widest honest guess at what kind
+ * of thing this is, and the kind is what has alternatives.
+ *
+ * It is a guess, and it misses when the name leads with a brand. A real
+ * answer needs the backend to expose the comparison group a product already
+ * belongs to; until then a thin result shows as no alternatives, which is
+ * better than a wrong one.
+ */
 function searchTerm(item: CartItem): string {
-  return [item.name, item.brand].filter(Boolean).join(' ').trim();
+  const first = item.name
+    .trim()
+    .split(/\s+/)
+    .find((word) => word.length >= 3);
+
+  return first ?? '';
 }
 
 function toAlternative(

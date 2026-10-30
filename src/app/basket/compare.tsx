@@ -222,6 +222,16 @@ export default function CompareScreen() {
   const winner = ranked[0];
   const runnerUp = ranked[1];
 
+  /**
+   * The question on this screen is whether to swap, so the verdict measures
+   * the best option against the line already in the cart: that difference is
+   * what the shopper gains by acting. It falls back to the next best option
+   * only when the cart line is itself the winner, or carries no price to
+   * measure against.
+   */
+  const basketRow = ranked.find((row) => row.option.id === BASKET_ID);
+  const benchmark = basketRow && basketRow !== winner ? basketRow : runnerUp;
+
   const edit = (id: string, patch: Partial<Draft>) =>
     setDrafts((current) => ({
       ...current,
@@ -327,15 +337,15 @@ export default function CompareScreen() {
           </View>
         ) : (
           <>
-            {winner && runnerUp ? (
+            {winner && benchmark ? (
               <ComparisonVerdict
                 percent={Math.round(
-                  ((runnerUp.unitPrice!.amount - winner.unitPrice!.amount) /
-                    runnerUp.unitPrice!.amount) *
+                  ((benchmark.unitPrice!.amount - winner.unitPrice!.amount) /
+                    benchmark.unitPrice!.amount) *
                     100,
                 )}
                 savingsPerUnit={
-                  runnerUp.unitPrice!.amount - winner.unitPrice!.amount
+                  benchmark.unitPrice!.amount - winner.unitPrice!.amount
                 }
                 unitSymbol={winner.unitPrice!.unitSymbol}
                 winnerLabel={winner.option.label}

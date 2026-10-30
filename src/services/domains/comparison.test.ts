@@ -58,10 +58,21 @@ beforeEach(() => {
 });
 
 describe('listAlternatives', () => {
-  it('looks for candidates by what the line itself says', async () => {
+  /**
+   * Catalog search demands every word match, so searching the whole name
+   * finds the line and nothing else. The kind of product is what has
+   * alternatives.
+   */
+  it('looks for the kind of product, not for the line itself', async () => {
     await listAlternatives(item);
 
-    expect(mockSearchSkus).toHaveBeenCalledWith('Café torrado e moído Pilão');
+    expect(mockSearchSkus).toHaveBeenCalledWith('Café');
+  });
+
+  it('skips a leading word too short to mean anything', async () => {
+    await listAlternatives({ ...item, name: 'Do Arroz Integral' });
+
+    expect(mockSearchSkus).toHaveBeenCalledWith('Arroz');
   });
 
   /** The line is the thing being measured against, never an option to pick. */
