@@ -4,18 +4,26 @@ Escrevi isso pra gente discutir na reunião, é a task #73. Não tem nada decidi
 aqui, é o que eu entendi mexendo no código essa semana e o que eu acho que a
 gente devia fazer. No fim deixei um espaço pra anotar o que a gente decidir.
 
+> Versão 2. A primeira versão descartava anúncio e o pessoal me cobrou o
+> porquê, com razão. Eu tinha analisado só venda direta de mídia e esqueci
+> rede de anúncio, que é como app pequeno monetiza de verdade. Refiz a conta
+> e mudei a recomendação. Deixei registrado porque a discordância foi o que
+> consertou o documento.
+
 ## Resumo pra quem não vai ler tudo
 
-Nenhum modelo de receita vai dar dinheiro na escala que a gente tem hoje. Nem
-anúncio nem assinatura. Fiz a conta e botei mais pra baixo.
+Anúncio em tela de descoberta é o caminho mais fácil e eu recomendo começar
+por ele. Assinatura entra depois, quando existir o que vender no plano pago.
 
-Então a pergunta não é qual rende mais, é qual a gente consegue adotar sem
-estragar o produto enquanto não rende nada. Anúncio dentro do comparador
-estraga. Assinatura não. É por isso que eu recomendo assinatura.
+O que eu continuo achando que não dá é anúncio dentro do comparador e da
+substituição. Ali a ordem das opções é o produto, e vender a ordem é vender a
+única coisa que a gente tem.
 
-E tem uma coisa que vem antes de tudo isso: o app coleta dado pessoal e não tem
-política de privacidade nem aceite de termos em lugar nenhum. Fui procurar no
-cadastro e no login e não achei nada.
+E tem uma coisa que vem antes de tudo isso, e que agora virou bloqueio de
+verdade: o app coleta dado pessoal e não tem política de privacidade nem aceite
+de termos em lugar nenhum. Fui procurar no cadastro e no login e não achei
+nada. Com anúncio isso deixa de ser pendência e vira impedimento, porque o SDK
+já começa a mandar identificador de aparelho pro Google no primeiro open.
 
 ## O que a gente vende hoje
 
@@ -79,22 +87,26 @@ com cara de conselho, e isso é pior que anúncio assumido.
 Na substituição em um toque é pior ainda, porque ali o app não tá sugerindo, tá
 gastando o dinheiro da pessoa.
 
-### Quem compraria, e com que prova
+### Venda direta não dá, rede de anúncio dá
 
-Os candidatos óbvios são indústria (Camil, Tio João, 3 Corações) e supermercado.
+Essa parte eu tinha errado na primeira versão, então vou com calma.
 
-O problema é que mídia de varejo se vende com prova de conversão e a gente não
-consegue provar nada. Não processa a compra, então não sabe se a pessoa pagou.
-Não tem integração com PDV nem com estoque. O único sinal que existe é "o item
-entrou no carrinho do app", que a própria pessoa declarou e não vira nota
-fiscal.
+Se a ideia for vender espaço direto pra Camil ou pro supermercado da esquina,
+não funciona. Mídia de varejo se vende com prova de conversão e a gente não
+prova nada: não processa a compra, não sabe se a pessoa pagou, não tem
+integração com PDV. O único sinal que existe é "o item entrou no carrinho", que
+a própria pessoa declarou. Fora que daria trabalho de time comercial que a
+gente não tem.
 
-Sem isso sobra vender impressão pra um público pequeno. Anunciante grande não
-compra e pequeno não paga o custo de operar. Então anúncio não é viável a curto
-prazo nem nas telas onde ele seria aceitável.
+Só que ninguém monetiza app pequeno assim. Monetiza plugando uma rede, AdMob na
+prática. Aí some tudo o que eu listei como problema: não precisa vender, não
+precisa provar conversão, não precisa parceiro, não precisa de ninguém no
+comercial. Instala o SDK, escolhe onde o anúncio aparece e recebe por mil
+impressões.
 
-Isso não mata a ideia, só quer dizer que ela depende de escala e de uma parceria
-com varejo que hoje não existe.
+Era isso que eu não tinha considerado quando escrevi que anúncio não era
+viável. Era venda direta que não é viável, e eu tratei como se fosse a mesma
+coisa.
 
 ### O espaço já tá pronto no código
 
@@ -140,6 +152,14 @@ declarada e registro.
 Anúncio sem segmentação, o mesmo card pra todo mundo, não tem esse problema.
 Vale menos e é bem mais simples.
 
+E tem a parte da rede, que é onde isso deixa de ser teoria. AdMob serve anúncio
+personalizado por padrão e manda identificador de aparelho pro Google. No
+Brasil isso pede tela de consentimento antes do primeiro anúncio, com a opção
+de recusar personalização e continuar usando o app. Dá pra configurar pra
+servir só anúncio não personalizado, que é mais simples e rende menos.
+Qualquer um dos dois caminhos precisa da política de privacidade que a gente
+não tem.
+
 Vender índice de preço agregado só se defende com anonimização de verdade, com
 número mínimo de usuários e de lojas por recorte, senão dá pra reidentificar.
 
@@ -147,7 +167,8 @@ número mínimo de usuários e de lojas por recorte, senão dá pra reidentifica
 
 ### Assinatura
 
-Essa é a que eu recomendo.
+Era a minha recomendação na primeira versão. Continuo achando boa, só que
+depois do anúncio, pelos motivos da seção da conta.
 
 O grátis continua sendo o que faz o produto ser o produto: teto, carrinho,
 comparador e substituição.
@@ -173,8 +194,11 @@ real e não some com texto bonito.
 A única resposta honesta que eu consegui pensar é ancorar o preço na economia.
 Se a assinatura custa menos do que a pessoa economiza numa compra só, ela se
 paga. Só que pra mostrar a economia você precisa do histórico, que é
-exatamente o que estaria no plano pago. Fica meio circular e eu não sei
-resolver isso sozinho, por isso tô trazendo.
+exatamente o que estaria no plano pago.
+
+Essa circularidade era o que me travava. Com anúncio primeiro ela se resolve:
+o anúncio paga enquanto a gente constrói o histórico, e aí o histórico passa a
+ser argumento de venda da assinatura.
 
 ### Índice de preço agregado
 
@@ -203,32 +227,62 @@ Serve mais como experimento do que como receita de verdade.
 
 ## A conta
 
-Os números abaixo são chute meu, não pesquisa. Botei só pra gente calibrar a
-conversa.
+Os valores de eCPM eu procurei, o resto é estimativa minha. Brasil fica entre
+Tier 2 e Tier 3: intersticial por volta de US$ 2 a US$ 3,67, banner na faixa de
+US$ 0,08 a US$ 0,80. Usei US$ 2,50 e US$ 0,30, dólar a R$ 5,40.
 
-Supondo assinatura a R$ 9,90 por mês e 3% dos usuários ativos assinando:
+Supondo que a pessoa abre o app 4 vezes por mês (compra de supermercado é mais
+ou menos semanal) e vê 2 anúncios por abertura:
 
-| Receita por mês | Assinantes | Usuários ativos |
-| --------------- | ---------- | --------------- |
-| R$ 1.000        | ~101       | ~3.400          |
-| R$ 10.000       | ~1.010     | ~34.000         |
+| Usuários | Impressões/mês | Só banner | Com intersticial |
+| -------- | -------------- | --------- | ---------------- |
+| 3.400    | 27.200         | R$ 44     | R$ 367           |
+| 34.000   | 272.000        | R$ 441    | R$ 3.672         |
 
-Anúncio precisa de ordem de grandeza parecida ou maior, com a desvantagem de
-depender de alguém querer comprar sem prova de conversão.
+E assinatura, supondo R$ 9,90 e 3% assinando:
 
-Pra mim a leitura é essa: receita não é o problema que a gente resolve agora,
-porque nenhum dos dois resolve agora. O que dá pra decidir hoje é qual caminho
-não cobra um preço do produto enquanto a escala não chega. No caso do anúncio
-no comparador, esse preço é o produto inteiro.
+| Usuários | Assinantes | Receita/mês |
+| -------- | ---------- | ----------- |
+| 3.400    | ~101       | R$ 1.000    |
+| 34.000   | ~1.010     | R$ 10.000   |
+
+No papel assinatura rende mais na mesma base. Mas tem três coisas que a tabela
+não mostra e que pesam pro outro lado.
+
+Anúncio monetiza todo mundo, assinatura monetiza 3%. E esses 3% são chute
+otimista meu, ainda mais num público que entrou no app pra gastar menos.
+
+Anúncio não precisa que a gente construa nada antes. A tela de descoberta já
+existe, o card já existe. Assinatura precisa primeiro das funções pagas, que
+não existem: histórico longo, aviso de preço, compartilhar lista. Só depois
+disso dá pra cobrar, e aí ainda falta tela de planos e meio de cobrança.
+
+Anúncio não tem atrito. Assinatura tem paywall, cartão e cancelamento.
+
+Então a leitura mudou em relação ao que eu tinha escrito. Anúncio em tela de
+descoberta é o que dá pra ligar primeiro e o que começa a render antes, mesmo
+rendendo menos no teto.
 
 ## O que eu recomendo
 
-Assinatura como modelo principal, com os limites que eu admiti ali em cima.
+Anúncio por rede, em tela de descoberta, como primeiro passo. É o que dá pra
+ligar agora, não depende de ninguém de fora e monetiza todo mundo em vez de 3%.
 
-Anúncio fica como hipótese, só em tela de descoberta, sem segmentar por
-histórico, e só depois de ter escala e parceria de varejo.
+Começar por banner nas telas de descoberta. Intersticial rende dez vezes mais e
+eu não descartaria, mas ele para a pessoa no meio do caminho, então eu só
+colocaria num ponto onde a tarefa já acabou, tipo depois de fechar a compra.
+Nunca entre ler um produto e o próximo.
 
-E uma regra escrita, que eu acho que devia ser inegociável:
+Assinatura continua fazendo sentido, só que depois. Ela precisa que existam as
+funções pagas pra vender, e hoje não existem. Quando o histórico longo e o
+aviso de preço estiverem prontos, a conversa volta, e aí os dois convivem: quem
+assina para de ver anúncio.
+
+Isso, aliás, resolve a circularidade que eu tinha achado na primeira versão. O
+anúncio paga enquanto a gente constrói o histórico, e o histórico é o que
+permite mostrar a economia que justifica a assinatura depois.
+
+E a regra que eu mantenho inteira:
 
 > Nada que foi pago entra em ranking, veredito ou sugestão de troca.
 
@@ -238,37 +292,39 @@ escrita em algum lugar que sobreviva à gente sair do projeto.
 Indicação de varejo no fim da compra entra como complemento, quando tiver
 parceiro.
 
-E resolver privacidade antes de qualquer coisa, independente do que a gente
-escolher.
+E privacidade antes de tudo, que agora não é mais conselho e sim pré-requisito
+técnico.
 
 ## O que eu preciso que vocês respondam
 
-1. A gente aceita a regra do "nada pago entra em ranking" como limite?
-2. Assinatura como principal, mesmo com aquela tensão de o nosso público ser
-   justamente quem menos quer pagar?
-3. Se for assinatura, o que fica pago? A lista que eu fiz é chute.
-4. A gente vira a chave do card patrocinado da Home antes de ter escala, só pra
-   exercitar o fluxo?
-5. Alguém topa levar conversa de parceria com varejo?
-6. Quem pega a task de privacidade e termos de uso?
+1. A gente aceita a regra do "nada pago entra em ranking" como limite? Pra mim
+   é o único ponto que eu brigaria pra manter.
+2. Começa só com banner ou já põe intersticial depois de fechar a compra?
+3. Lista salva entra como tela de anúncio? Eu acho que não, pelo motivo que
+   escrevi, mas é discutível e eu posso estar sendo purista.
+4. Assinatura fica pra quando? Depois do histórico longo, ou nem entra no
+   escopo do semestre?
+5. Quem pega a task de privacidade e termos de uso? Sem isso o anúncio não
+   sobe.
 
 ## Tasks que nasceriam de cada decisão
 
 Deixei pronto pra reunião não ter que inventar na hora.
 
-Em qualquer cenário: política de privacidade, termos de uso e tela de
-consentimento no cadastro, e registrar aquela regra em algum lugar permanente.
+Primeiro, e vale pra qualquer cenário: política de privacidade, termos de uso
+e tela de consentimento no cadastro, com a parte de anúncio personalizado
+separada do resto. E registrar aquela regra em algum lugar permanente.
 
-Se for assinatura: definir o recorte grátis e pago, desenhar a tela de planos,
-fazer as telas de histórico longo e aviso de preço (que são a matéria-prima do
-plano pago) e escolher como cobrar.
+Pro anúncio: escolher a rede, colocar o SDK, definir as telas de descoberta que
+recebem o slot e marcar cada uma como publicidade. Dá pra aproveitar o
+card de oferta que já existe no lugar de inventar componente novo.
 
-Se for anúncio: ligar o card da Home com conteúdo real e rótulo explícito,
-definir em contrato o que é vendável e o que nunca entra em ranking, e decidir
-qual métrica a gente entrega já que conversão não tem.
+Pra assinatura, quando chegar a hora: histórico longo e aviso de preço primeiro,
+que são o que a gente venderia, depois o recorte grátis e pago, a tela de
+planos e o meio de cobrança.
 
-Se for índice agregado: definir limiar de anonimização com o pessoal do backend
-(tem a ver com a Backend #34) e verificar a base legal do compartilhamento.
+Se um dia for índice agregado: definir limiar de anonimização com o pessoal do
+backend (tem a ver com a Backend #34) e verificar a base legal.
 
 ## Decisão
 
