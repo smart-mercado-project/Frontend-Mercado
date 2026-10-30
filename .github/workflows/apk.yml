@@ -17,6 +17,10 @@ on:
         options: [release, dev]
         default: release
         required: true
+      prerelease:
+        description: Publish as a prerelease, so "latest" keeps pointing at the build testers install
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -40,6 +44,7 @@ jobs:
       # app.config.ts: the development build gets its own package, so it
       # installs next to the release app.
       APP_VARIANT: ${{ inputs.variant == 'dev' && 'development' || '' }}
+      PRERELEASE: ${{ inputs.prerelease && 'true' || 'false' }}
     steps:
       # The runner has about 14 GB free, and the native build of the release
       # APK (C++ for every module, plus the Gradle caches it restores) ran out
@@ -97,6 +102,9 @@ jobs:
           if [ "$TAG_PREFIX" = apk-dev ]; then
             channel=(--prerelease --latest=false)
             title="Development APK #$GITHUB_RUN_NUMBER ($BUILD_REF)"
+          elif [ "$PRERELEASE" = true ]; then
+            channel=(--prerelease --latest=false)
+            title="Test APK #$GITHUB_RUN_NUMBER ($BUILD_REF)"
           else
             channel=(--latest)
             title="APK #$GITHUB_RUN_NUMBER ($BUILD_REF)"
