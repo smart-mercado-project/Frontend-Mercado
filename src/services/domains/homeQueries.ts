@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
+  cancelSession,
   getActiveSession,
+  listRecentPurchases,
   startSession,
   type StartSessionInput,
 } from '@/services/domains/shopping';
@@ -11,6 +13,10 @@ import { classifyRequestError } from '@/utils/errors/classifyRequestError';
 // Keys are specific to Home so they never collide with other screens' caches.
 export const homeActiveSessionKey = ['home', 'active-session'] as const;
 const homeListsKey = ['home', 'planned-lists'] as const;
+export const homeRecentPurchasesKey = ['home', 'recent-purchases'] as const;
+
+/** How many purchases Home lists; the full history is a screen of its own. */
+export const RECENT_PURCHASES = 3;
 
 /** The shopper's open trip, or null when there is none. */
 export function useActiveSession() {
@@ -28,6 +34,30 @@ export function usePlannedLists(enabled: boolean) {
     queryFn: listShoppingLists,
     enabled,
     retry: 1,
+  });
+}
+
+/** The last few purchases, for Home to show what was spent lately. */
+export function useRecentPurchases() {
+  return useQuery({
+    queryKey: homeRecentPurchasesKey,
+    queryFn: () => listRecentPurchases(RECENT_PURCHASES),
+    retry: 1,
+  });
+}
+
+/** Gives up on the open trip; Home goes back to planning the next one. */
+export function useCancelSession() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (sessionId: string) => cancelSession(sessionId),
+    onSuccess: () => {
+      queryClient.setQueryData(homeActiveSessionKey, null);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: homeActiveSessionKey });
+    },
   });
 }
 

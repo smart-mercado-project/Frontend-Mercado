@@ -1,5 +1,6 @@
 import { api } from '@/services/http/api';
 import type { Quantity } from '@/services/domains/catalog';
+import { requestErrorCode } from '@/utils/errors/requestErrorCode';
 
 export type ShoppingSessionStatus = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
 
@@ -33,6 +34,8 @@ export type CartItemSource = {
  */
 export type CartItem = {
   id: string;
+  /** The checklist entry this line was bought for, if any. */
+  sessionListItemId?: string;
   skuId?: string;
   name: string;
   brand?: string;
@@ -65,6 +68,28 @@ export type CartSummary = {
   overBudget: boolean;
 };
 
+export type ChecklistStatus = 'PENDING' | 'CHECKED' | 'SKIPPED';
+
+/**
+ * One planned item of the list the purchase started from, copied when it
+ * started. Its status is the shopper's own: adding a line for it does not
+ * check it.
+ */
+export type ChecklistItem = {
+  id: string;
+  sourceListItemId?: string;
+  skuId?: string;
+  name: string;
+  brand?: string;
+  variant?: string;
+  packageContent?: Quantity;
+  plannedQuantity: string;
+  plannedUnit: string;
+  status: ChecklistStatus;
+  /** Cart lines bought for it that are still in the cart. */
+  activeCartItemIds: string[];
+};
+
 export type ShoppingSession = {
   id: string;
   status: ShoppingSessionStatus;
@@ -73,6 +98,10 @@ export type ShoppingSession = {
   startedAt: string;
   completedAt?: string;
   items: CartItem[];
+  /** The list the purchase started from, and its checklist; absent without one. */
+  shoppingListId?: string;
+  shoppingListName?: string;
+  checklist?: ChecklistItem[];
   summary: CartSummary;
 };
 
@@ -95,6 +124,8 @@ export type AddCartItemInput = {
    */
   entryMethod: EntryMethod;
   priceSource: CartPriceSource;
+  /** The checklist entry the line is bought for. */
+  sessionListItemId?: string;
 };
 
 /**
@@ -116,13 +147,23 @@ export type UpdateCartItemInput = Partial<
   >
 >;
 
-/** The session in progress, or null when the shopper has none. */
+/**
+ * The session in progress, or null when the shopper has none. The API says
+ * "none" with a 404 that names it, which is an answer, not a failure: every
+ * other error still reaches the caller.
+ */
 export async function getActiveSession(): Promise<ShoppingSession | null> {
-  const { data } = await api.get<ShoppingSession | null>(
-    '/api/shopping-sessions/active',
-  );
+  try {
+    const { data } = await api.get<ShoppingSession | null>(
+      '/api/shopping-sessions/active',
+    );
 
-  return data ?? null;
+    return data ?? null;
+  } catch (error) {
+    if (requestErrorCode(error) === 'NO_ACTIVE_SHOPPING_SESSION') return null;
+
+    throw error;
+  }
 }
 
 export type StartSessionInput = {
@@ -216,6 +257,43 @@ export async function completeSession(
 ): Promise<PurchaseResponse> {
   const { data } = await api.post<PurchaseResponse>(
     `/api/shopping-sessions/${sessionId}/complete`,
+  );
+
+  return data;
+}
+
+/**
+ * Gives up on the trip: the session closes and nothing joins the history. The
+ * cart is not recorded anywhere, so the caller asks before doing it.
+ */
+export async function cancelSession(sessionId: string): Promise<void> {
+  await api.post(`/api/shopping-sessions/${sessionId}/cancel`);
+}
+
+/** The latest purchases, most recent first and without their lines. */
+export async function listRecentPurchases(
+  size: number,
+): Promise<PurchaseResponse[]> {
+  const { data } = await api.get<{ items: PurchaseResponse[] }>(
+    '/api/purchases',
+    { params: { page: 0, size } },
+  );
+
+  return data.items;
+}
+
+/**
+ * Marks a planned item as picked up, skipped, or pending again. Skipping is
+ * refused while the cart holds a line bought for it.
+ */
+export async function updateChecklistStatus(
+  sessionId: string,
+  itemId: string,
+  status: ChecklistStatus,
+): Promise<ShoppingSession> {
+  const { data } = await api.patch<ShoppingSession>(
+    `/api/shopping-sessions/${sessionId}/checklist-items/${itemId}`,
+    { status },
   );
 
   return data;
