@@ -1,4 +1,6 @@
 import { api } from '@/services/http/api';
+import { classifyRequestError } from '@/utils/errors/classifyRequestError';
+import { requestErrorCode } from '@/utils/errors/requestErrorCode';
 import type { Quantity } from '@/services/domains/catalog';
 
 export type ShoppingSessionStatus = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
@@ -117,12 +119,32 @@ export type UpdateCartItemInput = Partial<
 >;
 
 /** The session in progress, or null when the shopper has none. */
+/**
+ * The trip in progress, or null when there is none.
+ *
+ * Not shopping is not a failure, but the API says so with a 404: the route
+ * answers NO_ACTIVE_SHOPPING_SESSION rather than an empty body. Letting that
+ * reach the screens turned an ordinary empty state into 'something went
+ * wrong' on Home and in the cart.
+ */
 export async function getActiveSession(): Promise<ShoppingSession | null> {
-  const { data } = await api.get<ShoppingSession | null>(
-    '/api/shopping-sessions/active',
-  );
+  try {
+    const { data } = await api.get<ShoppingSession | null>(
+      '/api/shopping-sessions/active',
+    );
 
-  return data ?? null;
+    return data ?? null;
+  } catch (error) {
+    const classified = classifyRequestError(error);
+    const notShopping =
+      classified.kind === 'http' &&
+      classified.status === 404 &&
+      requestErrorCode(error) === 'NO_ACTIVE_SHOPPING_SESSION';
+
+    if (notShopping) return null;
+
+    throw error;
+  }
 }
 
 export type StartSessionInput = {

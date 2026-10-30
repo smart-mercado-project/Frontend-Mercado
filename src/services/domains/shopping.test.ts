@@ -1,8 +1,9 @@
-import { startSession } from '@/services/domains/shopping';
+import { AxiosError, AxiosHeaders } from 'axios';
+import { getActiveSession, startSession } from '@/services/domains/shopping';
 import { api } from '@/services/http/api';
 
 jest.mock('@/services/http/api', () => ({
-  api: { post: jest.fn() },
+  api: { get: jest.fn(), post: jest.fn() },
 }));
 
 const mockApi = jest.mocked(api);
@@ -50,5 +51,45 @@ describe('startSession', () => {
     mockApi.post.mockRejectedValue(new Error('409'));
 
     await expect(startSession({ shoppingListId: 'list-1' })).rejects.toThrow();
+  });
+});
+
+function httpError(status: number, code: string): AxiosError {
+  const error = new AxiosError('failed');
+
+  error.response = {
+    config: { headers: new AxiosHeaders() },
+    data: { code },
+    headers: {},
+    status,
+    statusText: 'Error',
+  };
+
+  return error;
+}
+
+const notShopping = () => httpError(404, 'NO_ACTIVE_SHOPPING_SESSION');
+
+describe('getActiveSession', () => {
+  /**
+   * Not shopping is an ordinary state, but the API reports it with a 404.
+   * Letting that through turned an empty cart into 'something went wrong'.
+   */
+  it('reads the documented 404 as nobody shopping', async () => {
+    mockApi.get.mockRejectedValue(notShopping());
+
+    await expect(getActiveSession()).resolves.toBeNull();
+  });
+
+  it('still raises a 404 that means something else', async () => {
+    mockApi.get.mockRejectedValue(httpError(404, 'SHOPPING_SESSION_NOT_FOUND'));
+
+    await expect(getActiveSession()).rejects.toBeDefined();
+  });
+
+  it('still raises a server failure, which is not an empty cart', async () => {
+    mockApi.get.mockRejectedValue(httpError(500, 'INTERNAL_ERROR'));
+
+    await expect(getActiveSession()).rejects.toBeDefined();
   });
 });
