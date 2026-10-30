@@ -1,284 +1,280 @@
 # Modelo de receita do Mercadô
 
-Documento para a mesa da task #73. Não é decisão: é a análise, a recomendação e
-as perguntas que precisam de resposta da equipe. A decisão vira uma seção no
-fim deste arquivo, com data.
+Escrevi isso pra gente discutir na reunião, é a task #73. Não tem nada decidido
+aqui, é o que eu entendi mexendo no código essa semana e o que eu acho que a
+gente devia fazer. No fim deixei um espaço pra anotar o que a gente decidir.
 
-## Resumo
+## Resumo pra quem não vai ler tudo
 
-Nenhum dos modelos gera receita relevante na escala que temos — nem Ads nem
-assinatura. Então a pergunta não é "qual rende mais", é **qual deles podemos
-adotar sem destruir o produto enquanto não rende nada**.
+Nenhum modelo de receita vai dar dinheiro na escala que a gente tem hoje. Nem
+anúncio nem assinatura. Fiz a conta e botei mais pra baixo.
 
-Ads no comparador destrói. Assinatura não. É por isso que a recomendação é
-freemium, com uma regra escrita: nada que foi pago entra em ranking, veredito
-ou sugestão de troca.
+Então a pergunta não é qual rende mais, é qual a gente consegue adotar sem
+estragar o produto enquanto não rende nada. Anúncio dentro do comparador
+estraga. Assinatura não. É por isso que eu recomendo assinatura.
 
-Tem um bloqueio anterior a tudo isso: **o app coleta dado pessoal e não tem
-política de privacidade nem consentimento em lugar nenhum** (seção 3.1).
+E tem uma coisa que vem antes de tudo isso: o app coleta dado pessoal e não tem
+política de privacidade nem aceite de termos em lugar nenhum. Fui procurar no
+cadastro e no login e não achei nada.
 
-## 1. O que o Mercadô vende hoje
+## O que a gente vende hoje
 
-Vale escrever em voz alta, porque é disso que todo o resto decorre.
+Vale escrever porque todo o resto vem daqui.
 
-A pessoa define um teto, lê o código de barras na gôndola, confirma o preço que
-está vendo e acompanha o total subir contra o teto. Quando hesita entre duas
-embalagens, o comparador normaliza tudo para a mesma medida e diz qual compensa.
+A pessoa põe um teto, lê o código de barras na gôndola, confirma o preço que tá
+vendo e acompanha o total subir. Quando fica na dúvida entre duas embalagens, o
+comparador normaliza por medida e diz qual compensa.
 
-No teste com quatro arrozes reais, o comparador disse que o pacote de 5 kg a
-R$ 24,90 é o mais barato da prateleira — R$ 4,98 por quilo contra R$ 7,49 do
-pacote de 1 kg, que na etiqueta parecia três vezes mais barato.
+No teste que fiz hoje com quatro arrozes de verdade, ele disse que o pacote de
+5 kg a R$ 24,90 era o mais barato da prateleira. R$ 4,98 o quilo contra R$ 7,49
+do pacote de 1 kg, que na etiqueta parecia três vezes mais barato.
 
-**Esse é o produto.** Não é a lista, não é o histórico, não é a câmera. É a
-frase "o que parece mais caro é o mais barato, e eu te provo pela medida".
+Isso é o produto. Não é a lista, não é o histórico, não é a câmera. É dizer "o
+que parece caro é o mais barato e eu te provo".
 
-Três consequências práticas:
+Três coisas que vêm junto disso:
 
-- A base de preços é **privada de cada usuário**. A API chama de
-  `private price observation`, e ela nasce do que a pessoa viu ou do que ela
-  comprou. Não é uma base de mercado que a gente possa vender nem usar para
-  rankear.
-- O app **não tem checkout, nem estoque, nem integração com varejo**.
-- O contexto do projeto coloca **pagamento de compra dentro do app** fora do
-  objetivo. Isso é diferente de cobrar pelo app: assinatura não é processar a
-  compra do supermercado. Vale deixar claro porque a frase costuma ser usada
-  para encerrar a discussão de assinatura, e ela não fala disso.
+A base de preço é privada de cada usuário. A API chama de "private price
+observation" e ela nasce do que a pessoa viu ou comprou. Não é base de mercado,
+a gente não pode vender nem usar pra rankear.
 
-## 2. Mercadô Ads: onde caberia e onde não cabe
+O app não tem checkout, não tem estoque e não conversa com varejo nenhum.
 
-### 2.1 Telas de decisão e telas de descoberta
+O contexto do projeto diz que pagamento da compra dentro do app tá fora do
+objetivo. Isso é outra coisa, não tem a ver com cobrar pelo app. Tô falando
+porque essa frase costuma ser usada pra encerrar discussão de assinatura, e ela
+não fala disso.
 
-Separar as telas por esse eixo resolve quase toda a discussão.
+## Sobre o Mercadô Ads
 
-| Tela                               | Tipo       | Anúncio cabe?                                         |
-| ---------------------------------- | ---------- | ----------------------------------------------------- |
-| Comparador                         | decisão    | **Não**                                               |
-| Substituição em um toque           | decisão    | **Não**                                               |
-| Carrinho com itens                 | decisão    | Não                                                   |
-| Adicionar produto (busca, leitura) | decisão    | Não                                                   |
-| Home antes de começar a compra     | descoberta | Sim                                                   |
-| Carrinho vazio                     | descoberta | Sim                                                   |
-| Fim de compra concluída            | descoberta | Sim                                                   |
-| Listas salvas                      | decisão    | Não — a lista é o plano, mexer nela é mexer na compra |
+### Onde cabe e onde não cabe
 
-O caso das listas é o que mais engana. Parece superfície de navegação, mas a
-lista é a compra antes de acontecer: um anúncio ali muda o que a pessoa vai
-comprar, com a vantagem de ela nem perceber que decidiu.
+O que resolveu quase tudo pra mim foi separar as telas em dois tipos: tela onde
+a pessoa decide e tela onde ela só tá olhando.
 
-### 2.2 Por que anúncio no comparador é vender justamente o que combatemos
+Nas de decisão não cabe anúncio. Comparador, substituição, carrinho com itens,
+adicionar produto.
 
-Um anunciante só tem motivo para pagar por espaço no comparador numa situação:
-quando ele **não** é o mais barato por medida. Se fosse, já ganharia de graça.
+Nas de descoberta cabe. Home antes de começar a compra, carrinho vazio e o fim
+de uma compra concluída.
 
-Ou seja, a única coisa que o Mercadô teria para vender ali é a capacidade de
-fazer a pessoa escolher o pior negócio. É literalmente o serviço que o produto
-existe para impedir.
+A que me enganou foi lista salva. Parece tela de navegação, mas lista é a
+compra antes de acontecer. Anúncio ali muda o que a pessoa vai comprar e ela
+nem percebe que decidiu. Então eu botaria lista como tela de decisão também.
 
-E não adianta rotular. O problema não é o rótulo, é o **ranking**: a ordem das
-opções é o produto. Marcar um card como "Patrocinado" e ainda assim colocá-lo
-em cima transforma o veredito num anúncio com aparência de conselho — que é
-pior do que um anúncio assumido.
+### Por que anúncio no comparador não dá
 
-A mesma lógica, mais forte, vale para a substituição em um toque: ali o app não
-está sugerindo, está **gastando o dinheiro da pessoa**. Troca paga é desvio de
-finalidade.
+Pensa em quem compraria esse espaço. Um anunciante só tem motivo pra pagar pra
+aparecer no comparador quando ele não é o mais barato por medida. Se fosse, já
+ia aparecer em cima de graça.
 
-### 2.3 Quem compraria, e com que prova
+Ou seja, a única coisa que a gente teria pra vender ali é a capacidade de fazer
+a pessoa escolher pior, que é exatamente o que o app existe pra evitar.
 
-Candidatos naturais: indústria (Camil, Tio João, 3 Corações) e varejo
-(supermercados regionais, redes).
+Alguém vai sugerir botar o selo "Patrocinado" e resolver. Eu acho que não
+resolve, porque o problema não é o selo, é a ordem. A ordem das opções é o
+produto. Se um card pago fica em cima mesmo marcado, o veredito vira anúncio
+com cara de conselho, e isso é pior que anúncio assumido.
 
-O ponto fraco é **atribuição**. Mídia de varejo se vende com prova de conversão,
-e hoje o Mercadô não consegue provar nada:
+Na substituição em um toque é pior ainda, porque ali o app não tá sugerindo, tá
+gastando o dinheiro da pessoa.
 
-- não processa a compra, então não sabe se a pessoa pagou;
-- não tem integração com PDV nem com o estoque da loja;
-- o único sinal é "o item entrou no carrinho do app", que é auto-declarado e
-  não vira nota fiscal.
+### Quem compraria, e com que prova
 
-Sem atribuição sobra vender impressão para um público pequeno. Anunciante grande
-não compra isso, e pequeno não paga o custo de operar. **Ads não é um modelo
-viável a curto prazo**, mesmo nas telas onde ele seria aceitável.
+Os candidatos óbvios são indústria (Camil, Tio João, 3 Corações) e supermercado.
 
-Isso não mata a ideia: ela depende de escala e de uma parceria de varejo que
-hoje não existe.
+O problema é que mídia de varejo se vende com prova de conversão e a gente não
+consegue provar nada. Não processa a compra, então não sabe se a pessoa pagou.
+Não tem integração com PDV nem com estoque. O único sinal que existe é "o item
+entrou no carrinho do app", que a própria pessoa declarou e não vira nota
+fiscal.
 
-### 2.4 O espaço já existe no código, desligado
+Sem isso sobra vender impressão pra um público pequeno. Anunciante grande não
+compra e pequeno não paga o custo de operar. Então anúncio não é viável a curto
+prazo nem nas telas onde ele seria aceitável.
 
-A Home tem um `OfferCard` pronto, com preço antigo, preço novo e preço por
-quilo, atrás de uma chave `SHOW_SAMPLE_OFFER` que está em `false` — eu desliguei
-na semana passada porque era dado inventado aparecendo como real.
+Isso não mata a ideia, só quer dizer que ela depende de escala e de uma parceria
+com varejo que hoje não existe.
 
-É a prova de conceito de Ads mais barata que existe: a superfície está
-construída, é de descoberta, e não toca ranking nenhum. Se a mesa quiser
-exercitar o fluxo, é virar a chave e colocar conteúdo real de um parceiro.
+### O espaço já tá pronto no código
 
-## 3. LGPD
+Descobri isso agora. A Home tem um `OfferCard` inteiro, com preço antigo, preço
+novo e preço por quilo, atrás de uma chave `SHOW_SAMPLE_OFFER` que tá em
+`false`. Fui eu que desliguei semana passada, porque era dado inventado
+aparecendo como se fosse real.
 
-### 3.1 O bloqueio que vem antes de qualquer modelo
+Se a mesa quiser testar anúncio, é a forma mais barata que existe. A tela já
+tá feita, é de descoberta e não mexe em ranking nenhum. Era só virar a chave e
+pôr conteúdo de um parceiro de verdade.
 
-Procurei no cadastro e no login: **não existe aceite de termos, não existe
-política de privacidade, não existe tela de consentimento**. O app pede e-mail,
-senha, teto de gasto e passa a guardar tudo o que a pessoa compra.
+## LGPD
 
-Isso é problema independente de modelo de receita, e precisa virar task por si
-só. Qualquer modelo que toque dado — Ads segmentado, índice agregado — depende
-de resolver isso antes.
+### Isso vem antes de qualquer modelo
 
-### 3.2 O que o histórico revela
+Procurei no cadastro e no login e não tem aceite de termos, não tem política de
+privacidade, não tem tela de consentimento. O app pede e-mail, senha e teto de
+gasto, e passa a guardar tudo o que a pessoa compra.
 
-O app guarda por usuário: e-mail, tetos de gasto, itens comprados, preços
-observados e histórico de compras.
+Isso é problema independente de receita e devia virar task sozinho. E qualquer
+modelo que mexa com dado depende de resolver isso antes.
 
-Histórico de supermercado é mais revelador do que parece. Dá para inferir renda,
-tamanho da família, restrição alimentar, religião e condição de saúde (diabético
-compra adoçante, celíaco compra sem glúten). O item isolado não é dado sensível,
-mas **a inferência é** — e é exatamente a inferência que tem valor publicitário.
+### O que o histórico entrega
 
-Consequências, sem meias palavras:
+O app guarda e-mail, teto, itens comprados, preços vistos e histórico de compra.
 
-- **Segmentar anúncio por histórico de compra exige consentimento específico e
-  destacado.** Não cabe em "legítimo interesse", e não pode estar enterrado nos
-  termos de uso.
-- **Mandar dado para anunciante é compartilhamento**, com tudo que vem junto:
-  base legal, finalidade declarada, registro.
-- **Anúncio não segmentado** (o mesmo card para todo mundo, por contexto da
-  tela) não tem esse problema. É menos valioso e muito mais simples.
-- Vender **índice agregado de preços** só é defensável com anonimização de
-  verdade — limiar mínimo de usuários e de lojas por recorte, senão dá para
-  reidentificar.
+Histórico de supermercado fala mais da pessoa do que parece. Dá pra deduzir
+renda, tamanho da família, restrição alimentar, religião e até condição de
+saúde. Quem compra adoçante toda semana provavelmente é diabético, quem compra
+sem glúten provavelmente é celíaco. O item sozinho não é dado sensível, mas a
+dedução é, e a dedução é justamente a parte que tem valor pra anúncio.
 
-## 4. Alternativas e complementos
+Daí sai o seguinte.
 
-### 4.1 Assinatura (freemium) — recomendada como principal
+Segmentar anúncio por histórico de compra precisa de consentimento específico e
+destacado. Não dá pra enquadrar em legítimo interesse nem enfiar no meio dos
+termos de uso.
 
-Grátis continua o que faz o produto ser o produto: teto, carrinho, comparador,
-substituição.
+Mandar dado pra anunciante é compartilhamento, com base legal, finalidade
+declarada e registro.
 
-Pago seria o que depende de acúmulo e de conveniência, não de distorcer conselho:
-histórico longo com evolução de preço, alerta de quando um item que você compra
-subiu, comparação entre compras, lista compartilhada com a família, exportar.
+Anúncio sem segmentação, o mesmo card pra todo mundo, não tem esse problema.
+Vale menos e é bem mais simples.
 
-O incentivo fica alinhado: **quem paga é quem quer a verdade, então a verdade
-continua sendo o produto.** É o único modelo da lista em que crescer a receita
-e melhorar o conselho puxam para o mesmo lado.
+Vender índice de preço agregado só se defende com anonimização de verdade, com
+número mínimo de usuários e de lojas por recorte, senão dá pra reidentificar.
 
-**E agora a parte desconfortável, pelo mesmo rigor que usei contra Ads:**
+## As alternativas que eu vejo
 
-- O grátis fica com a proposta de valor inteira. O que sobra para vender é
-  acessório, e acessório vende mal.
-- O público do Mercadô é, por definição, gente preocupada em gastar menos. **As
-  pessoas mais atraídas pelo app são as menos dispostas a assinar.** Essa
-  tensão é real e não some com copy bonita.
-- A única resposta honesta é ancorar o preço na economia: se a assinatura custa
-  menos do que a pessoa economiza numa única compra, ela se paga. Mas isso exige
-  conseguir **mostrar** a economia, o que depende do histórico — que é
-  justamente o que estaria no plano pago.
+### Assinatura
 
-### 4.2 Índice de preços agregado (B2B)
+Essa é a que eu recomendo.
 
-Vender ao varejo e à indústria um retrato anônimo de preço praticado por região.
-Não é dado de usuário, não é espaço no app, não toca o ranking.
+O grátis continua sendo o que faz o produto ser o produto: teto, carrinho,
+comparador e substituição.
 
-Depende de volume que não temos, e exige o cuidado de anonimização da seção 3.2.
-Fica como horizonte, não como plano.
+O pago seria o que depende de acumular dado e de conveniência. Histórico longo
+com evolução de preço, aviso quando um item que você sempre compra subiu,
+comparação entre compras, lista compartilhada com a família, exportar.
 
-### 4.3 Indicação de varejo no fim da compra
+O que me convence é o incentivo. Quem paga é quem quer a verdade, então a
+verdade continua sendo o produto. É o único modelo em que ganhar mais dinheiro
+e dar um conselho melhor puxam pro mesmo lado.
 
-Terminou a compra, o app oferece mandar a lista para um parceiro de entrega, e
-cobra indicação. Acontece **depois** da decisão, a pessoa escolhe, e o
-comparador segue intocado.
+Agora a parte chata, porque seria sacanagem eu detonar o anúncio e passar pano
+pra minha própria sugestão.
 
-Depende de parceiro. É o complemento mais plausível para somar ao freemium.
+O grátis fica com a proposta de valor inteira, então o que sobra pra vender é
+acessório, e acessório vende mal.
 
-### 4.4 Patrocínio sem ranking
+Pior que isso: o público do Mercadô é gente preocupada em gastar menos. As
+pessoas que mais querem o app são as que menos querem pagar por ele. Isso é
+real e não some com texto bonito.
 
-Uma marca patrocina a superfície de descoberta que já existe (seção 2.4), sem
-nenhuma capacidade de entrar em comparação, ordenação ou sugestão de troca.
-Receita baixa, risco baixo.
+A única resposta honesta que eu consegui pensar é ancorar o preço na economia.
+Se a assinatura custa menos do que a pessoa economiza numa compra só, ela se
+paga. Só que pra mostrar a economia você precisa do histórico, que é
+exatamente o que estaria no plano pago. Fica meio circular e eu não sei
+resolver isso sozinho, por isso tô trazendo.
 
-Serve mais como prova de conceito de Ads do que como receita.
+### Índice de preço agregado
 
-## 5. A conta que vale para todos os modelos
+Vender pro varejo e pra indústria um retrato anônimo de preço praticado por
+região. Não é dado de usuário, não é espaço no app, não mexe no ranking.
 
-Números abaixo são **suposição, não pesquisa**. Servem para calibrar a conversa.
+Depende de um volume que a gente não tem e dos cuidados de anonimização que
+falei em cima. Eu deixaria como horizonte, não como plano.
 
-Assinatura a R$ 9,90/mês, com 3% dos usuários ativos assinando:
+### Indicação de varejo no fim da compra
 
-| Receita/mês | Assinantes | Usuários ativos |
-| ----------- | ---------- | --------------- |
-| R$ 1.000    | ~101       | ~3.400          |
-| R$ 10.000   | ~1.010     | ~34.000         |
+Acabou a compra, o app oferece mandar a lista pra um parceiro de entrega e cobra
+indicação. É depois da decisão, a pessoa escolhe e o comparador continua
+intocado.
 
-Ads precisa de ordem de grandeza parecida ou maior, com a desvantagem de
+Depende de parceiro, mas é o complemento mais plausível pra somar com a
+assinatura.
+
+### Patrocínio sem ranking
+
+Uma marca patrocina aquele card da Home que já existe, sem nenhum poder de
+entrar em comparação, ordenação ou sugestão de troca. Dá pouca receita e tem
+pouco risco.
+
+Serve mais como experimento do que como receita de verdade.
+
+## A conta
+
+Os números abaixo são chute meu, não pesquisa. Botei só pra gente calibrar a
+conversa.
+
+Supondo assinatura a R$ 9,90 por mês e 3% dos usuários ativos assinando:
+
+| Receita por mês | Assinantes | Usuários ativos |
+| --------------- | ---------- | --------------- |
+| R$ 1.000        | ~101       | ~3.400          |
+| R$ 10.000       | ~1.010     | ~34.000         |
+
+Anúncio precisa de ordem de grandeza parecida ou maior, com a desvantagem de
 depender de alguém querer comprar sem prova de conversão.
 
-A leitura: **receita não é o problema a resolver agora, porque nenhum dos dois
-resolve agora.** O que dá para decidir hoje é qual caminho não cobra um preço
-do produto enquanto a escala não vem. Esse preço, no caso de Ads no comparador,
-é o produto inteiro.
+Pra mim a leitura é essa: receita não é o problema que a gente resolve agora,
+porque nenhum dos dois resolve agora. O que dá pra decidir hoje é qual caminho
+não cobra um preço do produto enquanto a escala não chega. No caso do anúncio
+no comparador, esse preço é o produto inteiro.
 
-## 6. Recomendação
+## O que eu recomendo
 
-1. **Adotar freemium como modelo principal.** É o único que alinha receita e
-   confiança, com os limites admitidos em 4.1.
-2. **Manter Ads como hipótese**, limitada a telas de descoberta e sem
-   segmentação por histórico, e só depois de escala e parceria de varejo.
-3. **Adotar uma regra de produto, escrita e inegociável:**
+Assinatura como modelo principal, com os limites que eu admiti ali em cima.
 
-   > Nada que foi pago pode entrar em ranking, veredito ou sugestão de troca.
+Anúncio fica como hipótese, só em tela de descoberta, sem segmentar por
+histórico, e só depois de ter escala e parceria de varejo.
 
-   Essa frase é o que separa "o app tem anúncio" de "o app mente". Ela precisa
-   estar escrita em algum lugar que sobreviva à troca de equipe.
+E uma regra escrita, que eu acho que devia ser inegociável:
 
-4. **Indicação de varejo no fim da compra** como complemento, quando houver
-   parceiro.
-5. **Resolver privacidade antes de tudo** (3.1), independente do modelo
-   escolhido.
+> Nada que foi pago entra em ranking, veredito ou sugestão de troca.
 
-## 7. Perguntas para a mesa
+Essa frase é o que separa "o app tem anúncio" de "o app mente". Precisa estar
+escrita em algum lugar que sobreviva à gente sair do projeto.
 
-1. Aceitamos a regra do item 6.3 como limite de produto, ou alguém discorda?
-2. Freemium como principal, mesmo com a tensão de 4.1 — nosso público é quem
-   menos quer pagar?
-3. Se for freemium: quais funções ficam pagas? A lista de 4.1 é palpite.
-4. Topamos virar a chave do card patrocinado da Home antes de haver escala, só
-   para exercitar o fluxo?
-5. Quem leva a conversa de parceria de varejo, se é que vamos levar?
-6. Quem assume a task de privacidade e termos de uso?
+Indicação de varejo no fim da compra entra como complemento, quando tiver
+parceiro.
 
-## 8. Tasks candidatas, por decisão
+E resolver privacidade antes de qualquer coisa, independente do que a gente
+escolher.
 
-Para a reunião não precisar inventar na hora.
+## O que eu preciso que vocês respondam
 
-**Em qualquer cenário**
+1. A gente aceita a regra do "nada pago entra em ranking" como limite?
+2. Assinatura como principal, mesmo com aquela tensão de o nosso público ser
+   justamente quem menos quer pagar?
+3. Se for assinatura, o que fica pago? A lista que eu fiz é chute.
+4. A gente vira a chave do card patrocinado da Home antes de ter escala, só pra
+   exercitar o fluxo?
+5. Alguém topa levar conversa de parceria com varejo?
+6. Quem pega a task de privacidade e termos de uso?
 
-- Política de privacidade, termos de uso e tela de consentimento no cadastro.
-- Registrar a regra de 6.3 onde ela sobreviva (README ou contexto do projeto).
+## Tasks que nasceriam de cada decisão
 
-**Se for freemium**
+Deixei pronto pra reunião não ter que inventar na hora.
 
-- Definir o recorte grátis × pago e desenhar a tela de planos.
-- Telas de histórico longo e alerta de preço, que são a matéria-prima do pago.
-- Escolher meio de cobrança (loja de app × gateway) e implicações.
+Em qualquer cenário: política de privacidade, termos de uso e tela de
+consentimento no cadastro, e registrar aquela regra em algum lugar permanente.
 
-**Se for Ads**
+Se for assinatura: definir o recorte grátis e pago, desenhar a tela de planos,
+fazer as telas de histórico longo e aviso de preço (que são a matéria-prima do
+plano pago) e escolher como cobrar.
 
-- Ligar o card patrocinado da Home com conteúdo real e rótulo explícito.
-- Definir o que é vendável e o que nunca entra em ranking, em contrato.
-- Métrica de entrega, já que conversão a gente não tem.
+Se for anúncio: ligar o card da Home com conteúdo real e rótulo explícito,
+definir em contrato o que é vendável e o que nunca entra em ranking, e decidir
+qual métrica a gente entrega já que conversão não tem.
 
-**Se for índice agregado**
+Se for índice agregado: definir limiar de anonimização com o pessoal do backend
+(tem a ver com a Backend #34) e verificar a base legal do compartilhamento.
 
-- Definir limiar de anonimização com o backend (ver Backend #34).
-- Verificar base legal do compartilhamento.
+## Decisão
 
-## 9. Decisão da equipe
+Preencher na reunião.
 
-> A preencher na reunião. Registrar data, quem estava, o que foi decidido e o
-> que ficou de fora.
-
-- **Data:**
-- **Participantes:**
-- **Decisão:**
-- **Tasks que nascem disso:**
+- Data:
+- Quem estava:
+- O que foi decidido:
+- Tasks que saíram:
