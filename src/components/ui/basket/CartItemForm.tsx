@@ -100,6 +100,8 @@ export function draftFromCartItem(item: CartItem): CartItemDraft {
 export type CartItemFormHandle = {
   /** Replaces identity and applies a supplied historical price when present. */
   fillIdentity: (draft: CartItemDraft) => void;
+  /** Puts a price chosen elsewhere, such as from a label reading, in the field. */
+  setPrice: (price: string) => void;
 };
 
 type CartItemFormProps = {
@@ -113,6 +115,8 @@ type CartItemFormProps = {
   /** Hides the catalog card when the form edits a line already in the cart. */
   showSummary?: boolean;
   onSubmit: (values: CartItemValues) => void;
+  /** Follows the price field, for a caller that shows what it matches. */
+  onPriceChange?: (price: string) => void;
   ref?: Ref<CartItemFormHandle>;
 };
 
@@ -125,6 +129,7 @@ export function CartItemForm({
   submitLabel = 'Adicionar ao carrinho',
   showSummary = true,
   onSubmit,
+  onPriceChange,
   ref,
 }: CartItemFormProps) {
   const {
@@ -148,6 +153,10 @@ export function CartItemForm({
       if (next.priceAmount) {
         setValue('priceAmount', next.priceAmount);
       }
+    },
+    setPrice: (price) => {
+      setValue('priceAmount', price, { shouldValidate: true });
+      onPriceChange?.(price);
     },
   }));
 
@@ -333,7 +342,10 @@ export function CartItemForm({
               keyboardType="decimal-pad"
               label="Preço por embalagem (R$) *"
               onBlur={onBlur}
-              onChangeText={onChange}
+              onChangeText={(text) => {
+                onChange(text);
+                onPriceChange?.(text);
+              }}
               placeholder="0,00"
               prefix="R$"
               returnKeyType="done"

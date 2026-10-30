@@ -36,6 +36,14 @@ Variables prefixed with `EXPO_PUBLIC_` are included in the client bundle. Use th
 
 ## Run modes
 
+| Mode | Start with | What it lacks |
+| --- | --- | --- |
+| Expo Go | `npm start` or `npm run start:tunnel` | Native code the app adds itself, such as shelf-label reading |
+| Web | `npm run web` | The camera, and the same native code |
+| Development build (Android) | `npm run dev`, with the phone plugged in by USB | Nothing |
+
+The app detects Expo Go and the web and hides what they cannot run, so both stay fully usable. Building, installing and debugging the development build, on a host with the Android SDK or inside the Dev Container, is described in [Android development](docs/development/android.md).
+
 ### Native with Expo Go
 
 Run `npm start` on your computer and open the QR code with Expo Go. The device needs network access to the Metro URL printed by Expo.
@@ -46,7 +54,7 @@ When Metro runs inside the Dev Container, use the tunnel command instead:
 npm run start:tunnel
 ```
 
-Open the resulting QR code in Expo Go. The tunnel requires internet access. Expo Go does not require ADB; the optional ADB bridge is only for workflows that need Android Debug Bridge commands from the container.
+Open the resulting QR code in Expo Go. The tunnel requires internet access. Expo Go does not require ADB; ADB is for the development build (see [Android development](docs/development/android.md)).
 
 ### Browser preview
 
@@ -140,15 +148,15 @@ npm run ci
 
 The command runs Expo Doctor, TypeScript, ESLint, Prettier checks for `src/`, and Android/iOS plus web production exports. The exports catch bundling issues but do not compile native projects or produce installable binaries. This repository currently has no automated test script and CI does not run device, simulator, ADB, or container integration tests.
 
-Other useful commands are `npm start`, `npm run start:tunnel`, `npm run web`, `npm run typecheck`, `npm run lint`, `npm run format`, and `npm run export:check`.
+Other useful commands are `npm start`, `npm run start:tunnel`, `npm run web`, `npm run typecheck`, `npm run lint`, `npm run format`, and `npm run export:check`. Android builds and the phone are driven by `npm run android:*`; `npm run android:help` lists them.
 
 ## Dev Container
 
 The Dev Container is an optional, reproducible development environment based on Node 24. Open the repository in VS Code and choose **Dev Containers: Reopen in Container**; container creation installs dependencies and creates `.env` from `.env.example` only when it does not already exist. The project workspace is mounted into the container, while `node_modules` uses a container volume.
 
-The image includes Android platform tools and the system dependencies used by the development environment. Expo Go can connect through `npm run start:tunnel`. On Linux, `.devcontainer/adb/bridge-linux.py` can expose the host ADB server for commands inside the container; this is separate from the Expo Go workflow.
+The image includes Java 17, the Android SDK Command-line Tools and Platform-Tools, so Android builds run inside the container; the SDK packages they need go into an `android_sdk` volume, downloaded on the first build. Expo Go can connect through `npm run start:tunnel`. With Android SDK Platform-Tools on the host, `npm run dev` in the container reaches a phone plugged into the host by USB on Linux, Windows and macOS, without exposing it to the network. See [Android development](docs/development/android.md).
 
-VS Code can forward the host's Git credentials into its Dev Container session. Configure Git authentication on the host rather than copying private keys into the image. The environment is defined in `.devcontainer/` and can also be started through Docker Compose without VS Code; build the image first with `docker build -t mercado-mobile-devcontainer .devcontainer`, which VS Code otherwise does through `initializeCommand`.
+VS Code can forward the host's Git credentials into its Dev Container session. Configure Git authentication on the host rather than copying private keys into the image. The environment is defined in `.devcontainer/` and can also be started through Docker Compose without VS Code; build the image first with `docker build -t mercado-mobile-devcontainer .devcontainer`, which VS Code otherwise does through `initializeCommand` (it also starts the host's ADB server).
 
 ## Contributing and adapting the template
 

@@ -11,12 +11,18 @@ on:
         description: API URL baked into the app
         default: https://backend-mercado-rnm4.onrender.com
         required: true
+      variant:
+        description: release for testers; dev for the development build (Metro, debugger)
+        type: choice
+        options: [release, dev]
+        default: release
+        required: true
 
 permissions:
   contents: write
 
 concurrency:
-  group: apk-${{ inputs.ref }}
+  group: apk-${{ inputs.variant }}-${{ inputs.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -26,6 +32,14 @@ jobs:
     env:
       BUILD_REF: ${{ inputs.ref || 'dev' }}
       EXPO_PUBLIC_API_URL: ${{ inputs.api_url || 'https://backend-mercado-rnm4.onrender.com' }}
+      # The development build is the debug variant: it carries expo-dev-client
+      # and loads JavaScript from Metro.
+      GRADLE_TASK: ${{ inputs.variant == 'dev' && 'assembleDebug' || 'assembleRelease' }}
+      APK_PATH: android/app/build/outputs/apk/${{ inputs.variant == 'dev' && 'debug/app-debug' || 'release/app-release' }}.apk
+      TAG_PREFIX: ${{ inputs.variant == 'dev' && 'apk-dev' || 'apk' }}
+      # app.config.ts: the development build gets its own package, so it
+      # installs next to the release app.
+      APP_VARIANT: ${{ inputs.variant == 'dev' && 'development' || '' }}
     steps:
       - name: Check out the selected ref
         uses: actions/checkout@v4
@@ -56,18 +70,27 @@ jobs:
       # Each build gets a higher versionCode so the APK installs over the previous one.
       - name: Bump the version code
         run: sed -i "s/versionCode 1$/versionCode $GITHUB_RUN_NUMBER/" android/app/build.gradle
-      - name: Compile the release APK
-        run: ./gradlew assembleRelease --no-daemon
+      - name: Compile the APK
+        run: ./gradlew "$GRADLE_TASK" --no-daemon
         working-directory: android
       - name: Rename the APK
-        run: mv android/app/build/outputs/apk/release/app-release.apk mercado.apk
+        run: mv "$APK_PATH" mercado.apk
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha=$(git rev-parse HEAD)
-          gh release create "apk-$GITHUB_RUN_NUMBER" mercado.apk \
+          # A development build is a prerelease, so "latest" keeps pointing at
+          # the build testers install.
+          if [ "$TAG_PREFIX" = apk-dev ]; then
+            channel=(--prerelease --latest=false)
+            title="Development APK #$GITHUB_RUN_NUMBER ($BUILD_REF)"
+          else
+            channel=(--latest)
+            title="APK #$GITHUB_RUN_NUMBER ($BUILD_REF)"
+          fi
+          gh release create "$TAG_PREFIX-$GITHUB_RUN_NUMBER" mercado.apk \
             --target "$sha" \
-            --title "APK #$GITHUB_RUN_NUMBER ($BUILD_REF)" \
+            --title "$title" \
             --notes "Built from \`${sha::7}\` on \`$BUILD_REF\`. API: $EXPO_PUBLIC_API_URL" \
-            --latest
+            "${channel[@]}"

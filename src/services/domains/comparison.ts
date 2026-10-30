@@ -5,6 +5,7 @@ import type {
   ComparablePrice,
   ShoppingSession,
 } from '@/services/domains/shopping';
+import { entryMethodFor } from '@/utils/capture/itemOrigin';
 
 /**
  * MOCKED: the catalog exposes only `/lookup` and `/skus`; the normalized
@@ -176,6 +177,9 @@ export async function substituteCartItem(
         unit: alternative.unit,
         priceAmount: alternative.price.amount,
         priceUnit: alternative.unit,
+        // A swap is the shopper's choice and price, not a reading.
+        entryMethod: entryMethodFor('substitution'),
+        priceSource: 'MANUAL',
       },
     },
   );

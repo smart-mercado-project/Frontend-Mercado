@@ -3,6 +3,18 @@ import type { Quantity } from '@/services/domains/catalog';
 
 export type ShoppingSessionStatus = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
 
+/** How a line's identity (name, brand, contents) was filled in. */
+export type EntryMethod =
+  | 'MANUAL'
+  | 'BARCODE'
+  | 'CATALOG_SEARCH'
+  | 'HISTORY'
+  | 'SHELF_LABEL'
+  | 'PRODUCE_SIGN';
+
+/** How a line's price was filled in: typed, or read from a label or sign. */
+export type CartPriceSource = 'MANUAL' | 'SHELF_LABEL' | 'PRODUCE_SIGN';
+
 /** Price per kilo or litre, when the server can derive one. */
 export type ComparablePrice = { amount: string; unit: string };
 
@@ -30,6 +42,9 @@ export type CartItem = {
   unit: string;
   priceAmount: string;
   priceUnit?: string;
+  /** Absent from an API that predates them. */
+  entryMethod?: EntryMethod;
+  priceSource?: CartPriceSource;
   lineTotal: string;
   comparablePrice?: ComparablePrice;
   source?: CartItemSource;
@@ -74,9 +89,18 @@ export type AddCartItemInput = {
   unit: string;
   priceAmount: string;
   priceUnit?: string;
+  /**
+   * Required here, although the API defaults both to MANUAL, so that no way
+   * into the basket can forget to say how it filled the line in.
+   */
+  entryMethod: EntryMethod;
+  priceSource: CartPriceSource;
 };
 
-/** Absent fields stay unchanged, which is how the API defines the patch. */
+/**
+ * Absent fields stay unchanged, which is how the API defines the patch. A new
+ * price without `priceSource` is recorded as the shopper's correction.
+ */
 export type UpdateCartItemInput = Partial<
   Pick<
     AddCartItemInput,
@@ -88,6 +112,7 @@ export type UpdateCartItemInput = Partial<
     | 'unit'
     | 'priceAmount'
     | 'priceUnit'
+    | 'priceSource'
   >
 >;
 

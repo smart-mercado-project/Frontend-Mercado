@@ -1,0 +1,53 @@
+import type { CartPriceSource, EntryMethod } from '@/services/domains/shopping';
+import { toCents } from '@/utils/format/money';
+
+/**
+ * The way a product reached the add screen, which is what the API records as
+ * the line's `entryMethod`.
+ *
+ * - `barcode`: a code the catalog knew, read by the camera or typed in.
+ * - `catalogSearch`: a pick from the text search results.
+ * - `history`: a pick from what the shopper bought before.
+ * - `shelfLabel`: identity read from a shelf label (no scan, or an unknown code).
+ * - `manual`: typed by the shopper, including after an unknown code.
+ * - `substitution`: a replacement chosen on the comparison screen.
+ */
+export type AddPath =
+  | 'barcode'
+  | 'catalogSearch'
+  | 'history'
+  | 'shelfLabel'
+  | 'manual'
+  | 'substitution';
+
+const ENTRY_METHODS: Record<AddPath, EntryMethod> = {
+  barcode: 'BARCODE',
+  catalogSearch: 'CATALOG_SEARCH',
+  history: 'HISTORY',
+  shelfLabel: 'SHELF_LABEL',
+  manual: 'MANUAL',
+  substitution: 'MANUAL',
+};
+
+export function entryMethodFor(path: AddPath): EntryMethod {
+  return ENTRY_METHODS[path];
+}
+
+/**
+ * A price counts as read from the label only when the shopper confirmed one of
+ * the values the label gave, to the cent. Typing anything else is a correction,
+ * and the API records corrections as MANUAL; doing the same on creation keeps
+ * "readings the shopper had to fix" measurable.
+ */
+export function priceSourceFor(
+  confirmedPrice: string,
+  readPrices: readonly string[] = [],
+): CartPriceSource {
+  const confirmed = toCents(confirmedPrice);
+
+  if (confirmed === null) return 'MANUAL';
+
+  return readPrices.some((read) => toCents(read) === confirmed)
+    ? 'SHELF_LABEL'
+    : 'MANUAL';
+}

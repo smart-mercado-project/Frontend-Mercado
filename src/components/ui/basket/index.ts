@@ -1,6 +1,8 @@
 export { BarcodeScannerView } from '@/components/ui/basket/BarcodeScannerView';
 export { BudgetHeader } from '@/components/ui/basket/BudgetHeader';
 export { BudgetSheet } from '@/components/ui/basket/BudgetSheet';
+export { CaptureDock } from '@/components/ui/basket/CaptureDock';
+export type { CaptureMode } from '@/components/ui/basket/CaptureDock';
 export { CartItemCard } from '@/components/ui/basket/CartItemCard';
 export { CartItemEditSheet } from '@/components/ui/basket/CartItemEditSheet';
 export { CartItemForm } from '@/components/ui/basket/CartItemForm';
@@ -24,7 +26,11 @@ export type {
   CartItemDraft,
   CartItemFormHandle,
 } from '@/components/ui/basket/CartItemForm';
-export type { ScannedBarcode } from '@/components/ui/basket/BarcodeScannerView';
+export type {
+  BarcodeScannerHandle,
+  LabelPhoto,
+  ScannedBarcode,
+} from '@/components/ui/basket/BarcodeScannerView';
 export type { ItemHistoryEntry } from '@/services/domains/itemHistory';
 export { QuickAddCard } from '@/components/ui/basket/QuickAddCard';
 export type { QuickAddProduct } from '@/components/ui/basket/QuickAddCard';

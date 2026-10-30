@@ -4,6 +4,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import BoxIcon from '@assets/svg/basket/coffee.svg';
 import PlusIcon from '@assets/svg/basket/plus.svg';
 import { EntryField } from '@/components/ui/basket/EntryField';
+import { LabelReadingPanel } from '@/components/ui/basket/LabelReadingPanel';
+import type { LabelReading } from '@/services/domains/labelReading';
 import type { MeasurementUnit } from '@/services/domains/referenceData';
 import { colors } from '@/theme/colors';
 import {
@@ -13,6 +15,7 @@ import {
   spacing,
   typography,
 } from '@/theme/tokens';
+import { toPriceField } from '@/utils/format/money';
 import { formatCurrencyBRL, parseDecimalInput } from '@/utils/format/number';
 import { describePackage } from '@/utils/format/measurement';
 import { getUnitPrice } from '@/utils/pricing/unitPrice';
@@ -40,8 +43,21 @@ type QuickAddCardProps = {
   submitting?: boolean;
   errorMessage?: string;
   onCancel: () => void;
-  onDetails: () => void;
+  /** Opens the full form with the price and quantity as they stand. */
+  onDetails: (values: { priceAmount: string; quantity: string }) => void;
   onAdd: (values: { priceAmount: string; quantity: string }) => void;
+  /** A shelf-label reading for this product; it fills the price. */
+  reading?: LabelReading | null;
+  /**
+   * What the code printed on the label says about the product: `same` settles
+   * a doubt the reading raised, `other` is certain it is another product.
+   */
+  productCheck?: 'same' | 'other';
+  /** Offered only where the device can read a label. */
+  onReadLabel?: () => void;
+  /** The quantity to start from, so reading a label again keeps it. */
+  initialQuantity?: number;
+  onQuantityChange?: (quantity: number) => void;
 };
 
 const BADGES: Record<QuickAddProduct['origin'], string> = {
@@ -67,9 +83,30 @@ export function QuickAddCard({
   onCancel,
   onDetails,
   onAdd,
+  reading = null,
+  productCheck,
+  onReadLabel,
+  initialQuantity = 1,
+  onQuantityChange,
 }: QuickAddCardProps) {
-  const [price, setPrice] = useState(product.suggestedPrice ?? '');
-  const [quantity, setQuantity] = useState(1);
+  const readPrice = reading?.prices.find((option) => option.selected)?.amount;
+  const [price, setPrice] = useState(
+    readPrice ? toPriceField(readPrice) : (product.suggestedPrice ?? ''),
+  );
+  const suspected =
+    productCheck !== 'same' &&
+    (reading?.warnings.includes('PRODUCT_MISMATCH') ?? false);
+  const mismatch = productCheck === 'other' || suspected;
+  // A label of another product is used only on purpose.
+  const [mismatchAccepted, setMismatchAccepted] = useState(false);
+  const blocked = mismatch && !mismatchAccepted;
+  const [quantity, setQuantityState] = useState(initialQuantity);
+  const setQuantity = (next: (current: number) => number) => {
+    const value = next(quantity);
+
+    setQuantityState(value);
+    onQuantityChange?.(value);
+  };
 
   const parsedPrice = parseDecimalInput(price);
   const lineTotal = parsedPrice === null ? null : parsedPrice * quantity;
@@ -115,10 +152,39 @@ export function QuickAddCard({
         </Text>
       </View>
 
-      {product.origin === 'history' ? (
+      {product.origin === 'history' && !reading ? (
         <Text style={styles.notice}>
           Preço da última compra. Confirme o valor na prateleira.
         </Text>
+      ) : null}
+
+      {reading ? (
+        <LabelReadingPanel
+          onSelectPrice={(amount) => setPrice(toPriceField(amount))}
+          price={price}
+          reading={reading}
+        />
+      ) : null}
+
+      {blocked ? (
+        <View accessibilityRole="alert" style={styles.mismatch}>
+          <Text style={styles.mismatchText}>
+            {productCheck === 'other'
+              ? 'O código desta etiqueta é de outro produto. Usar mesmo assim?'
+              : 'Esta etiqueta parece ser de outro produto. Usar mesmo assim?'}
+          </Text>
+          <Pressable
+            accessibilityLabel="Usar mesmo assim"
+            accessibilityRole="button"
+            onPress={() => setMismatchAccepted(true)}
+            style={({ pressed }) => [
+              styles.mismatchAction,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.mismatchActionLabel}>Usar mesmo assim</Text>
+          </Pressable>
+        </View>
       ) : null}
 
       <View style={styles.row}>
@@ -182,8 +248,11 @@ export function QuickAddCard({
       <Pressable
         accessibilityLabel="Adicionar e continuar lendo"
         accessibilityRole="button"
-        accessibilityState={{ busy: submitting, disabled: submitting }}
-        disabled={submitting}
+        accessibilityState={{
+          busy: submitting,
+          disabled: submitting || blocked,
+        }}
+        disabled={submitting || blocked}
         onPress={() =>
           onAdd({
             priceAmount: price,
@@ -193,7 +262,7 @@ export function QuickAddCard({
         style={({ pressed }) => [
           styles.add,
           pressed && styles.pressed,
-          submitting && styles.disabled,
+          (submitting || blocked) && styles.disabled,
         ]}
       >
         <PlusIcon />
@@ -203,10 +272,29 @@ export function QuickAddCard({
       </Pressable>
 
       <View style={styles.links}>
+        {onReadLabel ? (
+          <Pressable
+            accessibilityLabel={
+              reading
+                ? 'Ler a etiqueta de novo'
+                : 'Ler a etiqueta deste produto'
+            }
+            accessibilityRole="button"
+            onPress={onReadLabel}
+          >
+            <Text style={styles.link}>
+              {reading
+                ? 'Ler a etiqueta de novo'
+                : 'Ler a etiqueta deste produto'}
+            </Text>
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityLabel="Preencher mais detalhes"
           accessibilityRole="button"
-          onPress={onDetails}
+          onPress={() =>
+            onDetails({ priceAmount: price, quantity: String(quantity) })
+          }
         >
           <Text style={styles.link}>Preencher mais detalhes</Text>
         </Pressable>
@@ -286,6 +374,26 @@ const styles = StyleSheet.create({
   badgeHistory: {
     backgroundColor: colors.surface.info,
     color: colors.text.label,
+  },
+  mismatch: {
+    backgroundColor: colors.statusSurface.warning,
+    borderRadius: radii.md,
+    gap: spacing.sm,
+    padding: spacing.md,
+  },
+  mismatchText: {
+    color: colors.status.warning,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.bold,
+  },
+  mismatchAction: { alignSelf: 'flex-start', paddingVertical: spacing.xs },
+  mismatchActionLabel: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.heavy,
+    textDecorationLine: 'underline',
   },
   notice: {
     color: colors.status.warning,
