@@ -124,7 +124,7 @@ export default function CompareScreen() {
               options.map((option) => [
                 option.id,
                 {
-                  price: priceText(option.price.amount),
+                  price: priceText(option.price?.amount),
                   packageQuantity: quantityText(
                     option.packageContent?.quantity,
                   ),
@@ -205,7 +205,9 @@ export default function CompareScreen() {
           packageUnitSymbol: (
             alternative.packageContent?.unit ?? '--'
           ).toLowerCase(),
-          observedLabel: observedLabel(alternative.price.observedAt),
+          observedLabel: alternative.price
+            ? observedLabel(alternative.price.observedAt)
+            : undefined,
         },
         unitPrice: rate(drafts[alternative.id]),
       });
@@ -246,18 +248,22 @@ export default function CompareScreen() {
     setSubstituteError(undefined);
 
     try {
-      await substituteCartItem(session.id, item, {
-        ...alternative,
-        price: { ...alternative.price, amount: price.toFixed(2) },
-        packageContent: alternative.packageContent
-          ? {
-              ...alternative.packageContent,
-              quantity:
-                parseDecimalInput(draft?.packageQuantity ?? '')?.toFixed(6) ??
-                alternative.packageContent.quantity,
-            }
-          : undefined,
-      });
+      await substituteCartItem(
+        session.id,
+        item,
+        {
+          ...alternative,
+          packageContent: alternative.packageContent
+            ? {
+                ...alternative.packageContent,
+                quantity:
+                  parseDecimalInput(draft?.packageQuantity ?? '')?.toFixed(6) ??
+                  alternative.packageContent.quantity,
+              }
+            : undefined,
+        },
+        price.toFixed(2),
+      );
 
       // The swap is done, so the answer belongs in the cart, whether or not
       // this screen was reached from it.

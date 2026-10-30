@@ -1,4 +1,10 @@
-import type { Quantity } from '@/services/domains/catalog';
+import { searchSkus, type Quantity } from '@/services/domains/catalog';
+import {
+  compareProducts,
+  type ComparisonItem,
+  type NormalizedPrice,
+} from '@/services/domains/productComparison';
+import { UNIT_CODES } from '@/services/domains/referenceData';
 import { api } from '@/services/http/api';
 import type {
   CartItem,
@@ -8,18 +14,14 @@ import type {
 import { entryMethodFor } from '@/utils/capture/itemOrigin';
 
 /**
- * MOCKED: the catalog exposes only `/lookup` and `/skus`; the normalized
- * N-product comparison is Backend-Mercado's open issue. Replacing the mock
- * means rewriting `listAlternatives` alone — the substitution below already
- * runs against the live API.
+ * The API compares the products it is told to compare: it never proposes
+ * them. Candidates are found here, by searching the catalog for the line's
+ * own words, and the API then puts every one of them on the same measure.
  *
- * Proposed shape for the missing endpoint:
- *   GET /api/catalog/comparisons?skuId=…&name=… → { items: Alternative[] }
+ * That search is a guess at what counts as an alternative, so the list is
+ * kept short and the shopper can tell what each option is before choosing.
  */
-const MOCKED_ALTERNATIVES = true;
-/** Flip while developing to exercise the states the story requires. */
-const MOCK_SCENARIO: 'alternatives' | 'empty' | 'error' = 'alternatives';
-const MOCK_DELAY_MS = 600;
+const CANDIDATE_LIMIT = 5;
 
 /** A shelf price as it was seen, which is never a claim about stock today. */
 export type PriceObservation = {
@@ -42,7 +44,8 @@ export type ComparisonAlternative = {
   packageContent?: Quantity;
   /** Unit the replacement line is measured in, mirroring the basket line. */
   unit: string;
-  price: PriceObservation;
+  /** Absent until this shopper has seen a price for it. */
+  price?: PriceObservation;
   comparablePrice?: ComparablePrice;
   /**
    * Against the basket line, normalized. Negative is a saving. Absent when
@@ -52,104 +55,89 @@ export type ComparisonAlternative = {
   comparableDifference?: { amount: string; percent: number };
 };
 
-const delay = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-const daysAgo = (days: number) =>
-  new Date(Date.now() - days * 86_400_000).toISOString();
-
-const money = (value: number) => value.toFixed(2);
-
-/**
- * Builds options around the line so the mock reacts to whatever is in the
- * basket, instead of always answering with the same coffee.
- */
-function mockAlternatives(item: CartItem): ComparisonAlternative[] {
-  const basePrice = Number(item.priceAmount);
-  const baseComparable = item.comparablePrice
-    ? Number(item.comparablePrice.amount)
-    : null;
-  const comparableUnit = item.comparablePrice?.unit ?? 'kg';
-  const baseQuantity = item.packageContent
-    ? Number(item.packageContent.quantity)
-    : null;
-
-  /**
-   * Package size and price move together, so the rate an option implies is
-   * the same whether it is read from `comparablePrice` or recomputed from the
-   * price and the contents the shopper sees on screen.
-   */
-  const drafts = [
-    { label: 'Embalagem maior', packageFactor: 2, priceFactor: 1.78, days: 1 },
-    { label: 'Marca própria', packageFactor: 1, priceFactor: 0.82, days: 3 },
-    {
-      label: 'Embalagem menor',
-      packageFactor: 0.5,
-      priceFactor: 0.61,
-      days: 9,
-    },
-  ];
-
-  return drafts.map((draft, index) => {
-    const comparable =
-      baseComparable === null
-        ? null
-        : (baseComparable * draft.priceFactor) / draft.packageFactor;
-
-    return {
-      id: `mock-alt-${index + 1}`,
-      skuId: undefined,
-      name: item.name,
-      brand: draft.label,
-      variant: item.variant,
-      packageContent:
-        item.packageContent && baseQuantity !== null
-          ? {
-              ...item.packageContent,
-              quantity: (baseQuantity * draft.packageFactor).toFixed(6),
-            }
-          : item.packageContent,
-      unit: item.unit,
-      price: {
-        amount: money(basePrice * draft.priceFactor),
-        observedAt: daysAgo(draft.days),
-      },
-      comparablePrice:
-        comparable === null
-          ? undefined
-          : { amount: money(comparable), unit: comparableUnit },
-      comparableDifference:
-        comparable === null || baseComparable === null
-          ? undefined
-          : {
-              amount: money(comparable - baseComparable),
-              percent: Math.round(
-                ((comparable - baseComparable) / baseComparable) * 100,
-              ),
-            },
-    };
-  });
+/** Words worth searching on: the product, narrowed by its brand. */
+function searchTerm(item: CartItem): string {
+  return [item.name, item.brand].filter(Boolean).join(' ').trim();
 }
 
-/** The options worth considering for a line, ranked cheapest first. */
+function toAlternative(
+  entry: ComparisonItem,
+  reference: NormalizedPrice | undefined,
+): ComparisonAlternative {
+  const normalized = entry.normalizedPrice;
+  const base = reference ? Number(reference.amount) : null;
+  const mine = normalized ? Number(normalized.amount) : null;
+
+  return {
+    id: entry.skuId,
+    skuId: entry.skuId,
+    name: entry.name,
+    brand: entry.brand,
+    variant: entry.variant,
+    packageContent: entry.packageContent,
+    unit: UNIT_CODES.package,
+    price: entry.observedPrice
+      ? {
+          amount: entry.observedPrice.amount,
+          observedAt: entry.observedPrice.observedAt,
+        }
+      : undefined,
+    comparablePrice: normalized
+      ? { amount: normalized.amount, unit: normalized.unit }
+      : undefined,
+    comparableDifference:
+      base === null || mine === null || base === 0
+        ? undefined
+        : {
+            amount: (mine - base).toFixed(2),
+            percent: Math.round(((mine - base) / base) * 100),
+          },
+  };
+}
+
+/**
+ * The options worth considering for a line, cheapest by measure first.
+ *
+ * Products this shopper has never priced come last rather than not at all:
+ * the price is on the shelf in front of them, and the screen lets them type
+ * it. Dropping those would hide half the aisle.
+ */
 export async function listAlternatives(
   item: CartItem,
 ): Promise<ComparisonAlternative[]> {
-  if (MOCKED_ALTERNATIVES) {
-    await delay(MOCK_DELAY_MS);
+  const term = searchTerm(item);
 
-    if (MOCK_SCENARIO === 'error') {
-      throw new Error('Comparação indisponível.');
-    }
+  if (!term) return [];
 
-    if (MOCK_SCENARIO === 'empty') return [];
+  const found = await searchSkus(term);
+  const candidates = found
+    .filter((sku) => sku.id !== item.skuId)
+    .slice(0, CANDIDATE_LIMIT)
+    .map((sku) => sku.id);
 
-    return mockAlternatives(item).sort(
-      (left, right) => Number(left.price.amount) - Number(right.price.amount),
-    );
-  }
+  if (candidates.length === 0) return [];
 
-  throw new Error('Comparação de produtos não suportada.');
+  const skuIds = item.skuId ? [item.skuId, ...candidates] : candidates;
+  const comparison = await compareProducts({
+    skuIds,
+    referenceSkuId: item.skuId,
+  });
+
+  const reference = comparison.referenceNormalizedPrice;
+  const options = comparison.items
+    .filter((entry) => !entry.reference && entry.status !== 'INCOMPATIBLE_UNIT')
+    .map((entry) => toAlternative(entry, reference));
+
+  return options.sort((left, right) => {
+    const leftPrice = left.comparablePrice
+      ? Number(left.comparablePrice.amount)
+      : Number.POSITIVE_INFINITY;
+    const rightPrice = right.comparablePrice
+      ? Number(right.comparablePrice.amount)
+      : Number.POSITIVE_INFINITY;
+
+    return leftPrice - rightPrice;
+  });
 }
 
 /**
@@ -163,6 +151,7 @@ export async function substituteCartItem(
   sessionId: string,
   item: CartItem,
   alternative: ComparisonAlternative,
+  priceAmount: string,
 ): Promise<ShoppingSession> {
   const { data } = await api.post<ShoppingSession>(
     `/api/shopping-sessions/${sessionId}/cart-items/${item.id}/substitutions`,
@@ -175,7 +164,7 @@ export async function substituteCartItem(
         packageContent: alternative.packageContent,
         quantity: item.quantity,
         unit: alternative.unit,
-        priceAmount: alternative.price.amount,
+        priceAmount,
         priceUnit: alternative.unit,
         // A swap is the shopper's choice and price, not a reading.
         entryMethod: entryMethodFor('substitution'),
