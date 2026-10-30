@@ -1,16 +1,22 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useFocusEffect, useRouter } from 'expo-router';
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+  type Href,
+} from 'expo-router';
 import { useCallback, useRef, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandMark, HeaderFrame } from '@/components/ui/basket/EntryHeader';
 import { StartPurchaseSheet } from '@/components/ui/purchase/StartPurchaseSheet';
 import {
   Badge,
@@ -19,78 +25,48 @@ import {
   EmptyState,
   SectionHeader,
 } from '@/components/ui/shared';
-import { useActiveSession } from '@/services/domains/homeQueries';
-import type { ShoppingSession } from '@/services/domains/shopping';
+import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
+import { useProfile } from '@/hooks/useProfile';
+import {
+  useActiveSession,
+  useCancelSession,
+  useRecentPurchases,
+} from '@/services/domains/homeQueries';
+import type {
+  PurchaseResponse,
+  ShoppingSession,
+} from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
 import { radii, spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
+import { checklistProgress } from '@/utils/shopping/checklist';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-type Offer = {
-  title: string;
-  brand: string;
-  oldPrice: number;
-  price: number;
-  pricePerKg: number;
-};
-type RecentPurchase = {
-  id: string;
-  date: string;
-  items: number;
-  total: number;
-};
-type QuickAction = { id: string; label: string; icon: IconName };
-
-// The active purchase now comes from the API (useActiveSession).
-// This is only the part of Home that has no API yet.
-type SampleHomeData = {
-  userName: string;
-  offer: Offer | null;
-  recentPurchases: RecentPurchase[];
-};
-
 /**
- * Sample data stays off until an API answers for it. A screen that invents a
- * purchase is worse than one that admits it has none, above all in front of
- * whoever is being shown the app.
+ * A shortcut on Home. One without `onPress` holds the place of a screen still
+ * to come, purchase history (#50), and does nothing until it exists.
  */
-const SHOW_SAMPLE_OFFER = false;
-const SHOW_SAMPLE_PURCHASES = false;
+type QuickAction = {
+  id: string;
+  label: string;
+  icon: IconName;
+  onPress?: () => void;
+};
 
-// Sample data only. There is no API behind the greeting, offer or recent
-// purchases yet.
-function getSampleHomeData(): SampleHomeData {
-  const offer: Offer = {
-    title: 'Café Rituais 100% Arábica',
-    brand: '3 Corações',
-    oldPrice: 21.9,
-    price: 15.9,
-    pricePerKg: 31.8,
-  };
-  const recentPurchases: RecentPurchase[] = [
-    { id: 'p1', date: '08 set', items: 23, total: 286.4 },
-  ];
-
-  return {
-    userName: 'Carlos',
-    offer: SHOW_SAMPLE_OFFER ? offer : null,
-    recentPurchases: SHOW_SAMPLE_PURCHASES ? recentPurchases : [],
-  };
-}
-
-const actionsWithPurchase: QuickAction[] = [
-  { id: 'add', label: 'Adicionar produto', icon: 'add' },
-  { id: 'scan', label: 'Escanear produto', icon: 'scan-outline' },
-  { id: 'cart', label: 'Ver carrinho', icon: 'bag-outline' },
-  { id: 'list', label: 'Nova lista', icon: 'list-outline' },
-];
-
-const actionsWithoutPurchase: QuickAction[] = [
-  { id: 'history', label: 'Histórico de compras', icon: 'time-outline' },
-  { id: 'list', label: 'Nova lista', icon: 'list-outline' },
-  { id: 'start', label: 'Iniciar compra', icon: 'add' },
-  { id: 'scan', label: 'Escanear produto', icon: 'scan-outline' },
+const MONTHS = [
+  'jan',
+  'fev',
+  'mar',
+  'abr',
+  'mai',
+  'jun',
+  'jul',
+  'ago',
+  'set',
+  'out',
+  'nov',
+  'dez',
 ];
 
 function formatBRL(amount: number): string {
@@ -101,57 +77,34 @@ function formatBRL(amount: number): string {
 }
 
 // The API sends money as strings. Anything unreadable becomes 0.
-function toAmount(value: string | undefined): number {
+function toAmount(value: string | undefined | null): number {
   const parsed = Number(value);
+
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function HeaderButton({
-  icon,
-  label,
-  showDot = false,
-}: {
-  icon: IconName;
-  label: string;
-  showDot?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      onPress={() => undefined}
-      style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
-    >
-      <Ionicons name={icon} size={20} color={colors.text.inverse} />
-      {showDot ? <View style={styles.dot} /> : null}
-    </Pressable>
-  );
+/** '27 out', in the phone's own time zone. */
+function formatDay(iso: string): string {
+  const date = new Date(iso);
+
+  return `${String(date.getDate()).padStart(2, '0')} ${MONTHS[date.getMonth()]}`;
 }
 
-function Header({ showStats }: { showStats: boolean }) {
+/** The first name the profile carries, if any: Home greets, it does not file. */
+function firstName(name: string | undefined): string | undefined {
+  return name?.trim().split(/\s+/)[0] || undefined;
+}
+
+function Header() {
   return (
-    <SafeAreaView edges={['top']} style={styles.headerSafe}>
-      <View style={styles.header}>
-        <View style={styles.brand}>
-          <Ionicons
-            name="basket-outline"
-            size={22}
-            color={colors.gold.champagne}
-          />
-          <Text style={styles.brandName}>Mercadô</Text>
-        </View>
-        <View style={styles.headerActions}>
-          {showStats ? (
-            <HeaderButton icon="stats-chart-outline" label="Estatísticas" />
-          ) : null}
-          <HeaderButton
-            icon="notifications-outline"
-            label="Notificações"
-            showDot
-          />
-        </View>
+    <HeaderFrame>
+      <View style={styles.brand}>
+        <BrandMark inline />
+        <Text accessibilityRole="header" style={styles.brandName}>
+          Mercadô
+        </Text>
       </View>
-    </SafeAreaView>
+    </HeaderFrame>
   );
 }
 
@@ -166,6 +119,7 @@ function BasketOrb() {
 
 function ProgressBar({ percent, over }: { percent: number; over: boolean }) {
   const width = Math.min(100, percent);
+
   return (
     <View
       accessibilityLabel={`${percent}% do teto consumido`}
@@ -193,9 +147,13 @@ function ProgressBar({ percent, over }: { percent: number; over: boolean }) {
 function ActivePurchaseCard({
   session,
   onResume,
+  onCancel,
+  cancelling,
 }: {
   session: ShoppingSession;
   onResume: () => void;
+  onCancel: () => void;
+  cancelling: boolean;
 }) {
   const { summary } = session;
   const spent = toAmount(summary.totalAmount);
@@ -205,13 +163,19 @@ function ActivePurchaseCard({
   const over = summary.overBudget;
   const remaining = toAmount(summary.remainingAmount);
   const itemsLabel = `${summary.itemCount} ${summary.itemCount === 1 ? 'item' : 'itens'}`;
+  const list = checklistProgress(session);
 
   return (
     <Card padding="large">
       <View style={styles.cardStack}>
         <View style={styles.rowBetween}>
           <Text style={styles.eyebrow}>EM ANDAMENTO</Text>
-          <Badge label={itemsLabel} />
+          <View style={styles.badges}>
+            {list ? (
+              <Badge label={`Lista ${list.checked}/${list.total}`} />
+            ) : null}
+            <Badge label={itemsLabel} />
+          </View>
         </View>
         <View style={styles.rowBetween}>
           <View style={styles.flex}>
@@ -249,12 +213,34 @@ function ActivePurchaseCard({
           fullWidth
           onPress={onResume}
         />
+        <Pressable
+          accessibilityLabel="Cancelar compra"
+          accessibilityRole="button"
+          accessibilityState={{ busy: cancelling, disabled: cancelling }}
+          disabled={cancelling}
+          hitSlop={8}
+          onPress={onCancel}
+          style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}
+        >
+          <Text style={styles.cancelLabel}>
+            {cancelling ? 'Cancelando...' : 'Cancelar compra'}
+          </Text>
+        </Pressable>
       </View>
     </Card>
   );
 }
 
-function PlanningCard({ onStart }: { onStart: () => void }) {
+function PlanningCard({
+  defaultBudget,
+  onStart,
+}: {
+  /** The ceiling the profile keeps, which the start sheet begins from. */
+  defaultBudget?: string;
+  onStart: () => void;
+}) {
+  const budget = toAmount(defaultBudget);
+
   return (
     <Card padding="large">
       <View style={styles.cardStack}>
@@ -268,6 +254,14 @@ function PlanningCard({ onStart }: { onStart: () => void }) {
             </Text>
           </View>
           <BasketOrb />
+        </View>
+        <View style={styles.budgetRow}>
+          <Text style={styles.caption}>
+            {budget > 0 ? 'Teto padrão:' : 'Sem teto padrão'}
+          </Text>
+          {budget > 0 ? (
+            <Text style={styles.budgetAmount}>{formatBRL(budget)}</Text>
+          ) : null}
         </View>
         <Button
           title="Definir ponto de partida"
@@ -317,150 +311,106 @@ function ErrorCard({
   );
 }
 
-function OfferCard({ offer }: { offer: Offer }) {
+function QuickActions({ actions }: { actions: QuickAction[] }) {
   return (
     <View style={styles.section}>
-      <View style={styles.rowBetween}>
-        <Text style={styles.eyebrow}>DESTAQUE NO SUPERMERCADO</Text>
-        <Badge label="PATROCINADO" />
+      <SectionHeader title="Ações rápidas" />
+      <View style={styles.grid}>
+        {actions.map((action) => (
+          <Card
+            key={action.id}
+            variant="muted"
+            onPress={action.onPress ?? (() => undefined)}
+            accessibilityLabel={action.label}
+            style={styles.tile}
+          >
+            <View style={styles.tileContent}>
+              <View style={styles.tileIcon}>
+                <Ionicons
+                  name={action.icon}
+                  size={22}
+                  color={colors.brand.primary}
+                />
+              </View>
+              <Text style={styles.tileLabel}>{action.label}</Text>
+            </View>
+          </Card>
+        ))}
       </View>
-      <Card variant="muted" padding="small">
-        <View style={styles.rowBetween}>
-          <View style={styles.offerIcon}>
-            <Ionicons
-              name="cafe-outline"
-              size={22}
-              color={colors.gold.champagne}
-            />
-          </View>
-          <View style={styles.flex}>
-            <Text style={styles.cardTitle}>{offer.title}</Text>
-            <Text style={styles.caption}>
-              {offer.brand} •{' '}
-              <Text style={styles.strike}>{formatBRL(offer.oldPrice)}</Text>{' '}
-              <Text style={styles.bold}>{formatBRL(offer.price)}</Text>
-            </Text>
-            <Text style={styles.caption}>
-              ({formatBRL(offer.pricePerKg)}/kg)
-            </Text>
-          </View>
-          <Button title="Ver oferta" size="small" onPress={() => undefined} />
-        </View>
-      </Card>
     </View>
   );
 }
 
 /**
- * Where each tile leads. The rest wait for their own screens. "start" is not
- * here: it opens the start-purchase sheet on this screen.
+ * The last purchases as the API recorded them. They are read only: the
+ * receipt and the full history are screens still to come (#50). Without a
+ * purchase, or without an answer, the section stays out of the way.
  */
-const ACTION_ROUTES: Record<string, '/basket' | '/basket/add-item' | '/lists'> =
-  {
-    scan: '/basket/add-item',
-    add: '/basket/add-item',
-    cart: '/basket',
-    list: '/lists',
-  };
-
-function QuickActions({
-  actions,
-  onStart,
-}: {
-  actions: QuickAction[];
-  onStart: () => void;
-}) {
-  const router = useRouter();
-
-  return (
-    <View style={styles.section}>
-      <SectionHeader title="Ações rápidas" />
-      <View style={styles.grid}>
-        {actions.map((action) => {
-          const target = ACTION_ROUTES[action.id];
-          const onPress =
-            action.id === 'start'
-              ? onStart
-              : target
-                ? () => router.push(target)
-                : () => undefined;
-
-          return (
-            <Card
-              key={action.id}
-              variant="muted"
-              onPress={onPress}
-              accessibilityLabel={action.label}
-              style={styles.tile}
-            >
-              <View style={styles.tileContent}>
-                <View style={styles.tileIcon}>
-                  <Ionicons
-                    name={action.icon}
-                    size={22}
-                    color={colors.brand.primary}
-                  />
-                </View>
-                <Text style={styles.tileLabel}>{action.label}</Text>
-              </View>
-            </Card>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
-function RecentPurchases({ purchases }: { purchases: RecentPurchase[] }) {
-  // An empty section is a heading and a link that lead nowhere, so it waits
-  // until there is a purchase to list.
+function RecentPurchases({ purchases }: { purchases: PurchaseResponse[] }) {
   if (purchases.length === 0) return null;
 
   return (
     <View style={styles.section}>
-      <SectionHeader
-        title="Compras recentes"
-        actionLabel="Ver todas"
-        onAction={() => undefined}
-      />
-      {purchases.map((purchase) => (
-        <Card
-          key={purchase.id}
-          variant="muted"
-          padding="small"
-          onPress={() => undefined}
-          accessibilityLabel={`Compra de ${purchase.date}`}
-        >
-          <View style={styles.rowBetween}>
-            <View style={styles.receiptIcon}>
-              <Ionicons
-                name="receipt-outline"
-                size={20}
-                color={colors.brand.primary}
-              />
+      <SectionHeader title="Compras recentes" />
+      {purchases.map((purchase) => {
+        const remaining =
+          purchase.remainingAmount === null
+            ? null
+            : toAmount(purchase.remainingAmount);
+        const items = `${purchase.lineCount} ${purchase.lineCount === 1 ? 'item' : 'itens'}`;
+
+        return (
+          <Card
+            key={purchase.id}
+            variant="muted"
+            padding="small"
+            accessibilityLabel={`Compra de ${formatDay(purchase.completedAt)}`}
+          >
+            <View style={styles.rowBetween}>
+              <View style={styles.receiptIcon}>
+                <Ionicons
+                  name="receipt-outline"
+                  size={20}
+                  color={colors.brand.primary}
+                />
+              </View>
+              <View style={styles.flex}>
+                <Text style={styles.cardTitle}>
+                  {formatDay(purchase.completedAt)}
+                </Text>
+                <Text style={styles.caption}>
+                  {items}
+                  {remaining === null
+                    ? ''
+                    : remaining < 0
+                      ? ' · acima do teto'
+                      : ' · dentro do teto'}
+                </Text>
+              </View>
+              <Text style={styles.amount}>
+                {formatBRL(toAmount(purchase.totalAmount))}
+              </Text>
             </View>
-            <View style={styles.flex}>
-              <Text style={styles.cardTitle}>{purchase.date}</Text>
-              <Text style={styles.caption}>{purchase.items} itens</Text>
-            </View>
-            <Text style={styles.amount}>{formatBRL(purchase.total)}</Text>
-            <Ionicons
-              name="chevron-forward"
-              size={18}
-              color={colors.text.muted}
-            />
-          </View>
-        </Card>
-      ))}
+          </Card>
+        );
+      })}
     </View>
   );
 }
 
+/**
+ * Home has two faces. Without a purchase open it plans the next one: the
+ * default ceiling, the lists, the purchases behind. With one open it leads
+ * back into it: adding, reading labels, finishing. Planning stays a tap away
+ * in both, so an open purchase never takes a feature away.
+ */
 export default function HomeScreen() {
   const router = useRouter();
-  const data = getSampleHomeData();
-  const { offer } = data;
-
+  const { start } = useLocalSearchParams<{ start?: string }>();
+  const profile = useProfile();
+  const labelSupport = useLabelReadingSupport();
+  const recent = useRecentPurchases();
+  const cancel = useCancelSession();
   const {
     data: session,
     isPending,
@@ -468,25 +418,118 @@ export default function HomeScreen() {
     error,
     refetch,
   } = useActiveSession();
-  const [sheetVisible, setSheetVisible] = useState(false);
+  const [sheet, setSheet] = useState<{ listFirst: boolean } | null>(null);
+  // Remounts the sheet on each opening, so it starts from the ceiling the
+  // profile holds now rather than the one it held when Home first rendered.
+  const [sheetKey, setSheetKey] = useState(0);
+  const { refetch: refetchRecent } = recent;
 
   // Refetch when Home comes back into focus (for example after leaving the
   // basket), so the summary always shows current API values.
   const hasFocusedOnce = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      if (hasFocusedOnce.current) void refetch();
+      if (hasFocusedOnce.current) {
+        void refetch();
+        void refetchRecent();
+      }
       hasFocusedOnce.current = true;
-    }, [refetch]),
+    }, [refetch, refetchRecent]),
   );
 
-  const openSheet = () => setSheetVisible(true);
-  const openBasket = () => router.push('/basket');
+  const openSheet = (listFirst = false) => {
+    setSheetKey((key) => key + 1);
+    setSheet({ listFirst });
+  };
+
+  // The purchase button of the tab bar lands here with a fresh `start` value
+  // when there is nothing to resume; each value opens the sheet once.
+  const [handledStart, setHandledStart] = useState<string>();
+  if (start && start !== handledStart && session === null) {
+    setHandledStart(start);
+    setSheetKey((key) => key + 1);
+    setSheet({ listFirst: false });
+  }
+
+  const go = (href: Href) => () => router.push(href);
+  const openBasket = go('/basket');
+
+  const confirmCancel = (current: ShoppingSession) =>
+    Alert.alert(
+      'Cancelar compra?',
+      'Os itens do carrinho não vão para o seu histórico.',
+      [
+        { text: 'Voltar', style: 'cancel' },
+        {
+          text: 'Cancelar compra',
+          style: 'destructive',
+          onPress: () => cancel.mutate(current.id),
+        },
+      ],
+    );
 
   // After a failed refetch we keep showing the last known purchase. The error
   // card only appears when there is nothing to show.
   const showError = isError && session === undefined;
   const hasPurchase = Boolean(session);
+
+  const planningActions: QuickAction[] = [
+    {
+      id: 'from-list',
+      label: 'Começar por uma lista',
+      icon: 'list-outline',
+      onPress: () => openSheet(true),
+    },
+    { id: 'history', label: 'Histórico de compras', icon: 'time-outline' },
+    {
+      id: 'lists',
+      label: 'Minhas listas',
+      icon: 'documents-outline',
+      onPress: go('/lists'),
+    },
+    {
+      id: 'budget',
+      label: 'Teto padrão',
+      icon: 'wallet-outline',
+      onPress: () => router.navigate('/settings'),
+    },
+  ];
+  const purchaseActions: QuickAction[] = [
+    {
+      id: 'scan',
+      label: 'Escanear produto',
+      icon: 'scan-outline',
+      onPress: go('/basket/add-item'),
+    },
+    labelSupport.available
+      ? {
+          id: 'label',
+          label: 'Ler etiqueta',
+          icon: 'pricetag-outline',
+          onPress: go({
+            pathname: '/basket/add-item',
+            params: { mode: 'label' },
+          }),
+        }
+      : {
+          id: 'cart',
+          label: 'Ver carrinho',
+          icon: 'bag-outline',
+          onPress: openBasket,
+        },
+    {
+      id: 'finish',
+      label: 'Finalizar compra',
+      icon: 'checkmark-done-outline',
+      onPress: go('/basket/review'),
+    },
+    {
+      id: 'lists',
+      label: 'Minhas listas',
+      icon: 'documents-outline',
+      onPress: go('/lists'),
+    },
+  ];
 
   let mainCard;
   if (isPending) {
@@ -494,43 +537,69 @@ export default function HomeScreen() {
   } else if (showError) {
     mainCard = <ErrorCard error={error} onRetry={() => void refetch()} />;
   } else if (session) {
-    mainCard = <ActivePurchaseCard session={session} onResume={openBasket} />;
+    mainCard = (
+      <ActivePurchaseCard
+        cancelling={cancel.isPending}
+        onCancel={() => confirmCancel(session)}
+        onResume={openBasket}
+        session={session}
+      />
+    );
   } else {
-    mainCard = <PlanningCard onStart={openSheet} />;
+    mainCard = (
+      <PlanningCard
+        defaultBudget={profile.data?.defaultBudgetAmount}
+        onStart={() => openSheet()}
+      />
+    );
   }
+
+  const name = firstName(profile.data?.name);
 
   return (
     <View style={styles.screen}>
-      <Header showStats={!hasPurchase && offer !== null} />
+      <Header />
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.greeting}>
-          <Text style={styles.greetingTitle}>Olá, {data.userName}</Text>
+          <Text style={styles.greetingTitle}>
+            {name ? `Olá, ${name}` : 'Olá!'}
+          </Text>
           <Text style={styles.caption}>
-            Acompanhe seus gastos em tempo real.
+            {hasPurchase
+              ? 'Sua compra está em andamento.'
+              : 'Pronto para iniciar uma nova compra?'}
           </Text>
         </View>
 
         {mainCard}
 
-        {!hasPurchase && !isPending && !showError && offer ? (
-          <OfferCard offer={offer} />
+        {cancel.isError ? (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {describeRequestError(cancel.error, {
+              fallback: 'Não foi possível cancelar a compra. Tente novamente.',
+            })}
+          </Text>
         ) : null}
 
-        <QuickActions
-          actions={hasPurchase ? actionsWithPurchase : actionsWithoutPurchase}
-          onStart={openSheet}
-        />
-        <RecentPurchases purchases={data.recentPurchases} />
+        {isPending || showError ? null : (
+          <QuickActions
+            actions={hasPurchase ? purchaseActions : planningActions}
+          />
+        )}
+        <RecentPurchases purchases={recent.data ?? []} />
       </ScrollView>
 
       <StartPurchaseSheet
-        visible={sheetVisible}
-        onClose={() => setSheetVisible(false)}
+        initialBudget={profile.data?.defaultBudgetAmount}
+        key={sheetKey}
+        listFirst={sheet?.listFirst}
+        visible={sheet !== null}
+        onClose={() => setSheet(null)}
         onStarted={() => {
-          setSheetVisible(false);
+          setSheet(null);
           openBasket();
         }}
       />
@@ -540,38 +609,12 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.surface.canvas, flex: 1 },
-  headerSafe: { backgroundColor: colors.brand.primary },
-  header: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
-  },
   brand: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm },
   brandName: {
     color: colors.text.inverse,
     fontFamily: typography.family.display,
     fontSize: typography.size.subtitle,
     fontWeight: typography.weight.heavy,
-  },
-  headerActions: { flexDirection: 'row', gap: spacing.sm },
-  headerButton: {
-    alignItems: 'center',
-    backgroundColor: colors.brand.secondary,
-    borderRadius: radii.md,
-    height: 40,
-    justifyContent: 'center',
-    width: 40,
-  },
-  dot: {
-    backgroundColor: colors.gold.action,
-    borderRadius: radii.pill,
-    height: 9,
-    position: 'absolute',
-    right: 8,
-    top: 8,
-    width: 9,
   },
   pressed: { opacity: 0.7 },
   content: {
@@ -589,6 +632,7 @@ const styles = StyleSheet.create({
   section: { gap: spacing.md },
   flex: { flex: 1 },
   cardStack: { gap: spacing.md },
+  badges: { flexDirection: 'row', gap: spacing.xs },
   rowBetween: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -616,8 +660,12 @@ const styles = StyleSheet.create({
   },
   gapTop: { marginTop: spacing.xs },
   bold: { color: colors.text.primary, fontWeight: typography.weight.bold },
-  strike: { textDecorationLine: 'line-through' },
   danger: { color: colors.status.danger },
+  error: {
+    color: colors.status.danger,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+  },
   bigAmount: {
     color: colors.text.primary,
     fontFamily: typography.family.display,
@@ -632,6 +680,29 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 72,
   },
+  budgetRow: {
+    alignItems: 'center',
+    backgroundColor: colors.surface.muted,
+    borderRadius: radii.md,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  budgetAmount: {
+    color: colors.brand.secondary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.body,
+    fontWeight: typography.weight.heavy,
+  },
+  cancel: { alignSelf: 'center', paddingVertical: spacing.xs },
+  cancelLabel: {
+    color: colors.text.muted,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.bold,
+    textDecorationLine: 'underline',
+  },
   track: {
     backgroundColor: colors.border.default,
     borderRadius: radii.pill,
@@ -644,14 +715,6 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     justifyContent: 'center',
     paddingVertical: spacing.xl,
-  },
-  offerIcon: {
-    alignItems: 'center',
-    backgroundColor: colors.brand.primary,
-    borderRadius: radii.md,
-    height: 44,
-    justifyContent: 'center',
-    width: 44,
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   tile: { flexBasis: '45%', flexGrow: 1, minHeight: 96 },

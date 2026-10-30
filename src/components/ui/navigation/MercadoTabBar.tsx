@@ -7,6 +7,7 @@ import type { SvgProps } from 'react-native-svg';
 import HouseIcon from '@assets/svg/navigation/house.svg';
 import ShoppingCartIcon from '@assets/svg/navigation/shopping-cart.svg';
 import UserIcon from '@assets/svg/navigation/user.svg';
+import { useActiveSession } from '@/services/domains/homeQueries';
 import { colors } from '@/theme/colors';
 import {
   borderWidths,
@@ -50,6 +51,7 @@ export type MercadoTabBarProps = {
 export function MercadoTabBar({ state, navigateToTab }: MercadoTabBarProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { data: session } = useActiveSession();
   const current = state.routes[state.index]?.name;
 
   const goTo = (name: string) => {
@@ -91,7 +93,16 @@ export function MercadoTabBar({ state, navigateToTab }: MercadoTabBarProps) {
         <Pressable
           accessibilityLabel="Compra"
           accessibilityRole="button"
-          onPress={() => router.navigate('/basket')}
+          onPress={() =>
+            // Nothing to resume: the purchase starts where it is planned, on
+            // Home's sheet. A new value each time reopens it after a close.
+            session === null
+              ? router.navigate({
+                  pathname: '/home',
+                  params: { start: String(Date.now()) },
+                })
+              : router.navigate('/basket')
+          }
           style={({ pressed }) => [styles.action, pressed && styles.pressed]}
         >
           <ShoppingCartIcon />

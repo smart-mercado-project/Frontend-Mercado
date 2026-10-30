@@ -5,12 +5,25 @@ import {
   MercadoTabBar,
   type MercadoTabBarProps,
 } from '@/components/ui/navigation/MercadoTabBar';
+import { useActiveSession } from '@/services/domains/homeQueries';
 
 const mockNavigate = jest.fn();
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ navigate: mockNavigate }),
 }));
+
+jest.mock('@/services/domains/homeQueries', () => ({
+  useActiveSession: jest.fn(),
+}));
+
+const mockUseActiveSession = jest.mocked(useActiveSession);
+
+/** What the bar reads of the open purchase: undefined while unknown. */
+const activeSession = (data: { id: string } | null | undefined) =>
+  mockUseActiveSession.mockReturnValue({ data } as unknown as ReturnType<
+    typeof useActiveSession
+  >);
 
 const navigateToTab = jest.fn();
 
@@ -40,6 +53,7 @@ describe('MercadoTabBar', () => {
   beforeEach(() => {
     navigateToTab.mockClear();
     mockNavigate.mockClear();
+    activeSession({ id: 'session-1' });
   });
 
   it('shows the prototype’s three slots', async () => {
@@ -66,6 +80,27 @@ describe('MercadoTabBar', () => {
     // The purchase is not a tab, so it leaves the group entirely.
     expect(mockNavigate).toHaveBeenCalledWith('/basket');
     expect(navigateToTab).not.toHaveBeenCalled();
+  });
+
+  it('plans a purchase on Home when there is none to resume', async () => {
+    activeSession(null);
+    await renderBar();
+
+    await fireEvent.press(screen.getByLabelText('Compra'));
+
+    expect(mockNavigate).toHaveBeenCalledWith({
+      pathname: '/home',
+      params: { start: expect.any(String) },
+    });
+  });
+
+  it('opens the cart while it does not yet know', async () => {
+    activeSession(undefined);
+    await renderBar();
+
+    await fireEvent.press(screen.getByLabelText('Compra'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('/basket');
   });
 
   it('marks the tab the navigator is on', async () => {

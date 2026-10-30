@@ -34,6 +34,8 @@ export const colors = {
     info: '#F5E8E1',
     /** Icon chip inside an information panel. */
     infoIcon: '#E5D2C8',
+    /** Icon chip on a navigation card, such as the profile's. */
+    accentChip: '#EAD5DF',
   },
   text: {
     primary: '#24051B',
@@ -50,6 +52,8 @@ export const colors = {
     inverseFaint: 'rgba(250, 245, 232, 0.6)',
     /** Supporting copy on dark surfaces. */
     inverseSubtle: 'rgba(250, 245, 232, 0.75)',
+    /** Affordances that only hint, such as a row's chevron. */
+    faint: 'rgba(36, 5, 27, 0.4)',
   },
   inverse: {
     card: '#3A0D2D',
@@ -62,6 +66,8 @@ export const colors = {
     textMuted: 'rgba(250, 245, 232, 0.64)',
     textSubtle: 'rgba(250, 245, 232, 0.42)',
     danger: '#FF9B8F',
+    /** Ring around an avatar, or a hairline around a card, on wine. */
+    ring: 'rgba(255, 255, 255, 0.15)',
   },
   border: {
     default: '#EBDCD3',
@@ -86,11 +92,15 @@ export const colors = {
     warning: '#946000',
     danger: '#B42318',
     info: '#315F8C',
+    /** A destructive action's icon, such as signing out. */
+    dangerStrong: '#C70036',
   },
   statusSurface: {
     success: '#E8F4EC',
     warning: '#FFF3D5',
     danger: '#FDECEB',
     info: '#EAF2F9',
+    /** Chip behind a destructive action's icon. */
+    dangerSoft: '#FFF1F2',
   },
 } as const;
