@@ -51,6 +51,9 @@ export function DefaultBudgetSheet({
   });
 
   const hasBudget = Number(budgetAmount) > 0;
+  // React Native 0.88 types press events on their own, so the form is
+  // submitted through a callback rather than handed the event.
+  const submit = handleSubmit((values) => onSave(values.budgetAmount));
 
   return (
     <BottomSheet
@@ -91,7 +94,7 @@ export function DefaultBudgetSheet({
           accessibilityRole="button"
           accessibilityState={{ busy: saving, disabled: saving }}
           disabled={saving}
-          onPress={handleSubmit((values) => onSave(values.budgetAmount))}
+          onPress={() => void submit()}
           style={({ pressed }) => [
             styles.primary,
             pressed && styles.pressed,
