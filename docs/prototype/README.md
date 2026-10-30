@@ -5,6 +5,12 @@ fluxo antes de virar task. **Não faz parte do app**: é uma página estática, 
 dependência nenhuma, que usa os mesmos tokens de `src/theme` para parecer o
 produto de verdade.
 
+## O que tem aqui
+
+- `index.html`: o protótipo do fluxo, que é o que o `npm run prototype` abre.
+- `receita.html`: onde a receita aparece no app, complemento da task #73.
+  Abre em `/receita.html` com o mesmo servidor.
+
 ## Como abrir
 
 ```bash
@@ -24,12 +30,12 @@ celular é que precisa do servidor.
 
 20 telas, cobrindo as 31 do Figma:
 
-| Grupo | Telas do protótipo |
-| --- | --- |
-| Autenticação | Login, Criar conta, Código, Boas-vindas, Recuperar, Nova senha |
-| Compra | Home, Home sem compra, Nova compra, Adicionar produto, Carrinho, Cesta vazia, Finalizar, Concluída |
-| Listas | Listas, Criar lista, Usar lista |
-| Outros | Perfil, Histórico, Comparador |
+| Grupo        | Telas do protótipo                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| Autenticação | Login, Criar conta, Código, Boas-vindas, Recuperar, Nova senha                                     |
+| Compra       | Home, Home sem compra, Nova compra, Adicionar produto, Carrinho, Cesta vazia, Finalizar, Concluída |
+| Listas       | Listas, Criar lista, Usar lista                                                                    |
+| Outros       | Perfil, Histórico, Comparador                                                                      |
 
 No computador, um painel ao lado explica o que muda em cada tela e mostra
 quantas superfícies a tarefa custa hoje contra a proposta. No celular, o botão

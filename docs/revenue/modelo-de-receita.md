@@ -295,6 +295,17 @@ parceiro.
 E privacidade antes de tudo, que agora não é mais conselho e sim pré-requisito
 técnico.
 
+## Dá pra ver na tela
+
+Montei um protótipo clicável junto, em `docs/prototype/receita.html`. Roda com
+`npm run prototype` e abre em <http://localhost:5500/receita.html>, ou pelo IP
+da rede se quiser ver no celular.
+
+Tem as cinco telas que importam pra essa discussão e um botão pra alternar
+entre "com anúncio" e "sem anúncio", que é o jeito mais rápido de cada um
+julgar se incomoda ou não. O comparador está lá de propósito, sem anúncio
+nenhum, pra ficar claro lado a lado onde eu estou dizendo que não entra.
+
 ## O que eu preciso que vocês respondam
 
 1. A gente aceita a regra do "nada pago entra em ranking" como limite? Pra mim
