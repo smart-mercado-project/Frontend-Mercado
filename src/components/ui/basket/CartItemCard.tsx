@@ -17,6 +17,8 @@ type CartItemCardProps = {
   /** Reference units, which carry the symbol to show for each stored code. */
   units?: MeasurementUnit[];
   busy?: boolean;
+  /** The line was bought for an item of the purchase's list. */
+  fromList?: boolean;
   onEdit: () => void;
   onCompare: () => void;
   onRemove: () => void;
@@ -46,6 +48,7 @@ export function CartItemCard({
   item,
   units = [],
   busy = false,
+  fromList = false,
   onEdit,
   onCompare,
   onRemove,
@@ -58,6 +61,7 @@ export function CartItemCard({
         </View>
         <View style={styles.copy}>
           <Text style={styles.name}>{item.name}</Text>
+          {fromList ? <Text style={styles.listTag}>da lista</Text> : null}
           <Text style={styles.details}>{describe(item, units)}</Text>
           {item.comparablePrice ? (
             <Text style={styles.comparable}>
@@ -158,6 +162,20 @@ const styles = StyleSheet.create({
     fontFamily: typography.family.display,
     fontSize: typography.size.body,
     fontWeight: typography.weight.heavy,
+  },
+  listTag: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.surface.accentChip,
+    borderRadius: radii.pill,
+    color: colors.brand.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.micro,
+    fontWeight: typography.weight.heavy,
+    letterSpacing: typography.letterSpacing.caps,
+    overflow: 'hidden',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    textTransform: 'uppercase',
   },
   details: {
     color: colors.text.subtle,

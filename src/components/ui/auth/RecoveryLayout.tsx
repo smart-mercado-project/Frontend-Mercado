@@ -1,14 +1,7 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import type { ReactNode } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { RecoveryStepper } from '@/components/ui/auth/RecoveryStepper';
@@ -33,51 +26,44 @@ export function RecoveryLayout({
 }: RecoveryLayoutProps) {
   return (
     <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.flex}
+      {/* Scrolls the focused field above the keyboard on both platforms,
+          where Android no longer resizes an edge-to-edge window. */}
+      <KeyboardAwareScrollView
+        bottomOffset={spacing['2xl']}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
       >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
+        <Pressable
+          accessibilityLabel={backLabel}
+          accessibilityRole="button"
+          onPress={() => goBack('/login')}
+          style={({ pressed }) => [styles.back, pressed && styles.pressed]}
         >
-          <Pressable
-            accessibilityLabel={backLabel}
-            accessibilityRole="button"
-            onPress={() => goBack('/login')}
-            style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-          >
-            <Ionicons
-              color={colors.surface.canvas}
-              name="arrow-back"
-              size={18}
-            />
-            <Text style={styles.backLabel}>{backLabel}</Text>
-          </Pressable>
+          <Ionicons color={colors.surface.canvas} name="arrow-back" size={18} />
+          <Text style={styles.backLabel}>{backLabel}</Text>
+        </Pressable>
 
-          <View style={styles.hero}>
-            <View style={styles.logo}>
-              <Ionicons color={colors.gold.champagne} name="basket" size={34} />
-            </View>
-            <Text style={styles.title}>Recuperar Senha</Text>
-            <Text style={styles.subtitle}>{subtitle}</Text>
+        <View style={styles.hero}>
+          <View style={styles.logo}>
+            <Ionicons color={colors.gold.champagne} name="basket" size={34} />
           </View>
+          <Text style={styles.title}>Recuperar Senha</Text>
+          <Text style={styles.subtitle}>{subtitle}</Text>
+        </View>
 
-          <View style={styles.card}>
-            <RecoveryStepper currentStep={currentStep} />
-            {children}
-          </View>
+        <View style={styles.card}>
+          <RecoveryStepper currentStep={currentStep} />
+          {children}
+        </View>
 
-          {footer ? <View style={styles.footer}>{footer}</View> : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        {footer ? <View style={styles.footer}>{footer}</View> : null}
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.brand.primary, flex: 1 },
-  flex: { flex: 1 },
   content: {
     gap: spacing['2xl'],
     padding: spacing.xl,

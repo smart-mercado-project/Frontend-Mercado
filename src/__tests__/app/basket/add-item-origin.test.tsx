@@ -15,10 +15,16 @@ import { addCartItem, getActiveSession } from '@/services/domains/shopping';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 
 jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({}),
   useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
 }));
 
 const mockCameraView = jest.fn();
+
+// When a sighting counts has its own tests; here the first one does.
+jest.mock('@/utils/capture/barcodeGate', () => ({
+  createBarcodeGate: () => ({ arm: jest.fn(), accept: () => true }),
+}));
 
 jest.mock('expo-camera', () => ({
   CameraView: (props: Record<string, unknown>) => {

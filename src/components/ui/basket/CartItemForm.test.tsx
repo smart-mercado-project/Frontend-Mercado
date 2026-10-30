@@ -63,7 +63,6 @@ const fromCatalog = (overrides: Overrides = {}) =>
   renderForm({
     draft: draftFromSku(cafe),
     sku: cafe,
-    scannedCode: '7891234567895',
     ...overrides,
   });
 

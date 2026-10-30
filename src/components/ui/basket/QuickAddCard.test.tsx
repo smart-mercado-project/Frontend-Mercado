@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import {
   QuickAddCard,
@@ -45,7 +46,30 @@ const price = () => screen.getByLabelText('Preço na prateleira');
 const add = () =>
   fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
 
+const notchedPhone = {
+  frame: { x: 0, y: 0, width: 360, height: 800 },
+  insets: { top: 30, right: 0, bottom: 24, left: 0 },
+};
+
 describe('QuickAddCard', () => {
+  it('clears the navigation bar in its own colour', async () => {
+    await render(
+      <SafeAreaProvider initialMetrics={notchedPhone}>
+        <QuickAddCard
+          onAdd={jest.fn()}
+          onCancel={jest.fn()}
+          onDetails={jest.fn()}
+          product={product}
+          units={UNITS}
+        />
+      </SafeAreaProvider>,
+    );
+
+    expect(screen.getByTestId('quick-add-card')).toHaveStyle({
+      paddingBottom: 44,
+    });
+  });
+
   it('names the product and reads its contents in words', async () => {
     await renderCard();
 
@@ -65,7 +89,8 @@ describe('QuickAddCard', () => {
     });
 
     expect(price().props.value).toBe('12,50');
-    expect(screen.getByText(/Confirme o valor na prateleira/)).toBeTruthy();
+    expect(screen.getByText('Comprado antes')).toBeTruthy();
+    expect(screen.getByText(/Confira na prateleira/)).toBeTruthy();
   });
 
   it('prices the package by measure while the shopper types', async () => {
@@ -108,7 +133,7 @@ describe('QuickAddCard', () => {
     });
   });
 
-  it('marks a code the catalog did not know', async () => {
+  it('shows a product the catalog did not know without jargon', async () => {
     await renderCard({
       product: {
         ...product,
@@ -120,8 +145,9 @@ describe('QuickAddCard', () => {
       },
     });
 
-    expect(screen.getByText('Sem cadastro')).toBeTruthy();
-    expect(screen.getByText('código 7891234567895')).toBeTruthy();
+    // Neither the system's words nor a bare number help to recognise it.
+    expect(screen.queryByText('Sem cadastro')).toBeNull();
+    expect(screen.queryByText(/7891234567895/)).toBeNull();
   });
 
   it('keeps what was typed when the request fails', async () => {

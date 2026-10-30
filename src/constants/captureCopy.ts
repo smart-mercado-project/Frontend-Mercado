@@ -1,0 +1,63 @@
+/**
+ * What the shopper reads while adding a product, kept in one place so the
+ * tone stays the same across the camera, the card and the form.
+ *
+ * Only what helps a decision or fixes a problem is said. Words of the system
+ * ("catálogo", "cadastro", "base de comparação") stay out, and nothing
+ * confirms what the screen already shows, such as a price it filled in.
+ */
+export const captureCopy = {
+  header: { subtitle: 'escaneie, busque ou digite' },
+
+  camera: {
+    barcodeHint: 'Aponte para o código de barras',
+    labelHint: 'Enquadre a etiqueta inteira, com o preço.',
+    reading: 'Lendo a etiqueta...',
+  },
+
+  lookup: {
+    notFound: 'Não encontramos este produto.',
+    readLabel: 'Ler a etiqueta',
+    failed:
+      'Não deu para buscar este produto. Preencha os dados para continuar.',
+  },
+
+  search: {
+    searching: 'Buscando...',
+    emptyTitle: 'Nenhum produto encontrado',
+    emptyBody: 'Preencha os dados para adicionar.',
+    idle: 'Escaneie ou busque um produto',
+    failed: 'A busca falhou. Tente novamente.',
+  },
+
+  card: {
+    boughtBefore: 'Comprado antes',
+    lastPrice: 'Preço da sua última compra. Confira na prateleira.',
+    priceRequired: 'Confirme o preço da prateleira.',
+    otherProductByCode:
+      'O código desta etiqueta é de outro produto. Usar mesmo assim?',
+    otherProductByText:
+      'Esta etiqueta parece ser de outro produto. Usar mesmo assim?',
+  },
+
+  label: {
+    check: 'Confira o preço.',
+    choose: 'Qual destes é o preço?',
+    offline: 'Sem internet: confira o preço.',
+    unreadable:
+      'Não deu para ler a etiqueta. Aproxime a câmera e tente de novo.',
+    priceInconsistent:
+      'O preço por kg da etiqueta não bate com o da embalagem. Confira.',
+    multibuy: 'Leve X pague Y vale no caixa. Aqui está o preço de uma unidade.',
+    memberPrice: 'Tem preço de clube. Toque nele se você for cliente.',
+  },
+
+  add: {
+    failed: 'Não foi possível adicionar o item. Tente novamente.',
+    rejected: 'Confira os dados do item e tente de novo.',
+    changed: 'A compra mudou enquanto você adicionava.',
+    changedWhileEditing:
+      'A compra mudou enquanto você editava. Abra o carrinho e tente de novo.',
+    loadFailed: 'Não foi possível carregar a compra em andamento.',
+  },
+} as const;

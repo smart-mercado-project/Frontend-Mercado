@@ -1,14 +1,17 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
 import SearchIcon from '@assets/svg/basket/search.svg';
 import {
@@ -30,12 +33,16 @@ import {
   type LabelPhoto,
   type QuickAddProduct,
 } from '@/components/ui/basket';
+import { ChecklistSheet } from '@/components/ui/basket/ChecklistSheet';
+import { LabelPrompt } from '@/components/ui/basket/LabelPrompt';
+import { ListTarget } from '@/components/ui/basket/ListTarget';
 import { LabelReadingPanel } from '@/components/ui/basket/LabelReadingPanel';
 import {
   useLabelReading,
   type LabelTarget,
   type PrintedCode,
 } from '@/hooks/useLabelReading';
+import { captureCopy } from '@/constants/captureCopy';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
 import {
@@ -54,7 +61,12 @@ import {
   addCartItem,
   getActiveSession,
   startSession,
+  updateChecklistStatus,
   type AddCartItemInput,
+  type CartItem,
+  type ChecklistItem,
+  type ChecklistStatus,
+  type ShoppingSession,
 } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
@@ -65,6 +77,7 @@ import {
 } from '@/utils/capture/itemOrigin';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { toPriceField } from '@/utils/format/money';
+import { checklistItemForSku } from '@/utils/shopping/checklist';
 import { describePackage } from '@/utils/format/measurement';
 import {
   formatStoredDecimal,
@@ -77,17 +90,10 @@ import {
   type CartItemValues,
 } from '@/utils/validation/cartItem.schema';
 
-const LOOKUP_FAILED_NOTICE =
-  'A consulta ao catálogo falhou. Confirme os dados do produto para seguir com a compra.';
-const SKU_UNKNOWN_NOTICE =
-  'Produto sem cadastro no catálogo. Confirme o nome e o preço da prateleira.';
-const SKU_UNKNOWN_READ_NOTICE =
-  'Não encontramos este código. Fotografe a etiqueta para preencher, ou digite os dados.';
-const LABEL_FILLED_NOTICE =
-  'Lido da etiqueta: confira os dados antes de adicionar.';
-const LABEL_UNREADABLE_NOTICE =
-  'Não consegui ler. Tente de novo mais perto ou digite.';
-const LABEL_FAILED_NOTICE = 'Não consegui ler a etiqueta. Tente de novo.';
+const { lookup: LOOKUP, label: LABEL, search: SEARCH, add: ADD } = captureCopy;
+
+/** How much of the screen's bottom the capture dock covers, above the inset. */
+const DOCK_ROOM = 84;
 
 /** Package contents the form can hold: mass and volume, not counts. */
 const CONTENT_UNITS = new Set(['G', 'KG', 'ML', 'L']);
@@ -165,6 +171,8 @@ export default function AddCartItemScreen() {
   const [errorMessage, setErrorMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   const formRef = useRef<CartItemFormHandle>(null);
+  /** Counts barcode lookups, so only the latest one may act on its answer. */
+  const lookupAttempt = useRef(0);
 
   const support = useLabelReadingSupport();
   /** The shelf-label reading behind the product on screen, if any. */
@@ -180,10 +188,25 @@ export default function AddCartItemScreen() {
   const readPrices = reading?.prices.map((option) => option.amount) ?? [];
   const label = useLabelReading();
   const labelActive = label.state.status !== 'idle';
+  /** `mode=label` opens the screen framing a label, as Home's shortcut does. */
+  const { mode: openingMode, listItem } = useLocalSearchParams<{
+    mode?: string;
+    listItem?: string;
+  }>();
+  /** The list the purchase started from, and what the cart holds of it. */
+  const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
+  const [listName, setListName] = useState<string>();
+  const [cartLines, setCartLines] = useState<CartItem[]>([]);
+  /** The planned item the next product is bought for, chosen by the shopper. */
+  const [listTargetId, setListTargetId] = useState(listItem);
+  const [checklistOpen, setChecklistOpen] = useState(false);
+  const [checklistError, setChecklistError] = useState<string>();
+  const openedInMode = useRef(false);
   const scannerRef = useRef<BarcodeScannerHandle>(null);
   /** The camera is taking the photo, before the reading starts. */
   const [shooting, setShooting] = useState(false);
   const keyboardVisible = useKeyboardVisible();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     let active = true;
@@ -199,12 +222,13 @@ export default function AddCartItemScreen() {
 
         setUnits(loadedUnits);
         setSessionId(session?.id ?? null);
+        if (session) keepList(session);
       } catch (error) {
         if (!active) return;
 
         setErrorMessage(
           describeRequestError(error, {
-            fallback: 'Não foi possível carregar a compra em andamento.',
+            fallback: ADD.loadFailed,
           }),
         );
       }
@@ -216,6 +240,16 @@ export default function AddCartItemScreen() {
       active = false;
     };
   }, []);
+
+  // Once, on arrival: going back to barcodes afterwards is the shopper's call.
+  useEffect(() => {
+    if (openedInMode.current || openingMode !== 'label' || !support.available) {
+      return;
+    }
+
+    openedInMode.current = true;
+    label.start();
+  }, [label, openingMode, support.available]);
 
   /**
    * The quick path promises to keep reading, so it says what landed in the
@@ -311,11 +345,17 @@ export default function AddCartItemScreen() {
     );
 
   const lookUp = async (code: string) => {
+    const attempt = ++lookupAttempt.current;
+
     setBusy(true);
     setErrorMessage(undefined);
 
     try {
       const found = await lookUpBarcode(code);
+
+      // The shopper moved on to a label meanwhile; this code is no longer
+      // what they are adding.
+      if (attempt !== lookupAttempt.current) return;
 
       if (found) {
         offerSku(found, code, 'barcode');
@@ -323,24 +363,20 @@ export default function AddCartItemScreen() {
         // An unknown code still gets the quick path: only the name is missing,
         // and the form is one tap away for whoever wants to fill the rest. The
         // shopper types the identity, so the line is a manual one.
-        openDetails(
-          EMPTY_DRAFT,
-          null,
-          code,
-          'manual',
-          support.available ? SKU_UNKNOWN_READ_NOTICE : SKU_UNKNOWN_NOTICE,
-        );
+        openDetails(EMPTY_DRAFT, null, code, 'manual', LOOKUP.notFound);
       }
     } catch (error) {
+      if (attempt !== lookupAttempt.current) return;
+
       openDetails(
         EMPTY_DRAFT,
         null,
         code,
         'manual',
         describeRequestError(error, {
-          fallback: LOOKUP_FAILED_NOTICE,
-          networkMessage: `Sem conexão para consultar o catálogo. ${SKU_UNKNOWN_NOTICE}`,
-        }) ?? LOOKUP_FAILED_NOTICE,
+          fallback: LOOKUP.failed,
+          networkMessage: LOOKUP.failed,
+        }) ?? LOOKUP.failed,
       );
     } finally {
       setBusy(false);
@@ -370,7 +406,7 @@ export default function AddCartItemScreen() {
       setSearched(true);
       setErrorMessage(
         describeRequestError(error, {
-          fallback: 'A busca falhou. Tente novamente.',
+          fallback: SEARCH.failed,
         }),
       );
     } finally {
@@ -426,7 +462,7 @@ export default function AddCartItemScreen() {
         return;
       }
 
-      setNotice(LABEL_UNREADABLE_NOTICE);
+      setNotice(LABEL.unreadable);
 
       return;
     }
@@ -487,7 +523,6 @@ export default function AddCartItemScreen() {
       null,
       printedCode?.barcode ?? target.barcode ?? result.gtin ?? null,
       'shelfLabel',
-      LABEL_FILLED_NOTICE,
     );
     setReading(result);
     setFormPrice(nextDraft.priceAmount);
@@ -506,7 +541,7 @@ export default function AddCartItemScreen() {
     try {
       photo = await camera.takeLabelPhoto();
     } catch {
-      setNotice(LABEL_FAILED_NOTICE);
+      setNotice(LABEL.unreadable);
 
       return;
     } finally {
@@ -536,7 +571,7 @@ export default function AddCartItemScreen() {
     const outcome = await label.capture(photo);
 
     if (outcome.status === 'failed') {
-      setNotice(LABEL_FAILED_NOTICE);
+      setNotice(LABEL.unreadable);
 
       return;
     }
@@ -608,10 +643,47 @@ export default function AddCartItemScreen() {
 
   /** Frames a label for the product on screen, or for a new one. */
   const readLabelFor = (target: LabelTarget) => {
+    // A code still being looked up must not take the screen from the label.
+    lookupAttempt.current++;
     setNotice(null);
     setErrorMessage(undefined);
     setManualOpen(false);
     label.start(target);
+  };
+
+  /** Keeps the list the purchase carries, as the server last answered it. */
+  function keepList(session: ShoppingSession) {
+    setChecklist(session.checklist ?? []);
+    setListName(session.shoppingListName);
+    setCartLines(session.items);
+  }
+
+  /**
+   * The planned item a product joins: the one the shopper chose, or else the
+   * one planned as this very catalog product, without asking.
+   */
+  const listItemFor = (skuId: string | undefined) =>
+    listTargetId
+      ? checklist.find((item) => item.id === listTargetId)
+      : checklistItemForSku(checklist, skuId);
+
+  const setChecklistStatus = async (
+    item: ChecklistItem,
+    status: ChecklistStatus,
+  ) => {
+    if (!sessionId) return;
+
+    setChecklistError(undefined);
+
+    try {
+      keepList(await updateChecklistStatus(sessionId, item.id, status));
+    } catch (error) {
+      setChecklistError(
+        describeRequestError(error, {
+          fallback: 'Não foi possível atualizar a lista. Tente novamente.',
+        }),
+      );
+    }
   };
 
   /** Starting the trip is the side effect of adding its first product. */
@@ -640,7 +712,7 @@ export default function AddCartItemScreen() {
     const amount = parseDecimalInput(values.quantity);
 
     if (price === null || price <= 0) {
-      setQuickAddError('Confirme o preço da prateleira.');
+      setQuickAddError(captureCopy.card.priceRequired);
 
       return;
     }
@@ -649,14 +721,18 @@ export default function AddCartItemScreen() {
     setQuickAddError(undefined);
 
     try {
-      await addCartItem(await ensureSession(), {
+      const updated = await addCartItem(await ensureSession(), {
         ...pending,
         quantity: toDecimalString(amount ?? 1, QUANTITY_SCALE),
         priceAmount: toDecimalString(price, MONEY_SCALE),
         priceUnit: pending.unit,
         entryMethod: entryMethodFor(entryPath),
         priceSource: priceSourceFor(values.priceAmount, readPrices),
+        sessionListItemId: listItemFor(pending.skuId)?.id,
       });
+
+      keepList(updated);
+      setListTargetId(undefined);
 
       const added = quickAdd?.name ?? pending.name ?? 'Item';
 
@@ -666,10 +742,10 @@ export default function AddCartItemScreen() {
     } catch (error) {
       setQuickAddError(
         describeRequestError(error, {
-          fallback: 'Não foi possível adicionar o item.',
+          fallback: ADD.failed,
           httpStatusMessages: {
-            400: 'Os dados do item não foram aceitos.',
-            409: 'A compra mudou enquanto você adicionava.',
+            400: ADD.rejected,
+            409: ADD.changed,
           },
         }),
       );
@@ -685,8 +761,9 @@ export default function AddCartItemScreen() {
     const skuId = sku && identityMatches(sku, values) ? sku.id : undefined;
 
     try {
-      await addCartItem(await ensureSession(), {
+      const updated = await addCartItem(await ensureSession(), {
         skuId,
+        sessionListItemId: listItemFor(skuId)?.id,
         barcode: skuId ? undefined : (scannedCode ?? undefined),
         name: values.name,
         brand: values.brand,
@@ -705,6 +782,8 @@ export default function AddCartItemScreen() {
         priceSource: priceSourceFor(values.priceAmount, readPrices),
       });
 
+      keepList(updated);
+      setListTargetId(undefined);
       setDraft(EMPTY_DRAFT);
       setReading(null);
       setSku(null);
@@ -718,10 +797,10 @@ export default function AddCartItemScreen() {
     } catch (error) {
       setErrorMessage(
         describeRequestError(error, {
-          fallback: 'Não foi possível adicionar o item. Tente novamente.',
+          fallback: ADD.failed,
           httpStatusMessages: {
-            400: 'Os dados do item não foram aceitos. Revise e tente novamente.',
-            409: 'A compra mudou enquanto você editava. Abra o carrinho e tente de novo.',
+            400: ADD.rejected,
+            409: ADD.changedWhileEditing,
           },
         }),
       );
@@ -746,18 +825,23 @@ export default function AddCartItemScreen() {
     addedLabel === null;
 
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
+    <SafeAreaView edges={[]} style={styles.screen}>
       <EntryHeader
         onBack={() => goBack('/basket')}
-        subtitle="câmera, busca e digitação juntas"
+        subtitle={captureCopy.header.subtitle}
       />
 
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={spacing['2xl']}
+        // The scroll ends where the beige section does: no bounce or glow
+        // past it shows the dark screen behind.
+        bounces={false}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        overScrollMode="never"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.capture}>
+        <View>
           <BarcodeScannerView
             busy={
               busy ||
@@ -774,74 +858,90 @@ export default function AddCartItemScreen() {
             ref={scannerRef}
           />
 
-          <View style={styles.searchRow}>
-            <View style={styles.searchField}>
-              <EntryField
-                accessibilityLabel="Nome ou código de barras"
-                autoCapitalize="none"
-                autoCorrect={false}
-                label="Nome ou código de barras"
-                onChangeText={setQuery}
-                onSubmitEditing={() => void runSearch()}
-                placeholder="Arroz, ou 7891234567895"
-                returnKeyType="search"
-                tone="inverse"
-                value={query}
+          <View style={styles.controls}>
+            <View style={styles.searchRow}>
+              <View style={styles.searchField}>
+                <EntryField
+                  accessibilityLabel="Nome ou código de barras"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  label="Nome ou código de barras"
+                  onChangeText={setQuery}
+                  onSubmitEditing={() => void runSearch()}
+                  placeholder="Arroz, ou 7891234567895"
+                  returnKeyType="search"
+                  tone="inverse"
+                  value={query}
+                />
+              </View>
+              <Pressable
+                accessibilityLabel="Buscar"
+                accessibilityRole="button"
+                onPress={() => void runSearch()}
+                style={({ pressed }) => [
+                  styles.searchAction,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <SearchIcon />
+              </Pressable>
+            </View>
+
+            <View style={styles.chips}>
+              <Chip
+                label="Sem código de barras"
+                onPress={() => openDetails(EMPTY_DRAFT, null, null, 'manual')}
+                selected={manualOpen}
+              />
+              <Chip label="Do histórico" onPress={() => setHistoryOpen(true)} />
+              <Chip
+                label="Da minha lista"
+                onPress={() =>
+                  // With a list behind the purchase, its items are the
+                  // choice; without one, the saved lists are.
+                  checklist.length > 0
+                    ? setChecklistOpen(true)
+                    : router.push('/lists')
+                }
               />
             </View>
-            <Pressable
-              accessibilityLabel="Buscar"
-              accessibilityRole="button"
-              onPress={() => void runSearch()}
-              style={({ pressed }) => [
-                styles.searchAction,
-                pressed && styles.pressed,
-              ]}
-            >
-              <SearchIcon />
-            </Pressable>
+            {__DEV__ && !support.available ? (
+              <Text style={styles.devHint}>
+                {`Leitura de etiqueta indisponível neste ambiente (${support.reason}).`}
+              </Text>
+            ) : null}
           </View>
-
-          <View style={styles.chips}>
-            <Chip
-              label="Sem código de barras"
-              onPress={() => openDetails(EMPTY_DRAFT, null, null, 'manual')}
-              selected={manualOpen}
-            />
-            <Chip label="Do histórico" onPress={() => setHistoryOpen(true)} />
-            <Chip
-              label="Da minha lista"
-              onPress={() => router.push('/lists')}
-            />
-          </View>
-          {__DEV__ && !support.available ? (
-            <Text style={styles.devHint}>
-              {`Leitura de etiqueta indisponível neste ambiente (${support.reason}).`}
-            </Text>
-          ) : null}
         </View>
 
-        <View style={styles.results}>
-          {notice ? (
+        <View
+          style={[
+            styles.results,
+            {
+              paddingBottom:
+                spacing['3xl'] + insets.bottom + (dockVisible ? DOCK_ROOM : 0),
+            },
+          ]}
+        >
+          {listTargetId &&
+          checklist.some((item) => item.id === listTargetId) ? (
+            <ListTarget
+              name={
+                checklist.find((item) => item.id === listTargetId)?.name ?? ''
+              }
+              onClear={() => setListTargetId(undefined)}
+            />
+          ) : null}
+          {notice === LOOKUP.notFound ? (
+            <LabelPrompt
+              onReadLabel={
+                support.available && !labelActive
+                  ? () => readLabelFor({ barcode: scannedCode ?? undefined })
+                  : undefined
+              }
+            />
+          ) : notice ? (
             <View style={styles.notice}>
               <Text style={styles.noticeText}>{notice}</Text>
-              {notice === SKU_UNKNOWN_READ_NOTICE &&
-              support.available &&
-              !labelActive ? (
-                <Pressable
-                  accessibilityLabel="Ler a etiqueta"
-                  accessibilityRole="button"
-                  onPress={() =>
-                    readLabelFor({ barcode: scannedCode ?? undefined })
-                  }
-                  style={({ pressed }) => [
-                    styles.noticeAction,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.noticeActionLabel}>Ler a etiqueta</Text>
-                </Pressable>
-              ) : null}
             </View>
           ) : null}
 
@@ -868,7 +968,6 @@ export default function AddCartItemScreen() {
                 onPriceChange={setFormPrice}
                 onSubmit={(values) => void submitItem(values)}
                 ref={formRef}
-                scannedCode={scannedCode}
                 sku={sku}
                 submitting={busy}
                 units={units}
@@ -887,7 +986,7 @@ export default function AddCartItemScreen() {
           ) : searching ? (
             <View style={styles.status}>
               <ActivityIndicator color={colors.brand.secondary} />
-              <Text style={styles.statusText}>Buscando no catálogo...</Text>
+              <Text style={styles.statusText}>{SEARCH.searching}</Text>
             </View>
           ) : results.length > 0 ? (
             <>
@@ -921,10 +1020,8 @@ export default function AddCartItemScreen() {
             </>
           ) : searched ? (
             <View style={styles.status}>
-              <Text style={styles.emptyTitle}>Nada no catálogo</Text>
-              <Text style={styles.statusText}>
-                Sem problema: preencha os dados e siga com a compra.
-              </Text>
+              <Text style={styles.emptyTitle}>{SEARCH.emptyTitle}</Text>
+              <Text style={styles.statusText}>{SEARCH.emptyBody}</Text>
               <Pressable
                 accessibilityLabel="Preencher manualmente"
                 accessibilityRole="button"
@@ -936,17 +1033,21 @@ export default function AddCartItemScreen() {
             </View>
           ) : (
             <View style={styles.status}>
-              <Text style={styles.emptyTitle}>Leia, busque ou digite</Text>
-              <Text style={styles.statusText}>
-                Tudo acontece nesta tela: o produto aparece aqui embaixo para
-                você confirmar o preço.
-              </Text>
+              <Text style={styles.emptyTitle}>{SEARCH.idle}</Text>
             </View>
           )}
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
-      <View pointerEvents="box-none" style={styles.bottom}>
+      <View
+        pointerEvents="box-none"
+        // The dock clears the navigation bar itself; alone, the confirmation
+        // keeps clear of it.
+        style={[
+          styles.bottom,
+          !dockVisible && { paddingBottom: spacing.xl + insets.bottom },
+        ]}
+      >
         {confirmation ? (
           <View accessibilityLiveRegion="polite" style={styles.confirmation}>
             <Text style={styles.confirmationText}>
@@ -990,6 +1091,7 @@ export default function AddCartItemScreen() {
               ? () => readLabelFor({ skuId: pending.skuId })
               : undefined
           }
+          listItemName={listItemFor(pending?.skuId)?.name}
           productCheck={productCheck}
           reading={reading}
           onAdd={(values) => void addQuickly(values)}
@@ -1001,6 +1103,21 @@ export default function AddCartItemScreen() {
           units={units}
         />
       ) : null}
+
+      <ChecklistSheet
+        cart={cartLines}
+        checklist={checklist}
+        errorMessage={checklistError}
+        listName={listName}
+        onAddFor={(item) => {
+          setListTargetId(item.id);
+          setChecklistOpen(false);
+        }}
+        onClose={() => setChecklistOpen(false)}
+        onSetStatus={(item, status) => void setChecklistStatus(item, status)}
+        units={units}
+        visible={checklistOpen}
+      />
 
       <ProductHistorySheet
         onClose={() => setHistoryOpen(false)}
@@ -1058,8 +1175,10 @@ function Chip({ label, selected = false, onPress }: ChipProps) {
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.surface.inverse, flex: 1 },
-  content: { paddingBottom: 220 },
-  capture: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  content: { flexGrow: 1 },
+  // The scanner's band runs edge to edge, right under the header; the
+  // search and the chips keep the screen's margin.
+  controls: { paddingHorizontal: spacing.lg },
   searchRow: {
     alignItems: 'flex-end',
     flexDirection: 'row',
@@ -1104,10 +1223,13 @@ const styles = StyleSheet.create({
     fontWeight: typography.weight.bold,
   },
   chipLabelSelected: { color: colors.text.primary },
+  // Grows to the bottom of the screen; the room the dock takes over it, when
+  // shown, stays inside its own colour.
   results: {
     backgroundColor: colors.surface.canvas,
     borderTopLeftRadius: radii.xl,
     borderTopRightRadius: radii.xl,
+    flexGrow: 1,
     gap: spacing.md,
     minHeight: 280,
     padding: spacing.lg,
@@ -1183,19 +1305,6 @@ const styles = StyleSheet.create({
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
     lineHeight: typography.lineHeight.meta,
-  },
-  noticeAction: {
-    alignSelf: 'flex-start',
-    justifyContent: 'center',
-    minHeight: 40,
-    paddingTop: spacing.xs,
-  },
-  noticeActionLabel: {
-    color: colors.status.warning,
-    fontFamily: typography.family.display,
-    fontSize: typography.size.caption,
-    fontWeight: typography.weight.bold,
-    textDecorationLine: 'underline',
   },
   error: {
     color: colors.status.danger,

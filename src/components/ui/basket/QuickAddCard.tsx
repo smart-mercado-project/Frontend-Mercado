@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardStickyView } from 'react-native-keyboard-controller';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { captureCopy } from '@/constants/captureCopy';
 
 import BoxIcon from '@assets/svg/basket/coffee.svg';
 import PlusIcon from '@assets/svg/basket/plus.svg';
@@ -53,17 +57,13 @@ type QuickAddCardProps = {
    * a doubt the reading raised, `other` is certain it is another product.
    */
   productCheck?: 'same' | 'other';
+  /** The item of the purchase's list this product joins, if any. */
+  listItemName?: string;
   /** Offered only where the device can read a label. */
   onReadLabel?: () => void;
   /** The quantity to start from, so reading a label again keeps it. */
   initialQuantity?: number;
   onQuantityChange?: (quantity: number) => void;
-};
-
-const BADGES: Record<QuickAddProduct['origin'], string> = {
-  catalog: 'No catálogo',
-  history: 'Comprado antes',
-  unknown: 'Sem cadastro',
 };
 
 /**
@@ -75,6 +75,7 @@ const BADGES: Record<QuickAddProduct['origin'], string> = {
  * The price is never prefilled from the catalog — only from what this shopper
  * paid before, and even then it is labelled as the old price.
  */
+/** Rises from the bottom edge, its own colour running under the navigation bar. */
 export function QuickAddCard({
   product,
   units,
@@ -85,10 +86,12 @@ export function QuickAddCard({
   onAdd,
   reading = null,
   productCheck,
+  listItemName,
   onReadLabel,
   initialQuantity = 1,
   onQuantityChange,
 }: QuickAddCardProps) {
+  const insets = useSafeAreaInsets();
   const readPrice = reading?.prices.find((option) => option.selected)?.amount;
   const [price, setPrice] = useState(
     readPrice ? toPriceField(readPrice) : (product.suggestedPrice ?? ''),
@@ -126,203 +129,213 @@ export function QuickAddCard({
     .join(' • ');
 
   return (
-    <View style={styles.card}>
-      <View style={styles.grab} />
+    // Rides up with the keyboard, which opens on the price as the card does.
+    <KeyboardStickyView style={styles.dock}>
+      <View
+        style={[styles.card, { paddingBottom: spacing.xl + insets.bottom }]}
+        testID="quick-add-card"
+      >
+        <View style={styles.grab} />
 
-      <View style={styles.head}>
-        <View style={styles.icon}>
-          <BoxIcon />
+        <View style={styles.head}>
+          <View style={styles.icon}>
+            <BoxIcon />
+          </View>
+          <View style={styles.copy}>
+            <Text numberOfLines={2} style={styles.name}>
+              {product.name}
+            </Text>
+            {identity ? (
+              <Text numberOfLines={1} style={styles.identity}>
+                {identity}
+              </Text>
+            ) : null}
+            {listItemName ? (
+              <Text numberOfLines={1} style={styles.listItem}>
+                Da sua lista: {listItemName}
+              </Text>
+            ) : null}
+          </View>
+          {/* The one origin worth a word: it explains the price already there. */}
+          {product.origin === 'history' ? (
+            <Text style={styles.badge}>{captureCopy.card.boughtBefore}</Text>
+          ) : null}
         </View>
-        <View style={styles.copy}>
-          <Text numberOfLines={2} style={styles.name}>
-            {product.name}
-          </Text>
-          <Text numberOfLines={1} style={styles.identity}>
-            {identity || (product.barcode ? `código ${product.barcode}` : '—')}
-          </Text>
-        </View>
-        <Text
-          style={[
-            styles.badge,
-            product.origin === 'unknown' && styles.badgeNew,
-            product.origin === 'history' && styles.badgeHistory,
-          ]}
-        >
-          {BADGES[product.origin]}
-        </Text>
-      </View>
 
-      {product.origin === 'history' && !reading ? (
-        <Text style={styles.notice}>
-          Preço da última compra. Confirme o valor na prateleira.
-        </Text>
-      ) : null}
+        {product.origin === 'history' && !reading ? (
+          <Text style={styles.notice}>{captureCopy.card.lastPrice}</Text>
+        ) : null}
 
-      {reading ? (
-        <LabelReadingPanel
-          onSelectPrice={(amount) => setPrice(toPriceField(amount))}
-          price={price}
-          reading={reading}
-        />
-      ) : null}
-
-      {blocked ? (
-        <View accessibilityRole="alert" style={styles.mismatch}>
-          <Text style={styles.mismatchText}>
-            {productCheck === 'other'
-              ? 'O código desta etiqueta é de outro produto. Usar mesmo assim?'
-              : 'Esta etiqueta parece ser de outro produto. Usar mesmo assim?'}
-          </Text>
-          <Pressable
-            accessibilityLabel="Usar mesmo assim"
-            accessibilityRole="button"
-            onPress={() => setMismatchAccepted(true)}
-            style={({ pressed }) => [
-              styles.mismatchAction,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.mismatchActionLabel}>Usar mesmo assim</Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      <View style={styles.row}>
-        <View style={styles.rowItem}>
-          <EntryField
-            accessibilityLabel="Preço na prateleira"
-            autoFocus
-            keyboardType="decimal-pad"
-            label="Preço na prateleira *"
-            onChangeText={setPrice}
-            placeholder="0,00"
-            prefix="R$"
-            value={price}
+        {reading ? (
+          <LabelReadingPanel
+            onSelectPrice={(amount) => setPrice(toPriceField(amount))}
+            price={price}
+            reading={reading}
           />
-        </View>
+        ) : null}
 
-        <View style={styles.stepper}>
-          <Text style={styles.stepperLabel}>Quantidade</Text>
-          <View style={styles.stepperRow}>
+        {blocked ? (
+          <View accessibilityRole="alert" style={styles.mismatch}>
+            <Text style={styles.mismatchText}>
+              {productCheck === 'other'
+                ? captureCopy.card.otherProductByCode
+                : captureCopy.card.otherProductByText}
+            </Text>
             <Pressable
-              accessibilityLabel="Diminuir quantidade"
+              accessibilityLabel="Usar mesmo assim"
               accessibilityRole="button"
-              onPress={() => setQuantity((current) => Math.max(1, current - 1))}
-              style={({ pressed }) => [styles.step, pressed && styles.pressed]}
+              onPress={() => setMismatchAccepted(true)}
+              style={({ pressed }) => [
+                styles.mismatchAction,
+                pressed && styles.pressed,
+              ]}
             >
-              <Text style={styles.stepLabel}>−</Text>
-            </Pressable>
-            <Text style={styles.quantity}>{quantity}</Text>
-            <Pressable
-              accessibilityLabel="Aumentar quantidade"
-              accessibilityRole="button"
-              onPress={() => setQuantity((current) => current + 1)}
-              style={({ pressed }) => [styles.step, pressed && styles.pressed]}
-            >
-              <Text style={styles.stepLabel}>+</Text>
+              <Text style={styles.mismatchActionLabel}>Usar mesmo assim</Text>
             </Pressable>
           </View>
+        ) : null}
+
+        <View style={styles.row}>
+          <View style={styles.rowItem}>
+            <EntryField
+              accessibilityLabel="Preço na prateleira"
+              autoFocus
+              keyboardType="decimal-pad"
+              label="Preço na prateleira *"
+              onChangeText={setPrice}
+              placeholder="0,00"
+              prefix="R$"
+              value={price}
+            />
+          </View>
+
+          <View style={styles.stepper}>
+            <Text style={styles.stepperLabel}>Quantidade</Text>
+            <View style={styles.stepperRow}>
+              <Pressable
+                accessibilityLabel="Diminuir quantidade"
+                accessibilityRole="button"
+                onPress={() =>
+                  setQuantity((current) => Math.max(1, current - 1))
+                }
+                style={({ pressed }) => [
+                  styles.step,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.stepLabel}>−</Text>
+              </Pressable>
+              <Text style={styles.quantity}>{quantity}</Text>
+              <Pressable
+                accessibilityLabel="Aumentar quantidade"
+                accessibilityRole="button"
+                onPress={() => setQuantity((current) => current + 1)}
+                style={({ pressed }) => [
+                  styles.step,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.stepLabel}>+</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.foot}>
+          <Text style={styles.rate}>
+            {unitPrice
+              ? `${formatCurrencyBRL(unitPrice.amount)} por ${unitPrice.unitSymbol}`
+              : ''}
+          </Text>
+          <Text style={styles.total}>
+            Total do item{' '}
+            <Text style={styles.totalValue}>
+              {lineTotal === null ? '--' : formatCurrencyBRL(lineTotal)}
+            </Text>
+          </Text>
+        </View>
+
+        {errorMessage ? (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {errorMessage} O que você digitou continua aqui.
+          </Text>
+        ) : null}
+
+        <Pressable
+          accessibilityLabel="Adicionar e continuar lendo"
+          accessibilityRole="button"
+          accessibilityState={{
+            busy: submitting,
+            disabled: submitting || blocked,
+          }}
+          disabled={submitting || blocked}
+          onPress={() =>
+            onAdd({
+              priceAmount: price,
+              quantity: String(quantity),
+            })
+          }
+          style={({ pressed }) => [
+            styles.add,
+            pressed && styles.pressed,
+            (submitting || blocked) && styles.disabled,
+          ]}
+        >
+          <PlusIcon />
+          <Text style={styles.addLabel}>
+            {submitting ? 'Adicionando...' : 'Adicionar e continuar lendo'}
+          </Text>
+        </Pressable>
+
+        <View style={styles.links}>
+          {onReadLabel ? (
+            <Pressable
+              accessibilityLabel={
+                reading
+                  ? 'Ler a etiqueta de novo'
+                  : 'Ler a etiqueta deste produto'
+              }
+              accessibilityRole="button"
+              onPress={onReadLabel}
+            >
+              <Text style={styles.link}>
+                {reading
+                  ? 'Ler a etiqueta de novo'
+                  : 'Ler a etiqueta deste produto'}
+              </Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityLabel="Preencher mais detalhes"
+            accessibilityRole="button"
+            onPress={() =>
+              onDetails({ priceAmount: price, quantity: String(quantity) })
+            }
+          >
+            <Text style={styles.link}>Preencher mais detalhes</Text>
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Cancelar"
+            accessibilityRole="button"
+            onPress={onCancel}
+          >
+            <Text style={styles.link}>Cancelar</Text>
+          </Pressable>
         </View>
       </View>
-
-      <View style={styles.foot}>
-        <Text style={styles.rate}>
-          {unitPrice
-            ? `${formatCurrencyBRL(unitPrice.amount)} por ${unitPrice.unitSymbol}`
-            : 'Sem base de comparação'}
-        </Text>
-        <Text style={styles.total}>
-          Total do item{' '}
-          <Text style={styles.totalValue}>
-            {lineTotal === null ? '--' : formatCurrencyBRL(lineTotal)}
-          </Text>
-        </Text>
-      </View>
-
-      {errorMessage ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {errorMessage} O que você digitou continua aqui.
-        </Text>
-      ) : null}
-
-      <Pressable
-        accessibilityLabel="Adicionar e continuar lendo"
-        accessibilityRole="button"
-        accessibilityState={{
-          busy: submitting,
-          disabled: submitting || blocked,
-        }}
-        disabled={submitting || blocked}
-        onPress={() =>
-          onAdd({
-            priceAmount: price,
-            quantity: String(quantity),
-          })
-        }
-        style={({ pressed }) => [
-          styles.add,
-          pressed && styles.pressed,
-          (submitting || blocked) && styles.disabled,
-        ]}
-      >
-        <PlusIcon />
-        <Text style={styles.addLabel}>
-          {submitting ? 'Adicionando...' : 'Adicionar e continuar lendo'}
-        </Text>
-      </Pressable>
-
-      <View style={styles.links}>
-        {onReadLabel ? (
-          <Pressable
-            accessibilityLabel={
-              reading
-                ? 'Ler a etiqueta de novo'
-                : 'Ler a etiqueta deste produto'
-            }
-            accessibilityRole="button"
-            onPress={onReadLabel}
-          >
-            <Text style={styles.link}>
-              {reading
-                ? 'Ler a etiqueta de novo'
-                : 'Ler a etiqueta deste produto'}
-            </Text>
-          </Pressable>
-        ) : null}
-        <Pressable
-          accessibilityLabel="Preencher mais detalhes"
-          accessibilityRole="button"
-          onPress={() =>
-            onDetails({ priceAmount: price, quantity: String(quantity) })
-          }
-        >
-          <Text style={styles.link}>Preencher mais detalhes</Text>
-        </Pressable>
-        <Pressable
-          accessibilityLabel="Cancelar"
-          accessibilityRole="button"
-          onPress={onCancel}
-        >
-          <Text style={styles.link}>Cancelar</Text>
-        </Pressable>
-      </View>
-    </View>
+    </KeyboardStickyView>
   );
 }
 
 const styles = StyleSheet.create({
+  dock: { bottom: 0, left: 0, position: 'absolute', right: 0 },
   card: {
     backgroundColor: colors.surface.raised,
     borderTopLeftRadius: radii['2xl'],
     borderTopRightRadius: radii['2xl'],
-    bottom: 0,
     gap: spacing.md,
-    left: 0,
-    paddingBottom: spacing.xl,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    position: 'absolute',
-    right: 0,
     ...shadows.sheet,
   },
   grab: {
@@ -350,15 +363,21 @@ const styles = StyleSheet.create({
     fontSize: typography.size.bodySmall,
     fontWeight: typography.weight.heavy,
   },
+  listItem: {
+    color: colors.brand.secondary,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.bold,
+  },
   identity: {
     color: colors.text.subtle,
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
   },
   badge: {
-    backgroundColor: colors.statusSurface.success,
+    backgroundColor: colors.surface.info,
     borderRadius: radii.pill,
-    color: colors.status.success,
+    color: colors.text.label,
     fontFamily: typography.family.display,
     fontSize: typography.size.micro,
     fontWeight: typography.weight.heavy,
@@ -366,14 +385,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 4,
     textTransform: 'uppercase',
-  },
-  badgeNew: {
-    backgroundColor: colors.statusSurface.warning,
-    color: colors.status.warning,
-  },
-  badgeHistory: {
-    backgroundColor: colors.surface.info,
-    color: colors.text.label,
   },
   mismatch: {
     backgroundColor: colors.statusSurface.warning,

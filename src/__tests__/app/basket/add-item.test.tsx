@@ -17,6 +17,7 @@ import {
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 
 jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({}),
   useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
 }));
 
@@ -113,7 +114,7 @@ describe('AddCartItemScreen product history', () => {
     expect(screen.getByLabelText('Preço na prateleira').props.value).toBe(
       '12,50',
     );
-    expect(screen.getByText(/Confirme o valor na prateleira/)).toBeTruthy();
+    expect(screen.getByText(/Confira na prateleira/)).toBeTruthy();
     expect(mockAddCartItem).not.toHaveBeenCalled();
   });
 

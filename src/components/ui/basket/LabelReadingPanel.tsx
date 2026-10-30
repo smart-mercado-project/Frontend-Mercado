@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { captureCopy } from '@/constants/captureCopy';
 import type {
   LabelReading,
   LabelWarning,
@@ -16,36 +17,31 @@ const PRICE_TYPES: Record<PriceType, string> = {
   MEMBER: 'Clube',
 };
 
-const UNITS: Record<'KG' | 'L' | 'UNIT', string> = {
-  KG: 'kg',
-  L: 'L',
-  UNIT: 'un',
-};
-
 /** The warnings worth a sentence; a mismatched product gets its own prompt. */
 const WARNINGS: Partial<Record<LabelWarning, string>> = {
-  PRICE_INCONSISTENT:
-    'O preço por kg da etiqueta não bate com o conteúdo. Confira.',
-  MULTIBUY_NOT_APPLIED:
-    'Promoção leve/pague não aplicada: o preço é por unidade.',
-  MEMBER_PRICE_PRESENT: 'Há um preço de clube; ele não é escolhido sozinho.',
+  PRICE_INCONSISTENT: captureCopy.label.priceInconsistent,
+  MULTIBUY_NOT_APPLIED: captureCopy.label.multibuy,
+  MEMBER_PRICE_PRESENT: captureCopy.label.memberPrice,
 };
 
 const money = (amount: string) => formatCurrencyBRL(Number(amount));
 
-/** How sure the reading is, in the shopper's words. */
-function status(reading: LabelReading): { text: string; check: boolean } {
+/**
+ * What the shopper should do about the price, if anything. A confident
+ * reading says nothing: the price is already in the field.
+ */
+function status(
+  reading: LabelReading,
+): { text: string; check: boolean } | null {
   if (reading.interpreter === 'LOCAL') {
-    return { text: 'Sem conexão: confira o preço.', check: true };
+    return { text: captureCopy.label.offline, check: true };
   }
-  if (reading.confidence === 'HIGH') {
-    return { text: 'Preço lido da etiqueta.', check: false };
-  }
+  if (reading.confidence === 'HIGH') return null;
   if (reading.confidence === 'MEDIUM') {
-    return { text: 'Confira o preço lido.', check: true };
+    return { text: captureCopy.label.check, check: true };
   }
 
-  return { text: 'Escolha o preço da etiqueta.', check: true };
+  return { text: captureCopy.label.choose, check: true };
 }
 
 type LabelReadingPanelProps = {
@@ -66,7 +62,7 @@ export function LabelReadingPanel({
   price,
   onSelectPrice,
 }: LabelReadingPanelProps) {
-  const { text, check } = status(reading);
+  const advice = status(reading);
   const typed = toCents(price);
   const showChips =
     reading.prices.length > 1 ||
@@ -74,18 +70,15 @@ export function LabelReadingPanel({
   const warnings = reading.warnings
     .map((warning) => WARNINGS[warning])
     .filter((warning): warning is string => Boolean(warning));
-  const unitPrice = reading.unitPrice;
+
+  // A sure reading of one price, with nothing to warn about, needs no panel.
+  if (!advice && !showChips && warnings.length === 0) return null;
 
   return (
     <View accessibilityLiveRegion="polite" style={styles.panel}>
-      <Text style={[styles.status, check && styles.statusCheck]}>{text}</Text>
-
-      {unitPrice ? (
-        <Text style={styles.detail}>
-          {`${money(unitPrice.amount)}/${UNITS[unitPrice.unit]} na etiqueta`}
-          {reading.priceConsistency === 'MATCHES'
-            ? ', confere com o conteúdo.'
-            : '.'}
+      {advice ? (
+        <Text style={[styles.status, advice.check && styles.statusCheck]}>
+          {advice.text}
         </Text>
       ) : null}
 
@@ -144,11 +137,6 @@ const styles = StyleSheet.create({
     fontWeight: typography.weight.heavy,
   },
   statusCheck: { color: colors.status.warning },
-  detail: {
-    color: colors.text.subtle,
-    fontFamily: typography.family.body,
-    fontSize: typography.size.caption,
-  },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

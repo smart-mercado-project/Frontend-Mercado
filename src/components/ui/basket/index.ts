@@ -10,9 +10,15 @@ export { ComparisonCard } from '@/components/ui/basket/ComparisonCard';
 export { ComparisonVerdict } from '@/components/ui/basket/ComparisonVerdict';
 export type { ComparisonOption } from '@/components/ui/basket/ComparisonCard';
 export { EntryField } from '@/components/ui/basket/EntryField';
-export { EntryHeader } from '@/components/ui/basket/EntryHeader';
+export {
+  BrandMark,
+  EntryHeader,
+  HeaderFrame,
+} from '@/components/ui/basket/EntryHeader';
 export { ItemAddedSheet } from '@/components/ui/basket/ItemAddedSheet';
 export { ProductHistorySheet } from '@/components/ui/basket/ProductHistorySheet';
+export { PurchaseResultSummary } from '@/components/ui/basket/PurchaseResultSummary';
+export { PurchaseTotalCard } from '@/components/ui/basket/PurchaseTotalCard';
 export { SkuSummaryCard } from '@/components/ui/basket/SkuSummaryCard';
 export { UnitPicker } from '@/components/ui/basket/UnitPicker';
 export { UnitPricePanel } from '@/components/ui/basket/UnitPricePanel';

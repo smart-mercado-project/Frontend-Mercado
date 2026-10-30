@@ -1,18 +1,23 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import ArrowLeftIcon from '@assets/svg/basket/arrow-left.svg';
 import BrandBasketIcon from '@assets/svg/basket/brand-basket.svg';
+import { FocusedStatusBar } from '@/components/ui/shared/FocusedStatusBar';
 import { colors } from '@/theme/colors';
 import { goBack } from '@/utils/navigation/goBack';
 import { radii, spacing, typography } from '@/theme/tokens';
 
+/** Painted up behind the status bar, like EntryHeader. */
 export function ListsHeader() {
+  const insets = useSafeAreaInsets();
   // '/' would resolve straight back to the purchase in progress, which is
   // not where leaving the lists means to go.
   const leave = () => goBack('/home');
 
   return (
-    <View style={styles.header}>
+    <View style={[styles.header, { paddingTop: spacing.md + insets.top }]}>
+      <FocusedStatusBar style="light" />
       <View style={styles.lead}>
         <Pressable
           accessibilityLabel="Voltar"
@@ -42,8 +47,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     justifyContent: 'space-between',
+    paddingBottom: spacing.md,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
   },
   lead: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm },
   back: {
