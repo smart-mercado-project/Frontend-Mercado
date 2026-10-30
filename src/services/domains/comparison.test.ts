@@ -121,6 +121,19 @@ describe('substituteCartItem', () => {
     );
   });
 
+  it('records the swap as the shopper choice, with a typed price', async () => {
+    mockApi.post.mockResolvedValue({ data: { id: 'session-1' } });
+
+    await substituteCartItem('session-1', item, alternative);
+
+    const sent = mockApi.post.mock.calls[0][1] as {
+      replacement: { entryMethod: string; priceSource: string };
+    };
+
+    expect(sent.replacement.entryMethod).toBe('MANUAL');
+    expect(sent.replacement.priceSource).toBe('MANUAL');
+  });
+
   it('keeps how much the shopper is buying: only the product changes', async () => {
     mockApi.post.mockResolvedValue({ data: { id: 'session-1' } });
 

@@ -1,0 +1,146 @@
+import { api } from '@/services/http/api';
+import { parseLabelLocally } from '@/utils/capture/localLabelParser';
+import { classifyRequestError } from '@/utils/errors/classifyRequestError';
+import { requestErrorCode } from '@/utils/errors/requestErrorCode';
+
+export type LabelKind = 'SHELF_LABEL' | 'PRODUCE_SIGN';
+
+/** A line's position and size in the pixels of the image that was read. */
+export type LabelBox = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
+export type LabelLine = { text: string; box: LabelBox };
+
+export type LabelReadingRequest = {
+  kind: LabelKind;
+  lines: LabelLine[];
+  /** The crop of the label, base64 JPEG; never the whole photo. */
+  image?: { mediaType: 'image/jpeg'; data: string };
+  /** The scanned product, so the API can check the label describes it. */
+  context?: { skuId?: string };
+};
+
+export type Confidence = 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
+export type Check = 'MATCHES' | 'MISMATCH' | 'UNKNOWN';
+export type PriceType = 'REGULAR' | 'PROMOTIONAL' | 'MEMBER';
+export type LabelWarning =
+  | 'PRODUCT_MISMATCH'
+  | 'PRICE_INCONSISTENT'
+  | 'PRICE_NOT_IN_TEXT'
+  | 'MULTIBUY_NOT_APPLIED'
+  | 'MEMBER_PRICE_PRESENT';
+
+export type LabelPrice = { amount: string; type: PriceType; selected: boolean };
+
+/**
+ * What the API read on a label. `interpreter` is LOCAL only when the device
+ * parsed the text itself because the API could not answer; the API never
+ * sends it.
+ */
+export type LabelReading = {
+  kind: LabelKind;
+  interpreter: 'LLM' | 'RULES' | 'LOCAL';
+  interpreterVersion: string;
+  confidence: Confidence;
+  prices: LabelPrice[];
+  unitPrice?: { amount: string; unit: 'KG' | 'L' | 'UNIT' };
+  product?: {
+    name?: string;
+    brand?: string;
+    packageContent?: { quantity: string; unit: string };
+  };
+  gtin?: string;
+  priceConsistency: Check;
+  productMatch?: Check;
+  warnings: LabelWarning[];
+};
+
+/**
+ * The API can be asleep (the free host stops after a while idle and takes tens
+ * of seconds to wake): past this, the shopper gets the local reading instead of
+ * waiting at the shelf.
+ */
+export const LABEL_READING_TIMEOUT_MS = 8_000;
+
+const MAX_LINES = 60;
+const MAX_TEXT = 200;
+const MAX_COORDINATE = 10_000;
+
+const clamp = (value: number, min: number) =>
+  Math.min(MAX_COORDINATE, Math.max(min, Math.round(value)));
+
+/** Shapes OCR lines into what the API accepts, dropping blank ones. */
+export function prepareLines(lines: readonly LabelLine[]): LabelLine[] {
+  return lines
+    .map((line) => ({
+      text: line.text.trim().slice(0, MAX_TEXT),
+      box: {
+        left: clamp(line.box.left, 0),
+        top: clamp(line.box.top, 0),
+        width: clamp(line.box.width, 1),
+        height: clamp(line.box.height, 1),
+      },
+    }))
+    .filter((line) => line.text.length > 0)
+    .slice(0, MAX_LINES);
+}
+
+/** Network trouble, a slow or failing API, or one without the endpoint yet. */
+function canReadLocally(error: unknown): boolean {
+  const failure = classifyRequestError(error);
+
+  if (failure.kind === 'timeout' || failure.kind === 'network') return true;
+  if (failure.kind !== 'http') return false;
+
+  return failure.status === 404 || failure.status >= 500;
+}
+
+/**
+ * Asks the API to read a label, and reads it on the device when the API
+ * cannot answer in time. A request the API refuses (400) or a lapsed session
+ * (401) is not hidden behind the local reading: those are errors to surface.
+ */
+export async function readLabel(
+  request: LabelReadingRequest,
+  options: { signal?: AbortSignal } = {},
+): Promise<LabelReading> {
+  const lines = prepareLines(request.lines);
+
+  if (lines.length === 0) return parseLabelLocally(request.kind, lines);
+
+  const send = async (body: LabelReadingRequest) => {
+    const { data } = await api.post<LabelReading>(
+      '/api/capture/label-readings',
+      body,
+      { timeout: LABEL_READING_TIMEOUT_MS, signal: options.signal },
+    );
+
+    return data;
+  };
+
+  try {
+    return await send({ ...request, lines });
+  } catch (error) {
+    // The scanned product was retired while the shopper held it: the label
+    // can still be read, just without checking it against the catalog.
+    if (request.context?.skuId && requestErrorCode(error) === 'SKU_NOT_FOUND') {
+      try {
+        return await send({ ...request, lines, context: undefined });
+      } catch (retryError) {
+        if (canReadLocally(retryError)) {
+          return parseLabelLocally(request.kind, lines);
+        }
+
+        throw retryError;
+      }
+    }
+
+    if (canReadLocally(error)) return parseLabelLocally(request.kind, lines);
+
+    throw error;
+  }
+}

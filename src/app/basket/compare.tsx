@@ -1,4 +1,4 @@
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -31,6 +31,7 @@ import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { parseDecimalInput } from '@/utils/format/number';
 import { getUnitPrice, type UnitPrice } from '@/utils/pricing/unitPrice';
+import { goBack } from '@/utils/navigation/goBack';
 
 const BASKET_ID = 'basket';
 
@@ -68,7 +69,6 @@ function observedLabel(isoDate: string): string {
 }
 
 export default function CompareScreen() {
-  const router = useRouter();
   const { itemId } = useLocalSearchParams<{ itemId?: string }>();
   const [session, setSession] = useState<ShoppingSession | null>(null);
   const [alternatives, setAlternatives] = useState<ComparisonAlternative[]>([]);
@@ -259,7 +259,9 @@ export default function CompareScreen() {
           : undefined,
       });
 
-      router.back();
+      // The swap is done, so the answer belongs in the cart, whether or not
+      // this screen was reached from it.
+      goBack('/basket');
     } catch (error) {
       setSubstituteError(
         describeRequestError(error, {
@@ -278,7 +280,7 @@ export default function CompareScreen() {
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <EntryHeader
-        onBack={() => router.back()}
+        onBack={() => goBack('/basket')}
         subtitle="descubra qual produto compensa mais por medida"
         title="Comparador inteligente"
       />

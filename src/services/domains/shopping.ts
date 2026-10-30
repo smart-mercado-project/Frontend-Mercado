@@ -3,6 +3,18 @@ import type { Quantity } from '@/services/domains/catalog';
 
 export type ShoppingSessionStatus = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
 
+/** How a line's identity (name, brand, contents) was filled in. */
+export type EntryMethod =
+  | 'MANUAL'
+  | 'BARCODE'
+  | 'CATALOG_SEARCH'
+  | 'HISTORY'
+  | 'SHELF_LABEL'
+  | 'PRODUCE_SIGN';
+
+/** How a line's price was filled in: typed, or read from a label or sign. */
+export type CartPriceSource = 'MANUAL' | 'SHELF_LABEL' | 'PRODUCE_SIGN';
+
 /** Price per kilo or litre, when the server can derive one. */
 export type ComparablePrice = { amount: string; unit: string };
 
@@ -30,6 +42,9 @@ export type CartItem = {
   unit: string;
   priceAmount: string;
   priceUnit?: string;
+  /** Absent from an API that predates them. */
+  entryMethod?: EntryMethod;
+  priceSource?: CartPriceSource;
   lineTotal: string;
   comparablePrice?: ComparablePrice;
   source?: CartItemSource;
@@ -74,9 +89,18 @@ export type AddCartItemInput = {
   unit: string;
   priceAmount: string;
   priceUnit?: string;
+  /**
+   * Required here, although the API defaults both to MANUAL, so that no way
+   * into the basket can forget to say how it filled the line in.
+   */
+  entryMethod: EntryMethod;
+  priceSource: CartPriceSource;
 };
 
-/** Absent fields stay unchanged, which is how the API defines the patch. */
+/**
+ * Absent fields stay unchanged, which is how the API defines the patch. A new
+ * price without `priceSource` is recorded as the shopper's correction.
+ */
 export type UpdateCartItemInput = Partial<
   Pick<
     AddCartItemInput,
@@ -88,6 +112,7 @@ export type UpdateCartItemInput = Partial<
     | 'unit'
     | 'priceAmount'
     | 'priceUnit'
+    | 'priceSource'
   >
 >;
 
@@ -100,12 +125,20 @@ export async function getActiveSession(): Promise<ShoppingSession | null> {
   return data ?? null;
 }
 
+export type StartSessionInput = {
+  budgetAmount?: string;
+  /** Copies the list into the trip's checklist, which the API snapshots. */
+  shoppingListId?: string;
+};
+
+/** Answers 409 ACTIVE_SHOPPING_SESSION_EXISTS when a trip is already open. */
 export async function startSession(
-  budgetAmount?: string,
+  input: StartSessionInput = {},
 ): Promise<ShoppingSession> {
-  const { data } = await api.post<ShoppingSession>('/api/shopping-sessions', {
-    budgetAmount,
-  });
+  const { data } = await api.post<ShoppingSession>(
+    '/api/shopping-sessions',
+    input,
+  );
 
   return data;
 }
@@ -123,11 +156,16 @@ export async function updateBudget(
   return data;
 }
 
+/**
+ * Every cart change answers with the whole session, recalculated, rather than
+ * the line that changed: the totals are the server's to compute, and a line
+ * alone could not carry them.
+ */
 export async function addCartItem(
   sessionId: string,
   input: AddCartItemInput,
-): Promise<CartItem> {
-  const { data } = await api.post<CartItem>(
+): Promise<ShoppingSession> {
+  const { data } = await api.post<ShoppingSession>(
     `/api/shopping-sessions/${sessionId}/cart-items`,
     input,
   );
@@ -139,8 +177,8 @@ export async function updateCartItem(
   sessionId: string,
   itemId: string,
   input: UpdateCartItemInput,
-): Promise<CartItem> {
-  const { data } = await api.patch<CartItem>(
+): Promise<ShoppingSession> {
+  const { data } = await api.patch<ShoppingSession>(
     `/api/shopping-sessions/${sessionId}/cart-items/${itemId}`,
     input,
   );

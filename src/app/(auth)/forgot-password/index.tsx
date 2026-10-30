@@ -16,6 +16,7 @@ import { requestRecoveryCode } from '@/services/domains/passwordRecovery';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import { getRequestErrorMessage } from '@/utils/errors/getRequestErrorMessage';
+import { goBack } from '@/utils/navigation/goBack';
 import {
   recoveryEmailSchema,
   type RecoveryEmailForm,
@@ -39,7 +40,7 @@ export default function ForgotPasswordEmailScreen() {
     try {
       await requestRecoveryCode({ email });
       router.push({
-        pathname: '/(auth)/forgot-password/code',
+        pathname: '/(auth)/forgot-password/reset',
         params: { email },
       });
     } catch (error) {
@@ -62,7 +63,7 @@ export default function ForgotPasswordEmailScreen() {
       footer={
         <RecoveryFooterLink
           actionLabel="Voltar ao Login"
-          onPress={() => router.back()}
+          onPress={() => goBack('/login')}
           question="Lembrou sua senha?"
         />
       }
@@ -81,7 +82,7 @@ export default function ForgotPasswordEmailScreen() {
             label="E-MAIL CADASTRADO"
             onBlur={onBlur}
             onChangeText={onChange}
-            onSubmitEditing={submit}
+            onSubmitEditing={() => void submit()}
             placeholder="voce@email.com"
             returnKeyType="send"
             textContentType="emailAddress"
@@ -97,8 +98,8 @@ export default function ForgotPasswordEmailScreen() {
           size={18}
         />
         <Text style={styles.noticeText}>
-          Enviaremos um código temporário de 6 dígitos para validar a posse da
-          sua conta e permitir a redefinição da senha.
+          Enviaremos um código temporário para o seu e-mail. Cole esse código na
+          próxima tela junto com a nova senha.
         </Text>
       </View>
 
@@ -111,7 +112,7 @@ export default function ForgotPasswordEmailScreen() {
       <Button
         fullWidth
         loading={isSubmitting}
-        onPress={submit}
+        onPress={() => void submit()}
         size="large"
         title="Enviar código de recuperação"
         variant="accent"
@@ -139,7 +140,7 @@ const styles = StyleSheet.create({
     lineHeight: typography.lineHeight.bodySmall,
   },
   error: {
-    color: colors.status.danger,
+    color: colors.inverse.danger,
     fontFamily: typography.family.body,
     fontSize: typography.size.bodySmall,
   },

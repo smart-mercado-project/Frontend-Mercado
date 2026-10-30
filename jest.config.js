@@ -3,7 +3,11 @@ const expoPreset = require('jest-expo/jest-preset');
 /** @type {import('jest').Config} */
 module.exports = {
   ...expoPreset,
-  setupFiles: [...(expoPreset.setupFiles ?? []), '<rootDir>/jest.env.js'],
+  setupFiles: [
+    ...(expoPreset.setupFiles ?? []),
+    '<rootDir>/jest.env.js',
+    '<rootDir>/jest.setup.js',
+  ],
   transform: {
     // Jest matches these in insertion order, and the preset's asset patterns
     // also cover .svg. This entry has to come first, or an icon resolves to an

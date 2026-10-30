@@ -1,23 +1,45 @@
 services:
   app:
-    build:
-      context: ..
-      dockerfile: .devcontainer/Dockerfile
+    image: mercado-mobile-devcontainer
+    pull_policy: never
     init: true
     command: sleep infinity
     working_dir: /workspace
     environment:
-      ADB_SERVER_SOCKET: tcp:host.docker.internal:5038
+      # Where the host sees Metro, so the phone can be pointed at it.
+      METRO_HOST_PORT: ${METRO_PORT:-8081}
     extra_hosts:
       - host.docker.internal:host-gateway
     ports:
+      # A fixed port, so the phone always finds Metro; set METRO_PORT when 8081
+      # is taken on the host.
       - target: 8081
-        published: '8080-8099'
+        published: ${METRO_PORT:-8081}
         host_ip: 127.0.0.1
         protocol: tcp
     volumes:
       - ..:/workspace:cached
       - node_modules:/workspace/node_modules
+      # Seeded from the image on first use (tools and licenses), then grows
+      # with the SDK packages a build needs; survives image rebuilds.
+      - android_sdk:/opt/android-sdk
+      - gradle_cache:/home/node/.gradle
+
+  # On a Linux host, lets the app container reach the host's ADB server, which
+  # owns the USB phone, without exposing it to the network. On Docker Desktop it
+  # exits at once: containers reach the host directly there.
+  # See .devcontainer/adb/bridge.mjs.
+  adb-bridge:
+    image: mercado-mobile-devcontainer
+    pull_policy: never
+    init: true
+    network_mode: host
+    restart: on-failure
+    command: node /bridge/bridge.mjs
+    volumes:
+      - ./adb:/bridge:ro
 
 volumes:
   node_modules:
+  android_sdk:
+  gradle_cache:

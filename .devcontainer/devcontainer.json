@@ -5,6 +5,7 @@
   "workspaceFolder": "/workspace",
   "remoteUser": "node",
   "shutdownAction": "stopCompose",
+  "initializeCommand": "docker build -t mercado-mobile-devcontainer .devcontainer && (adb start-server || echo ADB is not installed on this computer: npm run dev explains what to install.)",
   "postCreateCommand": "npm ci && (test -f .env || cp .env.example .env)",
   "customizations": {
     "vscode": {

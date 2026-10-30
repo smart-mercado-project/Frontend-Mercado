@@ -21,7 +21,7 @@ const RAISE = 20;
 const ACTION_SIZE = 56;
 
 type SideTab = {
-  /** Route name inside the tabs group, which is what the navigator knows. */
+  /** Route name inside the tabs group; the bar looks its key up in state. */
   name: string;
   label: string;
   icon: FC<SvgProps>;
@@ -35,7 +35,8 @@ const SIDE_TABS: readonly [SideTab, SideTab] = [
 /** What this bar needs of the navigator, which the Tabs layout hands it. */
 export type MercadoTabBarProps = {
   state: { index: number; routes: { key: string; name: string }[] };
-  navigation: { navigate: (name: string) => void };
+  /** Takes the route's key, not its name. */
+  navigateToTab: (routeKey: string) => void;
 };
 
 /**
@@ -46,10 +47,15 @@ export type MercadoTabBarProps = {
  * The tabs move through the navigator rather than through a path, so each one
  * returns to where that tab was left.
  */
-export function MercadoTabBar({ state, navigation }: MercadoTabBarProps) {
+export function MercadoTabBar({ state, navigateToTab }: MercadoTabBarProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const current = state.routes[state.index]?.name;
+
+  const goTo = (name: string) => {
+    const route = state.routes.find((r) => r.name === name);
+    if (route) navigateToTab(route.key);
+  };
 
   return (
     <View style={[styles.wrapper, { paddingBottom: insets.bottom }]}>
@@ -63,7 +69,7 @@ export function MercadoTabBar({ state, navigation }: MercadoTabBarProps) {
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               key={name}
-              onPress={() => navigation.navigate(name)}
+              onPress={() => goTo(name)}
               style={({ pressed }) => [
                 styles.tab,
                 !active && styles.inactive,

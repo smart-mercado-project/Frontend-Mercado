@@ -9,6 +9,7 @@ import { SkuSummaryCard } from '@/components/ui/basket/SkuSummaryCard';
 import { UnitPicker } from '@/components/ui/basket/UnitPicker';
 import { UnitPricePanel } from '@/components/ui/basket/UnitPricePanel';
 import type { CatalogSku } from '@/services/domains/catalog';
+import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
 import {
   UNIT_CODES,
   type MeasurementUnit,
@@ -69,6 +70,19 @@ export function draftFromSku(sku: CatalogSku): CartItemDraft {
   };
 }
 
+/** Identity and the most recent historical price, ready for shopper review. */
+export function draftFromHistoryEntry(entry: ItemHistoryEntry): CartItemDraft {
+  return {
+    ...EMPTY_DRAFT,
+    name: entry.name,
+    brand: entry.brand ?? '',
+    variant: entry.variant ?? '',
+    packageQuantity: formatStoredDecimal(entry.packageContent?.quantity),
+    packageUnit: entry.packageContent?.unit ?? '',
+    priceAmount: priceForDisplay(entry.lastPrice.amount),
+  };
+}
+
 /** Everything from a line already in the cart, for editing it. */
 export function draftFromCartItem(item: CartItem): CartItemDraft {
   return {
@@ -84,8 +98,10 @@ export function draftFromCartItem(item: CartItem): CartItemDraft {
 }
 
 export type CartItemFormHandle = {
-  /** Replaces the identity fields, leaving the typed price untouched. */
+  /** Replaces identity and applies a supplied historical price when present. */
   fillIdentity: (draft: CartItemDraft) => void;
+  /** Puts a price chosen elsewhere, such as from a label reading, in the field. */
+  setPrice: (price: string) => void;
 };
 
 type CartItemFormProps = {
@@ -99,6 +115,8 @@ type CartItemFormProps = {
   /** Hides the catalog card when the form edits a line already in the cart. */
   showSummary?: boolean;
   onSubmit: (values: CartItemValues) => void;
+  /** Follows the price field, for a caller that shows what it matches. */
+  onPriceChange?: (price: string) => void;
   ref?: Ref<CartItemFormHandle>;
 };
 
@@ -111,6 +129,7 @@ export function CartItemForm({
   submitLabel = 'Adicionar ao carrinho',
   showSummary = true,
   onSubmit,
+  onPriceChange,
   ref,
 }: CartItemFormProps) {
   const {
@@ -131,6 +150,13 @@ export function CartItemForm({
       setValue('variant', next.variant);
       setValue('packageQuantity', next.packageQuantity);
       setValue('packageUnit', next.packageUnit);
+      if (next.priceAmount) {
+        setValue('priceAmount', next.priceAmount);
+      }
+    },
+    setPrice: (price) => {
+      setValue('priceAmount', price, { shouldValidate: true });
+      onPriceChange?.(price);
     },
   }));
 
@@ -316,7 +342,10 @@ export function CartItemForm({
               keyboardType="decimal-pad"
               label="Preço por embalagem (R$) *"
               onBlur={onBlur}
-              onChangeText={onChange}
+              onChangeText={(text) => {
+                onChange(text);
+                onPriceChange?.(text);
+              }}
               placeholder="0,00"
               prefix="R$"
               returnKeyType="done"
@@ -338,7 +367,7 @@ export function CartItemForm({
         accessibilityRole="button"
         accessibilityState={{ busy: submitting, disabled: submitting }}
         disabled={submitting}
-        onPress={handleSubmit(onSubmit)}
+        onPress={() => void handleSubmit(onSubmit)()}
         style={({ pressed }) => [
           styles.primaryAction,
           pressed && styles.pressed,

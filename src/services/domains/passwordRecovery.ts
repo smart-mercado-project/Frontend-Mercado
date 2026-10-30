@@ -1,18 +1,8 @@
 import { api } from '@/services/http/api';
 
-/**
- * ponytail: the backend routes below do not exist yet (confirmed 2026-10-02),
- * so every call short-circuits through a delay while STUBBED is true. Flip it
- * to false once /auth/password/* is live and confirm the paths and payloads.
- */
-const STUBBED = true;
-const STUB_DELAY_MS = 700;
-
-const delay = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
+const BASE = '/api/authentication';
 
 export type RequestRecoveryCodeInput = { email: string };
-export type VerifyRecoveryCodeInput = { email: string; code: string };
 export type ResetPasswordInput = {
   email: string;
   code: string;
@@ -20,32 +10,27 @@ export type ResetPasswordInput = {
 };
 
 /**
- * EF004-01: the response is intentionally neutral, so an unregistered email
- * must not be distinguishable from a registered one.
+ * EF004-01: the API answers the same whether or not the address is
+ * registered, so an unknown email is indistinguishable from a known one.
  */
 export async function requestRecoveryCode({
   email,
 }: RequestRecoveryCodeInput): Promise<void> {
-  if (STUBBED) return delay(STUB_DELAY_MS);
-
-  await api.post('/auth/password/forgot', { email });
+  await api.post(`${BASE}/forgot-password`, { email: email.trim() });
 }
 
-export async function verifyRecoveryCode({
-  email,
-  code,
-}: VerifyRecoveryCodeInput): Promise<void> {
-  if (STUBBED) return delay(STUB_DELAY_MS);
-
-  await api.post('/auth/password/verify-code', { email, code });
-}
-
+/**
+ * There is no step between asking for a code and spending it: the API mails a
+ * token and takes it back here, so this one call is what makes a recovery
+ * succeed or fail. The code the shopper pasted is forwarded as that token; if
+ * the backend ever moves to a six-digit code, only this mapping changes.
+ */
 export async function resetPassword({
-  email,
   code,
   password,
 }: ResetPasswordInput): Promise<void> {
-  if (STUBBED) return delay(STUB_DELAY_MS);
-
-  await api.post('/auth/password/reset', { email, code, password });
+  await api.post(`${BASE}/reset-password`, {
+    token: code,
+    newPassword: password,
+  });
 }

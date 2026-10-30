@@ -5,7 +5,7 @@ import {
   Text,
   TextInput,
   View,
-  type TextInput as TextInputRef,
+  type TextInputInstance,
 } from 'react-native';
 
 import { colors } from '@/theme/colors';
@@ -28,7 +28,7 @@ export function SignUpCodeInput({
   errorMessage,
   editable = true,
 }: SignUpCodeInputProps) {
-  const inputRef = useRef<TextInputRef>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const digits = Array.from({ length }, (_, index) => value[index] ?? '');
   const activeIndex = Math.min(value.length, length - 1);
 
@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
     borderColor: colors.gold.champagne,
     borderWidth: borderWidths.medium,
   },
-  boxError: { borderColor: colors.status.danger },
+  boxError: { borderColor: colors.inverse.danger },
   digit: {
     color: colors.surface.canvas,
     fontFamily: typography.family.display,
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
     width: 1,
   },
   error: {
-    color: colors.status.danger,
+    color: colors.inverse.danger,
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
     textAlign: 'center',
