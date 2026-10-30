@@ -1,14 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
-import {
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '@/theme/colors';
@@ -44,23 +37,21 @@ export function AuthLayout({ children, footer }: AuthLayoutProps) {
         ))}
       </View>
       <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.safeArea}
+        {/* Scrolls the focused field above the keyboard on both platforms,
+            where Android no longer resizes an edge-to-edge window. */}
+        <KeyboardAwareScrollView
+          bottomOffset={spacing['2xl']}
+          bounces={false}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
-          <ScrollView
-            bounces={false}
-            contentContainerStyle={styles.content}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            <AuthHero />
-            <View style={styles.card}>
-              <View style={styles.cardBody}>{children}</View>
-              <Text style={styles.footer}>{footer}</Text>
-            </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
+          <AuthHero />
+          <View style={styles.card}>
+            <View style={styles.cardBody}>{children}</View>
+            <Text style={styles.footer}>{footer}</Text>
+          </View>
+        </KeyboardAwareScrollView>
       </SafeAreaView>
     </View>
   );

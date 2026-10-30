@@ -3,11 +3,11 @@ import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -278,14 +278,20 @@ export default function CompareScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
+    <SafeAreaView
+      // The header paints the top; the page's own colour runs under the
+      // navigation bar.
+      edges={['bottom']}
+      style={styles.screen}
+    >
       <EntryHeader
         onBack={() => goBack('/basket')}
         subtitle="descubra qual produto compensa mais por medida"
         title="Comparador inteligente"
       />
 
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={spacing['2xl']}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -379,7 +385,7 @@ export default function CompareScreen() {
             </Text>
           </>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }
