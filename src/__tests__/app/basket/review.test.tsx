@@ -4,9 +4,11 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AxiosError, AxiosHeaders } from 'axios';
 
 import ReviewScreen from '@/app/basket/review';
+import { homeActiveSessionKey } from '@/services/domains/homeQueries';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 import type {
   PurchaseResponse,
@@ -16,6 +18,8 @@ import { api } from '@/services/http/api';
 
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
+const mockPush = jest.fn();
+const mockCanGoBack = jest.fn(() => true);
 
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
@@ -25,7 +29,13 @@ jest.mock('expo-router', () => {
     // effect the way the first focus would.
     useFocusEffect: (effect: () => void | (() => void)) =>
       useEffect(effect, [effect]),
-    useRouter: () => ({ back: mockBack, replace: mockReplace }),
+    useRouter: () => ({ back: mockBack, push: mockPush, replace: mockReplace }),
+    // goBack reaches for the global router.
+    router: {
+      back: () => mockBack(),
+      canGoBack: () => mockCanGoBack(),
+      replace: (href: unknown) => mockReplace(href),
+    },
   };
 });
 
@@ -102,10 +112,19 @@ function conflict(code: string) {
   });
 }
 
+let queryClient: QueryClient;
+
 async function renderReview(loaded: ShoppingSession | null = session()) {
   mockApi.get.mockResolvedValue({ data: loaded });
+  queryClient = new QueryClient({
+    defaultOptions: { queries: { gcTime: Infinity, retry: false } },
+  });
 
-  await render(<ReviewScreen />);
+  await render(
+    <QueryClientProvider client={queryClient}>
+      <ReviewScreen />
+    </QueryClientProvider>,
+  );
 }
 
 const finishButton = () => screen.getByLabelText('Finalizar compra');
@@ -113,6 +132,7 @@ const finishButton = () => screen.getByLabelText('Finalizar compra');
 describe('ReviewScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCanGoBack.mockReturnValue(true);
     mockUnits.mockResolvedValue([
       { code: 'PACKAGE', symbol: 'pct', dimension: 'PACKAGE_COUNT' },
     ]);
@@ -156,6 +176,29 @@ describe('ReviewScreen', () => {
     await fireEvent.press(await screen.findByText('Voltar ao carrinho'));
 
     expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('reaches the cart even when nothing is behind the screen', async () => {
+    mockCanGoBack.mockReturnValue(false);
+    await renderReview();
+
+    await fireEvent.press(await screen.findByText('Voltar ao carrinho'));
+
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith('/basket');
+  });
+
+  it('tells the home screen the purchase is no longer in progress', async () => {
+    mockApi.post.mockResolvedValue({ status: 201, data: purchase });
+    await renderReview();
+    queryClient.setQueryData(homeActiveSessionKey, session());
+    await screen.findByText('Arroz agulhinha');
+
+    await fireEvent.press(finishButton());
+
+    await waitFor(() =>
+      expect(queryClient.getQueryData(homeActiveSessionKey)).toBeNull(),
+    );
   });
 
   it('disables the button and sends once while finishing', async () => {
@@ -268,10 +311,11 @@ describe('ReviewScreen', () => {
   });
 
   it('offers to retry when the purchase fails to load', async () => {
+    // A one-off rejection wins over the answer renderReview sets up.
     mockApi.get.mockRejectedValueOnce(
       new AxiosError('Network Error', 'ERR_NETWORK', undefined, {}),
     );
-    await render(<ReviewScreen />);
+    await renderReview();
 
     expect(await screen.findByText(/Sem conexão com o servidor/)).toBeTruthy();
 
@@ -279,5 +323,96 @@ describe('ReviewScreen', () => {
     await fireEvent.press(screen.getByLabelText('Tentar novamente'));
 
     expect(await screen.findByText('Arroz agulhinha')).toBeTruthy();
+  });
+
+  describe('with the list the purchase started from', () => {
+    const fromList = () =>
+      session({
+        shoppingListName: 'Compras da semana',
+        items: [{ ...session().items[0], sessionListItemId: 'plan-rice' }],
+        checklist: [
+          {
+            id: 'plan-rice',
+            name: 'Arroz agulhinha',
+            plannedQuantity: '1.000000',
+            plannedUnit: 'PACKAGE',
+            status: 'PENDING',
+            activeCartItemIds: ['line-1'],
+          },
+          {
+            id: 'plan-soap',
+            name: 'Sabão em pó',
+            plannedQuantity: '1.000000',
+            plannedUnit: 'PACKAGE',
+            status: 'PENDING',
+            activeCartItemIds: [],
+          },
+          {
+            id: 'plan-milk',
+            name: 'Leite',
+            plannedQuantity: '1.000000',
+            plannedUnit: 'PACKAGE',
+            status: 'SKIPPED',
+            activeCartItemIds: [],
+          },
+        ],
+      });
+
+    it('says how much of the list is in the cart and what was left out', async () => {
+      await renderReview(fromList());
+
+      expect(
+        await screen.findByText('1 de 2 itens da lista no carrinho'),
+      ).toBeTruthy();
+      expect(screen.getByText('Ficaram de fora')).toBeTruthy();
+      expect(screen.getByText('Sabão em pó')).toBeTruthy();
+      expect(screen.queryByText('Leite')).toBeNull();
+      expect(finishButton()).toBeTruthy();
+    });
+
+    it('goes back to pick up an item left out', async () => {
+      await renderReview(fromList());
+
+      await fireEvent.press(
+        await screen.findByLabelText('Pegar agora: Sabão em pó'),
+      );
+
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: '/basket/add-item',
+        params: { listItem: 'plan-soap' },
+      });
+    });
+
+    it('keeps a long list of what was left out short until asked', async () => {
+      const many = Array.from({ length: 100 }, (_, index) => ({
+        id: `plan-${index}`,
+        name: `Item ${index + 1}`,
+        plannedQuantity: '1.000000',
+        plannedUnit: 'PACKAGE',
+        status: 'PENDING' as const,
+        activeCartItemIds: [],
+      }));
+
+      await renderReview(session({ checklist: many }));
+
+      expect(await screen.findByText('Item 3')).toBeTruthy();
+      expect(screen.queryByText('Item 4')).toBeNull();
+      expect(finishButton()).toBeTruthy();
+
+      await fireEvent.press(screen.getByText('Ver todos os 100 itens'));
+
+      expect(screen.getByText('Item 100')).toBeTruthy();
+
+      await fireEvent.press(screen.getByText('Ver menos'));
+
+      expect(screen.queryByText('Item 4')).toBeNull();
+    });
+
+    it('says nothing of a list when the purchase has none', async () => {
+      await renderReview();
+      await screen.findByText('Arroz agulhinha');
+
+      expect(screen.queryByText('Sua lista')).toBeNull();
+    });
   });
 });

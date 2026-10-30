@@ -1,7 +1,7 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Redirect, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PurchaseResultSummary } from '@/components/ui/basket';
@@ -87,16 +87,6 @@ export default function CompletedScreen() {
             title="Voltar ao início"
             variant="accent"
           />
-
-          {/* TODO(#50): open the receipt for params.purchaseId through GET /api/purchases/{purchaseId} once the history screens exist. */}
-          <Pressable
-            accessibilityRole="link"
-            accessibilityState={{ disabled: true }}
-            disabled
-            style={styles.disabled}
-          >
-            <Text style={styles.receipt}>Ver recibo</Text>
-          </Pressable>
         </ScrollView>
       </SafeAreaView>
     </>
@@ -110,7 +100,8 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     paddingBottom: spacing['3xl'],
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing['4xl'],
+    // Lower on the screen, where the eye lands after the tap that finished.
+    paddingTop: spacing['4xl'] + spacing['3xl'] * 2,
   },
   ring: {
     alignItems: 'center',
@@ -138,12 +129,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   home: { marginTop: spacing.lg },
-  receipt: {
-    color: colors.gold.champagne,
-    fontFamily: typography.family.display,
-    fontSize: typography.size.meta,
-    fontWeight: typography.weight.heavy,
-    textDecorationLine: 'underline',
-  },
-  disabled: { opacity: 0.5 },
 });

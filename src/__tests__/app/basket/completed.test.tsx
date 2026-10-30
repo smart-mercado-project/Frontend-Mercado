@@ -83,11 +83,9 @@ describe('CompletedScreen', () => {
     expect(mockReplace).toHaveBeenCalledWith('/home');
   });
 
-  it('keeps the receipt link disabled until history exists', async () => {
+  it('offers only the way home, with no receipt to open yet', async () => {
     await render(<CompletedScreen />);
 
-    expect(
-      screen.getByRole('link', { name: 'Ver recibo' }).props.accessibilityState,
-    ).toMatchObject({ disabled: true });
+    expect(screen.queryByText('Ver recibo')).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { isAxiosError } from 'axios';
+import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import {
@@ -15,6 +15,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { EntryHeader, PurchaseTotalCard } from '@/components/ui/basket';
 import { Button } from '@/components/ui/shared';
 import {
+  homeActiveSessionKey,
+  homeRecentPurchasesKey,
+} from '@/services/domains/homeQueries';
+import {
   listMeasurementUnits,
   type MeasurementUnit,
 } from '@/services/domains/referenceData';
@@ -26,9 +30,18 @@ import {
   type ShoppingSession,
 } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
-import { borderWidths, shadows, spacing, typography } from '@/theme/tokens';
+import {
+  borderWidths,
+  radii,
+  shadows,
+  spacing,
+  typography,
+} from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
+import { requestErrorCode } from '@/utils/errors/requestErrorCode';
 import { formatCurrencyBRL, formatStoredDecimal } from '@/utils/format/number';
+import { goBack } from '@/utils/navigation/goBack';
+import { checklistProgress, leftOut } from '@/utils/shopping/checklist';
 
 const CONFLICT_MESSAGES: Record<
   Exclude<CompleteSessionConflict, 'SHOPPING_SESSION_NOT_ACTIVE'>,
@@ -39,11 +52,9 @@ const CONFLICT_MESSAGES: Record<
     'Um item do carrinho não está mais disponível. Volte ao carrinho e ajuste o item.',
 };
 
-/** The conflict code a 409 carries in its body, when it is one we know. */
+/** The conflict code the answer carries, when it is one we know. */
 function conflictOf(error: unknown): CompleteSessionConflict | null {
-  if (!isAxiosError(error) || error.response?.status !== 409) return null;
-
-  const code: unknown = error.response.data?.code;
+  const code = requestErrorCode(error);
 
   return code === 'EMPTY_CART' ||
     code === 'SHOPPING_SESSION_NOT_ACTIVE' ||
@@ -60,8 +71,83 @@ function describeAmount(item: CartItem, units: MeasurementUnit[]): string {
   return `${formatStoredDecimal(item.quantity)} ${symbol}`;
 }
 
+/** Items left out shown before the shopper asks for the rest. */
+const LEFT_OUT_PREVIEW = 3;
+
+/**
+ * The list the purchase started from, at the last moment it can still help:
+ * how much of it is in the cart, and what was left out. Finishing is never
+ * held back by it, so a long list shows its first few and keeps the rest a
+ * tap away rather than between the shopper and the button.
+ */
+function ListReview({
+  session,
+  onPick,
+}: {
+  session: ShoppingSession;
+  onPick: (itemId: string) => void;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const progress = checklistProgress(session);
+
+  if (!progress) return null;
+
+  const missing = leftOut(session);
+  const shown = showAll ? missing : missing.slice(0, LEFT_OUT_PREVIEW);
+  const hidden = missing.length - LEFT_OUT_PREVIEW;
+
+  return (
+    <View style={styles.listReview}>
+      <Text style={styles.eyebrow}>Sua lista</Text>
+      <Text style={styles.listSummary}>
+        {`${progress.inCart} de ${progress.total} ${progress.total === 1 ? 'item' : 'itens'} da lista no carrinho`}
+      </Text>
+      {missing.length > 0 ? (
+        <View style={styles.leftOut}>
+          <Text style={styles.leftOutTitle}>Ficaram de fora</Text>
+          {shown.map((item) => (
+            <View key={item.id} style={styles.leftOutRow}>
+              <Text numberOfLines={1} style={styles.leftOutName}>
+                {item.name}
+              </Text>
+              <Pressable
+                accessibilityLabel={`Pegar agora: ${item.name}`}
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => onPick(item.id)}
+                style={({ pressed }) => [
+                  styles.pickNow,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.pickNowLabel}>Pegar agora</Text>
+              </Pressable>
+            </View>
+          ))}
+          {hidden > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => setShowAll((all) => !all)}
+              style={({ pressed }) => [
+                styles.moreLeftOut,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.moreLeftOutLabel}>
+                {showAll ? 'Ver menos' : `Ver todos os ${missing.length} itens`}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export default function ReviewScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [session, setSession] = useState<ShoppingSession | null>(null);
   const [units, setUnits] = useState<MeasurementUnit[]>([]);
   const [loading, setLoading] = useState(true);
@@ -120,6 +206,10 @@ export default function ReviewScreen() {
     try {
       const purchase = await completeSession(session.id);
 
+      // The trip is over: the home screen must not offer to resume it, and
+      // lists it among the recent purchases instead.
+      queryClient.setQueryData(homeActiveSessionKey, null);
+      void queryClient.invalidateQueries({ queryKey: homeRecentPurchasesKey });
       router.replace({
         pathname: '/basket/completed',
         params: {
@@ -155,9 +245,14 @@ export default function ReviewScreen() {
   const items = session?.items ?? [];
 
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
+    <SafeAreaView
+      // The header paints the top; the page's own colour runs under the
+      // navigation bar.
+      edges={['bottom']}
+      style={styles.screen}
+    >
       <EntryHeader
-        onBack={() => router.back()}
+        onBack={() => goBack('/basket')}
         subtitle="confira antes de fechar"
         title="Revisar e finalizar"
       />
@@ -193,7 +288,16 @@ export default function ReviewScreen() {
               summary={session.summary}
             />
 
-            {/* TODO(backend): the planned-list checklist needs a session started from a shoppingListId, which the API rejects today (SHOPPING_LISTS_NOT_SUPPORTED). */}
+            <ListReview
+              onPick={(itemId) =>
+                router.push({
+                  pathname: '/basket/add-item',
+                  params: { listItem: itemId },
+                })
+              }
+              session={session}
+            />
+
             <View>
               <Text style={styles.eyebrow}>Itens da compra</Text>
               {items.map((item) => (
@@ -241,7 +345,7 @@ export default function ReviewScreen() {
             accessibilityRole="button"
             disabled={finishing}
             hitSlop={8}
-            onPress={() => router.back()}
+            onPress={() => goBack('/basket')}
             style={({ pressed }) => [
               styles.backLink,
               pressed && styles.pressed,
@@ -281,6 +385,60 @@ const styles = StyleSheet.create({
     fontSize: typography.size.caption,
     lineHeight: typography.lineHeight.meta,
     textAlign: 'center',
+  },
+  listReview: { gap: spacing.sm },
+  listSummary: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.body,
+    fontWeight: typography.weight.heavy,
+  },
+  leftOut: {
+    backgroundColor: colors.surface.info,
+    borderColor: colors.border.info,
+    borderRadius: radii.md,
+    borderWidth: borderWidths.thin,
+    gap: spacing.xs,
+    padding: spacing.md,
+  },
+  leftOutTitle: {
+    color: colors.text.label,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.heavy,
+  },
+  leftOutRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.md,
+    justifyContent: 'space-between',
+    minHeight: 44,
+  },
+  leftOutName: {
+    color: colors.text.primary,
+    flex: 1,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.bodySmall,
+  },
+  moreLeftOut: { alignSelf: 'flex-start', paddingVertical: spacing.sm },
+  moreLeftOutLabel: {
+    color: colors.text.label,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.heavy,
+    textDecorationLine: 'underline',
+  },
+  pickNow: {
+    backgroundColor: colors.brand.primary,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  pickNowLabel: {
+    color: colors.text.inverse,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.heavy,
   },
   eyebrow: {
     color: colors.text.label,

@@ -1,8 +1,19 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
+import { AxiosError, AxiosHeaders } from 'axios';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import BasketScreen from '@/app/basket/index';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
-import { getActiveSession } from '@/services/domains/shopping';
+import {
+  getActiveSession,
+  updateChecklistStatus,
+  type ShoppingSession,
+} from '@/services/domains/shopping';
 
 const mockPush = jest.fn();
 
@@ -33,10 +44,12 @@ jest.mock('@/services/domains/shopping', () => ({
   startSession: jest.fn(),
   updateBudget: jest.fn(),
   updateCartItem: jest.fn(),
+  updateChecklistStatus: jest.fn(),
 }));
 
 const mockListMeasurementUnits = jest.mocked(listMeasurementUnits);
 const mockGetActiveSession = jest.mocked(getActiveSession);
+const mockUpdateChecklistStatus = jest.mocked(updateChecklistStatus);
 
 const session = {
   id: 'session-1',
@@ -112,5 +125,146 @@ describe('BasketScreen', () => {
     await fireEvent.press(await screen.findByLabelText('Finalizar compra'));
 
     expect(mockPush).toHaveBeenCalledWith('/basket/review');
+  });
+
+  it('keeps its actions clear of the navigation bar', async () => {
+    mockGetActiveSession.mockResolvedValue(session);
+
+    await render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 360, height: 800 },
+          insets: { top: 30, right: 0, bottom: 24, left: 0 },
+        }}
+      >
+        <BasketScreen />
+      </SafeAreaProvider>,
+    );
+
+    expect(await screen.findByTestId('basket-actions')).toHaveStyle({
+      paddingBottom: 40,
+    });
+  });
+});
+
+describe('BasketScreen with the list the purchase started from', () => {
+  const fromList = {
+    ...session,
+    shoppingListName: 'Compras da semana',
+    items: [
+      {
+        ...(session as ShoppingSession).items[0],
+        id: 'item-1',
+        sessionListItemId: 'coffee',
+      },
+    ],
+    checklist: [
+      {
+        id: 'coffee',
+        name: 'Café torrado',
+        plannedQuantity: '1.000000',
+        plannedUnit: 'PACKAGE',
+        status: 'PENDING',
+        activeCartItemIds: ['item-1'],
+      },
+      {
+        id: 'soap',
+        name: 'Sabão em pó',
+        plannedQuantity: '2.000000',
+        plannedUnit: 'KG',
+        status: 'PENDING',
+        activeCartItemIds: [],
+      },
+    ],
+  } as unknown as ShoppingSession;
+
+  beforeEach(() => {
+    mockListMeasurementUnits.mockResolvedValue([]);
+    mockGetActiveSession.mockResolvedValue(fromList);
+  });
+
+  it('shows how much of the list is picked up, and opens it', async () => {
+    await render(<BasketScreen />);
+
+    await fireEvent.press(
+      await screen.findByLabelText('Lista: 0 de 2 coletados'),
+    );
+
+    expect(screen.getByText('Checklist • Compras da semana')).toBeTruthy();
+    expect(screen.getByText('1 de 2 itens no carrinho')).toBeTruthy();
+    expect(screen.getByText('No carrinho')).toBeTruthy();
+    expect(screen.getByText('Pendente')).toBeTruthy();
+  });
+
+  it('tags the lines bought for the list', async () => {
+    await render(<BasketScreen />);
+
+    expect(await screen.findByText('da lista')).toBeTruthy();
+  });
+
+  it('marks an item at once and keeps what the server answers', async () => {
+    const checked = {
+      ...fromList,
+      checklist: fromList.checklist?.map((item) =>
+        item.id === 'coffee' ? { ...item, status: 'CHECKED' as const } : item,
+      ),
+    };
+    mockUpdateChecklistStatus.mockResolvedValue(checked);
+
+    await render(<BasketScreen />);
+    await fireEvent.press(
+      await screen.findByLabelText('Lista: 0 de 2 coletados'),
+    );
+    await fireEvent.press(screen.getByLabelText('Café torrado: coletado'));
+
+    expect(mockUpdateChecklistStatus).toHaveBeenCalledWith(
+      'session-1',
+      'coffee',
+      'CHECKED',
+    );
+    expect(await screen.findByText('Coletado')).toBeTruthy();
+    expect(screen.getByLabelText('Lista: 1 de 2 coletados')).toBeTruthy();
+  });
+
+  it('puts the mark back and says why when the server refuses it', async () => {
+    mockUpdateChecklistStatus.mockRejectedValue(
+      new AxiosError(
+        'Conflict',
+        'ERR_BAD_REQUEST',
+        undefined,
+        {},
+        {
+          status: 409,
+          statusText: '',
+          headers: {},
+          config: { headers: new AxiosHeaders() },
+          data: { code: 'CHECKLIST_ITEM_HAS_ACTIVE_CART_ITEMS' },
+        },
+      ),
+    );
+
+    await render(<BasketScreen />);
+    await fireEvent.press(
+      await screen.findByLabelText('Lista: 0 de 2 coletados'),
+    );
+    await fireEvent.press(screen.getByLabelText('Não vou levar Sabão em pó'));
+
+    expect(
+      await screen.findByText(/Remova-o do carrinho antes de pular/),
+    ).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('Pulado')).toBeNull());
+  });
+
+  it('opens the add screen bound to the item', async () => {
+    await render(<BasketScreen />);
+    await fireEvent.press(
+      await screen.findByLabelText('Lista: 0 de 2 coletados'),
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar Sabão em pó'));
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/basket/add-item',
+      params: { listItem: 'soap' },
+    });
   });
 });

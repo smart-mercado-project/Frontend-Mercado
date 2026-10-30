@@ -1,7 +1,11 @@
+import Ionicons from '@react-native-vector-icons/ionicons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
 import ChevronRightIcon from '@assets/svg/basket/chevron-right.svg';
 import PlusIcon from '@assets/svg/basket/plus.svg';
@@ -12,6 +16,7 @@ import {
   CartItemEditSheet,
   EntryHeader,
 } from '@/components/ui/basket';
+import { ChecklistSheet } from '@/components/ui/basket/ChecklistSheet';
 import { Skeleton } from '@/components/ui/shared';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 import type { MeasurementUnit } from '@/services/domains/referenceData';
@@ -21,7 +26,10 @@ import {
   startSession,
   updateBudget,
   updateCartItem,
+  updateChecklistStatus,
   type CartItem,
+  type ChecklistItem,
+  type ChecklistStatus,
   type CartSummary,
   type ShoppingSession,
   type UpdateCartItemInput,
@@ -29,10 +37,13 @@ import {
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
+import { requestErrorCode } from '@/utils/errors/requestErrorCode';
+import { checklistProgress } from '@/utils/shopping/checklist';
 import { goBack } from '@/utils/navigation/goBack';
 
 export default function BasketScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [session, setSession] = useState<ShoppingSession | null>(null);
   const [units, setUnits] = useState<MeasurementUnit[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,6 +51,10 @@ export default function BasketScreen() {
   const [errorMessage, setErrorMessage] = useState<string>();
   const [editing, setEditing] = useState<CartItem | null>(null);
   const [budgetOpen, setBudgetOpen] = useState(false);
+  const [checklistOpen, setChecklistOpen] = useState(false);
+  /** The planned item whose mark is on its way to the server. */
+  const [savingChecklistId, setSavingChecklistId] = useState<string>();
+  const [checklistError, setChecklistError] = useState<string>();
 
   /**
    * Every change refetches the session, because the server owns the totals and
@@ -142,6 +157,52 @@ export default function BasketScreen() {
   };
 
   /**
+   * The mark shows at once and the server's answer replaces it; a refusal
+   * puts it back and says why.
+   */
+  const setChecklistStatus = async (
+    item: ChecklistItem,
+    status: ChecklistStatus,
+  ) => {
+    if (!session) return;
+
+    const before = session;
+
+    setChecklistError(undefined);
+    setSavingChecklistId(item.id);
+    setSession({
+      ...session,
+      checklist: session.checklist?.map((entry) =>
+        entry.id === item.id ? { ...entry, status } : entry,
+      ),
+    });
+
+    try {
+      setSession(await updateChecklistStatus(session.id, item.id, status));
+    } catch (error) {
+      setSession(before);
+      setChecklistError(
+        requestErrorCode(error) === 'CHECKLIST_ITEM_HAS_ACTIVE_CART_ITEMS'
+          ? 'Este item já está no carrinho. Remova-o do carrinho antes de pular.'
+          : describeRequestError(error, {
+              fallback: 'Não foi possível atualizar a lista. Tente novamente.',
+            }),
+      );
+    } finally {
+      setSavingChecklistId(undefined);
+    }
+  };
+
+  /** Buys a planned item: the add screen opens bound to it. */
+  const addFor = (item: ChecklistItem) => {
+    setChecklistOpen(false);
+    router.push({
+      pathname: '/basket/add-item',
+      params: { listItem: item.id },
+    });
+  };
+
+  /**
    * A ceiling can be set before the first item, so naming one starts the trip
    * when there is none yet. It is a target, not a commitment: nothing in the
    * cart is blocked by it.
@@ -172,6 +233,7 @@ export default function BasketScreen() {
   };
 
   const items = session?.items ?? [];
+  const progress = session ? checklistProgress(session) : null;
   // Before the first item there is no session, and so no summary to show.
   const summary: CartSummary = session?.summary ?? {
     itemCount: 0,
@@ -180,7 +242,12 @@ export default function BasketScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
+    <SafeAreaView
+      // The header paints the top. At the bottom the action bar runs under
+      // the navigation bar in its own colour; without it, the page does.
+      edges={items.length > 0 ? [] : ['bottom']}
+      style={styles.screen}
+    >
       <EntryHeader
         // Where back leads depends on how the cart was reached, so the
         // label names the move rather than a destination it cannot promise.
@@ -207,6 +274,27 @@ export default function BasketScreen() {
             <Text style={styles.eyebrow}>Carrinho</Text>
             <Text style={styles.title}>Compra atual</Text>
           </View>
+          {progress ? (
+            <Pressable
+              accessibilityHint="Abre o checklist da lista"
+              accessibilityLabel={`Lista: ${progress.checked} de ${progress.total} coletados`}
+              accessibilityRole="button"
+              onPress={() => setChecklistOpen(true)}
+              style={({ pressed }) => [
+                styles.listPill,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                color={colors.brand.primary}
+                name="list-outline"
+                size={16}
+              />
+              <Text style={styles.listPillLabel}>
+                {`Lista ${progress.checked}/${progress.total}`}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {errorMessage ? (
@@ -230,8 +318,9 @@ export default function BasketScreen() {
               <View style={styles.empty}>
                 <Text style={styles.emptyTitle}>Seu carrinho está vazio</Text>
                 <Text style={styles.emptyBody}>
-                  Leia o código de barras, busque pelo nome ou traga os itens de
-                  uma lista pronta.
+                  {progress
+                    ? 'Adicione itens escaneando o código de barras ou consultando seu checklist de compras.'
+                    : 'Leia o código de barras, busque pelo nome ou traga os itens de uma lista pronta.'}
                 </Text>
                 <Pressable
                   accessibilityLabel="Adicionar o primeiro produto"
@@ -248,16 +337,20 @@ export default function BasketScreen() {
                   </Text>
                 </Pressable>
                 <Pressable
-                  accessibilityLabel="Trazer de uma lista"
+                  accessibilityLabel={
+                    progress ? 'Ver checklist' : 'Trazer de uma lista'
+                  }
                   accessibilityRole="button"
-                  onPress={() => router.push('/lists')}
+                  onPress={() =>
+                    progress ? setChecklistOpen(true) : router.push('/lists')
+                  }
                   style={({ pressed }) => [
                     styles.emptyGhost,
                     pressed && styles.pressed,
                   ]}
                 >
                   <Text style={styles.emptyGhostLabel}>
-                    Trazer de uma lista
+                    {progress ? 'Ver checklist' : 'Trazer de uma lista'}
                   </Text>
                 </Pressable>
               </View>
@@ -265,6 +358,7 @@ export default function BasketScreen() {
               items.map((item) => (
                 <CartItemCard
                   busy={busy}
+                  fromList={Boolean(item.sessionListItemId)}
                   item={item}
                   key={item.id}
                   onCompare={() =>
@@ -286,7 +380,13 @@ export default function BasketScreen() {
       {/* Both moves a shopper makes from the cart — one more product, or done
           — stay in reach instead of waiting at the end of a growing list. */}
       {items.length > 0 ? (
-        <View style={styles.actionBar}>
+        <View
+          style={[
+            styles.actionBar,
+            { paddingBottom: spacing.lg + insets.bottom },
+          ]}
+          testID="basket-actions"
+        >
           <Pressable
             accessibilityLabel="Adicionar produto"
             accessibilityRole="button"
@@ -313,6 +413,22 @@ export default function BasketScreen() {
           </Pressable>
         </View>
       ) : null}
+
+      <ChecklistSheet
+        cart={items}
+        checklist={session?.checklist ?? []}
+        errorMessage={checklistError}
+        listName={session?.shoppingListName}
+        onAddFor={addFor}
+        onClose={() => {
+          setChecklistOpen(false);
+          setChecklistError(undefined);
+        }}
+        onSetStatus={(item, status) => void setChecklistStatus(item, status)}
+        savingId={savingChecklistId}
+        units={units}
+        visible={checklistOpen}
+      />
 
       <BudgetSheet
         budgetAmount={session?.budgetAmount}
@@ -344,7 +460,28 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xl,
   },
 
-  heading: { flexDirection: 'row', justifyContent: 'space-between' },
+  heading: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  listPill: {
+    alignItems: 'center',
+    backgroundColor: colors.surface.info,
+    borderColor: colors.border.info,
+    borderRadius: radii.pill,
+    borderWidth: borderWidths.thin,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+  },
+  listPillLabel: {
+    color: colors.brand.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.heavy,
+  },
   eyebrow: {
     color: colors.text.label,
     fontFamily: typography.family.display,
@@ -375,7 +512,10 @@ const styles = StyleSheet.create({
   empty: {
     alignItems: 'center',
     gap: spacing.sm,
-    paddingVertical: spacing['3xl'],
+    // A little lower than the list heading, so the empty state reads as the
+    // middle of the cart rather than a line under its title.
+    paddingBottom: spacing['3xl'],
+    paddingTop: spacing['4xl'] + spacing.lg,
   },
   emptyTitle: {
     color: colors.text.primary,
@@ -420,7 +560,6 @@ const styles = StyleSheet.create({
     borderTopWidth: borderWidths.thin,
     flexDirection: 'row',
     gap: spacing.sm,
-    paddingBottom: spacing.lg,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.md,
   },
