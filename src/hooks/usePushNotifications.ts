@@ -100,7 +100,10 @@ export function usePushNotifications() {
 
   // Bruker trykker på varsel mens appen kjører
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener(openFromNotification);
+    const sub =
+      Notifications.addNotificationResponseReceivedListener(
+        openFromNotification,
+      );
     return () => sub.remove();
   }, [openFromNotification]);
 
