@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "1077759485641",
+    "project_id": "frontend-mercado",
+    "storage_bucket": "frontend-mercado.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1077759485641:android:a9f9af94d869f713660f18",
+        "android_client_info": {
+          "package_name": "com.smartmercado.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAIfUb2_7tc7OO8LSohpgGwNAIYNlDLlYw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1077759485641:android:7319b0b7a361c771660f18",
+        "android_client_info": {
+          "package_name": "com.smartmercado.app.dev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAIfUb2_7tc7OO8LSohpgGwNAIYNlDLlYw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
