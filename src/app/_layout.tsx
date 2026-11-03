@@ -1,5 +1,6 @@
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { DevicePreview } from '@/dev/DevicePreview';
 import { QueryProvider } from '@/providers/QueryProvider';
@@ -22,18 +23,22 @@ export const unstable_settings = { initialRouteName: 'index' };
 export default function RootLayout() {
   return (
     <QueryProvider>
-      <DevicePreview>
-        <StatusBar style="dark" />
-        <SessionGate>
-          <Stack>
-            <Stack.Screen name="index" options={{ headerShown: false }} />
-            <Stack.Screen name="login" options={{ headerShown: false }} />
-            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="basket" options={{ headerShown: false }} />
-          </Stack>
-        </SessionGate>
-      </DevicePreview>
+      {/* Tracks the keyboard frame by frame, so fields and sheets stay above
+          it on Android's edge-to-edge windows as well. */}
+      <KeyboardProvider>
+        <DevicePreview>
+          <StatusBar style="dark" />
+          <SessionGate>
+            <Stack>
+              <Stack.Screen name="index" options={{ headerShown: false }} />
+              <Stack.Screen name="login" options={{ headerShown: false }} />
+              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="basket" options={{ headerShown: false }} />
+            </Stack>
+          </SessionGate>
+        </DevicePreview>
+      </KeyboardProvider>
     </QueryProvider>
   );
 }

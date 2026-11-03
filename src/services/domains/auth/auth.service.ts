@@ -17,6 +17,7 @@ import type {
   LoginPayload,
   RegisterPayload,
   TokenResponse,
+  VerifyRegistrationPayload,
 } from './auth.types';
 
 const AUTH_BASE = '/api/authentication';
@@ -31,12 +32,33 @@ export async function login(payload: LoginPayload): Promise<void> {
   await applyTokens(data);
 }
 
-export async function register(payload: RegisterPayload): Promise<void> {
+/**
+ * Asks the API to mail a 6-digit code (202). No user and no session exist yet:
+ * both come from verifyRegistration.
+ */
+export async function startRegistration(
+  payload: RegisterPayload,
+): Promise<void> {
+  await api.post(`${AUTH_BASE}/register`, payload);
+}
+
+/** Confirms the emailed code: the API creates the user and opens the session (201). */
+export async function verifyRegistration(
+  payload: VerifyRegistrationPayload,
+): Promise<void> {
   const { data } = await api.post<TokenResponse>(
-    `${AUTH_BASE}/register`,
+    `${AUTH_BASE}/register/verify`,
     payload,
   );
-  await applyTokens(data); // 201 já devolve os tokens
+  await applyTokens(data);
+}
+
+/**
+ * Mails a new code for a pending registration. The API answers 202 even when
+ * nothing is pending, so it cannot revive a registration that expired.
+ */
+export async function resendVerificationCode(email: string): Promise<void> {
+  await api.post(`${AUTH_BASE}/register/resend`, { email });
 }
 
 export async function logout(): Promise<void> {

@@ -6,6 +6,7 @@ export { Button } from '@/components/ui/shared/Button';
 export { Card } from '@/components/ui/shared/Card';
 export { CredentialsForm } from '@/components/ui/shared/CredentialsForm';
 export { EmptyState } from '@/components/ui/shared/EmptyState';
+export { FocusedStatusBar } from '@/components/ui/shared/FocusedStatusBar';
 export { SectionHeader } from '@/components/ui/shared/SectionHeader';
 export { Skeleton } from '@/components/ui/shared/Skeleton';
 export { TextInputField } from '@/components/ui/shared/TextInputField';

@@ -24,6 +24,8 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import BarcodeIcon from '@assets/svg/basket/barcode.svg';
 import type { CaptureMode } from '@/components/ui/basket/CaptureDock';
+import { captureCopy } from '@/constants/captureCopy';
+import { createBarcodeGate } from '@/utils/capture/barcodeGate';
 import { colors } from '@/theme/colors';
 import type { Rect as FrameRect, Size } from '@/utils/capture/cropRect';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
@@ -99,6 +101,7 @@ export function BarcodeScannerView({
 }: BarcodeScannerViewProps) {
   const [permission, requestPermission] = useCameraPermissions();
   const lastDetectionRef = useRef<string | null>(null);
+  const gateRef = useRef(createBarcodeGate());
   const cameraRef = useRef<CameraView>(null);
   const [preview, setPreview] = useState<Size | null>(null);
   const labelMode = mode === 'label';
@@ -110,6 +113,11 @@ export function BarcodeScannerView({
 
   const scanningEnabled =
     Boolean(permission?.granted) && !paused && !busy && !labelMode;
+
+  // Each time scanning starts or resumes, the shopper gets a moment to aim.
+  useEffect(() => {
+    if (scanningEnabled) gateRef.current.arm();
+  }, [scanningEnabled]);
 
   useImperativeHandle(ref, () => ({
     takeLabelPhoto: async () => {
@@ -139,6 +147,7 @@ export function BarcodeScannerView({
     const code = data.trim();
 
     if (!code || lastDetectionRef.current === code) return;
+    if (!gateRef.current.accept(code)) return;
 
     lastDetectionRef.current = code;
     onDetected({ data: code, type });
@@ -233,7 +242,6 @@ export function BarcodeScannerView({
               ) : (
                 <BarcodeIcon />
               )}
-              <Text style={styles.reticleLabel}>Enquadre as barras</Text>
             </View>
 
             <View pointerEvents="none" style={styles.scanLine}>
@@ -267,9 +275,9 @@ export function BarcodeScannerView({
       <Text style={styles.hint}>
         {labelMode
           ? busy
-            ? 'Lendo a etiqueta...'
-            : 'Enquadre a etiqueta inteira, com o preço.'
-          : 'Aponte a câmera para a embalagem do produto.'}
+            ? captureCopy.camera.reading
+            : captureCopy.camera.labelHint
+          : captureCopy.camera.barcodeHint}
       </Text>
     </ScannerFrame>
   );
@@ -379,14 +387,6 @@ const styles = StyleSheet.create({
     height: 144,
     justifyContent: 'center',
     width: 224,
-  },
-  reticleLabel: {
-    color: colors.text.inverse,
-    fontFamily: typography.family.display,
-    fontSize: typography.size.label,
-    fontWeight: typography.weight.heavy,
-    letterSpacing: typography.letterSpacing.wide,
-    textTransform: 'uppercase',
   },
   scanLine: {
     position: 'absolute',

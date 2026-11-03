@@ -45,7 +45,7 @@ Etiqueta → camera frames the label → photo
       scanned product        → its quick-add card, price filled in
       code on the label      → that catalog product, price filled in
       anything else          → the full form, filled from the label
-      nothing readable       → "Não consegui ler...", try again
+      nothing readable       → "Não foi possível ler a etiqueta...", try again
 ```
 
 `useLabelReading` holds the steps (`framing`, `processing`, `reading`, `result`, `failed`). One photo
@@ -75,14 +75,26 @@ the shopper types the price.
 
 ## What the shopper sees
 
+Only what helps a decision or fixes a problem is said, in the words of
+`src/constants/captureCopy.ts`. Nothing confirms what the screen already shows, and words of the
+system ("catálogo", "cadastro") stay out.
+
 | Reading | Shown |
 | --- | --- |
-| `HIGH` | The price filled in, "Preço lido da etiqueta" |
-| `MEDIUM` | The price filled in, "Confira o preço lido" |
-| `LOW` | The prices as chips, none chosen |
-| Read on the device | Like `MEDIUM`, "Sem conexão: confira o preço" |
+| `HIGH` | The price filled in, nothing else |
+| `MEDIUM` | The price filled in, "Confira o preço." |
+| `LOW` | The prices as chips, none chosen, "Qual destes é o preço?" |
+| Read on the device | Like `MEDIUM`, "Sem internet: confira o preço." |
 | `PRODUCT_MISMATCH` | "Esta etiqueta parece ser de outro produto. Usar mesmo assim?"; adding waits for that tap |
 | `PRICE_INCONSISTENT`, `MULTIBUY_NOT_APPLIED`, `MEMBER_PRICE_PRESENT` | One sentence each |
+
+## Codes caught on the way to a label
+
+The camera reads barcodes as they come into view, so aiming at a shelf used to catch whatever
+crossed it. A code now counts only after a moment to aim (1 s after scanning starts or resumes) and
+once it stays in view for two readings within 0.6 s (`src/utils/capture/barcodeGate.ts`). A code
+still being looked up when the shopper switches to the label is dropped when it answers, so it
+never takes the screen from the label.
 
 ## How a line records its origin
 

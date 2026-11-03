@@ -1,7 +1,5 @@
 import {
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +8,7 @@ import {
   type ModalProps,
   type ViewProps,
 } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import type { ReactNode } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -57,7 +56,7 @@ export function BottomSheet({
       <View style={styles.overlay}>
         {dismissible ? (
           <Pressable
-            accessibilityLabel="Close panel"
+            accessibilityLabel="Fechar painel"
             accessibilityRole="button"
             onPress={onClose}
             style={styles.backdrop}
@@ -65,10 +64,11 @@ export function BottomSheet({
         ) : (
           <View accessibilityElementsHidden style={styles.backdrop} />
         )}
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.keyboardArea}
-        >
+        {/* A Modal is a window of its own that the keyboard never resizes,
+            so the sheet rises with it here, on both platforms. Only the
+            sheet makes room: a keyboard-aware scroll inside it would make
+            room again, and push the focused field out of sight. */}
+        <KeyboardAvoidingView behavior="padding" style={styles.keyboardArea}>
           <SafeAreaView style={styles.safeArea}>
             <View {...viewProps} style={[styles.sheet, style]}>
               <View style={styles.handle} />
@@ -83,7 +83,7 @@ export function BottomSheet({
                 </View>
                 {dismissible ? (
                   <Pressable
-                    accessibilityLabel="Close"
+                    accessibilityLabel="Fechar"
                     accessibilityRole="button"
                     hitSlop={8}
                     onPress={onClose}
@@ -92,7 +92,7 @@ export function BottomSheet({
                       pressed && styles.pressed,
                     ]}
                   >
-                    <Text style={styles.closeLabel}>Close</Text>
+                    <Text style={styles.closeLabel}>Fechar</Text>
                   </Pressable>
                 ) : null}
               </View>

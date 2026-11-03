@@ -16,12 +16,17 @@ import type { ShoppingSession } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
 import { spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
+import { toPriceField } from '@/utils/format/money';
 import { budgetSchema } from '@/utils/validation/budget.schema';
 
 type StartPurchaseSheetProps = {
   visible: boolean;
   onClose: () => void;
   onStarted: (session: ShoppingSession) => void;
+  /** The shopper's default ceiling, as the API carries it, to start from. */
+  initialBudget?: string;
+  /** Puts the planned lists first, for a trip that starts from one. */
+  listFirst?: boolean;
 };
 
 /**
@@ -79,8 +84,13 @@ export function StartPurchaseSheet({
   visible,
   onClose,
   onStarted,
+  initialBudget,
+  listFirst = false,
 }: StartPurchaseSheetProps) {
-  const [budgetText, setBudgetText] = useState('');
+  // The default ceiling is a suggestion: it fills the field, and the shopper
+  // changes or clears it for this trip only.
+  const startingBudget = initialBudget ? toPriceField(initialBudget) : '';
+  const [budgetText, setBudgetText] = useState(startingBudget);
   const [listId, setListId] = useState<string | null>(null);
   const [budgetError, setBudgetError] = useState<string | undefined>();
 
@@ -98,7 +108,7 @@ export function StartPurchaseSheet({
     : undefined;
 
   function resetForm() {
-    setBudgetText('');
+    setBudgetText(startingBudget);
     setListId(null);
     setBudgetError(undefined);
     start.reset();
@@ -132,6 +142,60 @@ export function StartPurchaseSheet({
     );
   }
 
+  const budgetField = (
+    <TextInputField
+      label="Teto de gastos (R$)"
+      value={budgetText}
+      onChangeText={setBudgetText}
+      keyboardType="decimal-pad"
+      placeholder="300,00"
+      errorMessage={budgetError}
+    />
+  );
+  const listSection = (
+    <View style={styles.stack}>
+      <Text style={styles.sectionLabel}>Lista planejada (opcional)</Text>
+
+      <ListOption
+        label="Sem lista"
+        selected={listId === null}
+        onPress={() => setListId(null)}
+      />
+
+      {lists.isLoading ? (
+        <Text style={styles.caption}>Carregando listas...</Text>
+      ) : null}
+
+      {lists.isError ? (
+        <Text style={styles.caption}>
+          Não foi possível carregar suas listas. Você ainda pode iniciar a
+          compra sem lista.
+        </Text>
+      ) : null}
+
+      {lists.data?.length === 0 ? (
+        <Text style={styles.caption}>
+          Você ainda não tem listas planejadas.
+        </Text>
+      ) : null}
+
+      {lists.data?.map((list) => (
+        <ListOption
+          key={list.id}
+          label={list.name}
+          caption={`${list.items.length} ${list.items.length === 1 ? 'item' : 'itens'}`}
+          selected={listId === list.id}
+          onPress={() => setListId(list.id)}
+        />
+      ))}
+
+      <Text style={styles.caption}>
+        A lista serve de guia para a compra. Nenhum item é adicionado ao
+        carrinho.
+      </Text>
+    </View>
+  );
+
   return (
     <BottomSheet
       visible={visible}
@@ -150,57 +214,8 @@ export function StartPurchaseSheet({
       }
     >
       <View style={styles.stack}>
-        <TextInputField
-          label="Teto de gastos (R$)"
-          value={budgetText}
-          onChangeText={setBudgetText}
-          keyboardType="decimal-pad"
-          placeholder="300,00"
-          errorMessage={budgetError}
-        />
-
-        <View style={styles.stack}>
-          <Text style={styles.sectionLabel}>Lista planejada (opcional)</Text>
-
-          <ListOption
-            label="Sem lista"
-            selected={listId === null}
-            onPress={() => setListId(null)}
-          />
-
-          {lists.isLoading ? (
-            <Text style={styles.caption}>Carregando listas...</Text>
-          ) : null}
-
-          {lists.isError ? (
-            <Text style={styles.caption}>
-              Não foi possível carregar suas listas. Você ainda pode iniciar a
-              compra sem lista.
-            </Text>
-          ) : null}
-
-          {lists.data?.length === 0 ? (
-            <Text style={styles.caption}>
-              Você ainda não tem listas planejadas.
-            </Text>
-          ) : null}
-
-          {lists.data?.map((list) => (
-            <ListOption
-              key={list.id}
-              label={list.name}
-              caption={`${list.items.length} ${list.items.length === 1 ? 'item' : 'itens'}`}
-              selected={listId === list.id}
-              onPress={() => setListId(list.id)}
-            />
-          ))}
-
-          <Text style={styles.caption}>
-            A lista serve de guia para a compra. Nenhum item é adicionado ao
-            carrinho.
-          </Text>
-        </View>
-
+        {listFirst ? listSection : budgetField}
+        {listFirst ? budgetField : listSection}
         {submitError ? <Text style={styles.error}>{submitError}</Text> : null}
       </View>
     </BottomSheet>

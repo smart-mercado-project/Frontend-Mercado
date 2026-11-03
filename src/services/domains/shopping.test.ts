@@ -1,9 +1,16 @@
 import { AxiosError, AxiosHeaders } from 'axios';
-import { getActiveSession, startSession } from '@/services/domains/shopping';
+
+import {
+  cancelSession,
+  getActiveSession,
+  listRecentPurchases,
+  startSession,
+  updateChecklistStatus,
+} from '@/services/domains/shopping';
 import { api } from '@/services/http/api';
 
 jest.mock('@/services/http/api', () => ({
-  api: { get: jest.fn(), post: jest.fn() },
+  api: { get: jest.fn(), patch: jest.fn(), post: jest.fn() },
 }));
 
 const mockApi = jest.mocked(api);
@@ -54,42 +61,85 @@ describe('startSession', () => {
   });
 });
 
-function httpError(status: number, code: string): AxiosError {
-  const error = new AxiosError('failed');
+describe('cancelSession', () => {
+  it('closes the trip without recording it', async () => {
+    await cancelSession('session-1');
 
-  error.response = {
-    config: { headers: new AxiosHeaders() },
-    data: { code },
-    headers: {},
-    status,
-    statusText: 'Error',
-  };
+    expect(mockApi.post).toHaveBeenCalledWith(
+      '/api/shopping-sessions/session-1/cancel',
+    );
+  });
+});
 
-  return error;
+describe('listRecentPurchases', () => {
+  it('asks for the first page only, as small as the screen needs', async () => {
+    mockApi.get.mockResolvedValue({
+      data: { items: [{ id: 'purchase-1' }], page: 0, size: 3, total: 9 },
+    });
+
+    await expect(listRecentPurchases(3)).resolves.toEqual([
+      { id: 'purchase-1' },
+    ]);
+    expect(mockApi.get).toHaveBeenCalledWith('/api/purchases', {
+      params: { page: 0, size: 3 },
+    });
+  });
+});
+
+/** An error the way axios raises it for a problem document. */
+function problem(status: number, code: string) {
+  return new AxiosError(
+    'Request failed',
+    'ERR_BAD_REQUEST',
+    undefined,
+    {},
+    {
+      status,
+      statusText: '',
+      headers: {},
+      config: { headers: new AxiosHeaders() },
+      data: { status, code },
+    },
+  );
 }
 
-const notShopping = () => httpError(404, 'NO_ACTIVE_SHOPPING_SESSION');
-
 describe('getActiveSession', () => {
-  /**
-   * Not shopping is an ordinary state, but the API reports it with a 404.
-   * Letting that through turned an empty cart into 'something went wrong'.
-   */
-  it('reads the documented 404 as nobody shopping', async () => {
-    mockApi.get.mockRejectedValue(notShopping());
+  it('returns the purchase in progress', async () => {
+    mockApi.get.mockResolvedValue({ data: { id: 'session-1' } });
+
+    await expect(getActiveSession()).resolves.toEqual({ id: 'session-1' });
+  });
+
+  it('reads the API saying there is none as null, not as a failure', async () => {
+    mockApi.get.mockRejectedValue(problem(404, 'NO_ACTIVE_SHOPPING_SESSION'));
 
     await expect(getActiveSession()).resolves.toBeNull();
   });
 
-  it('still raises a 404 that means something else', async () => {
-    mockApi.get.mockRejectedValue(httpError(404, 'SHOPPING_SESSION_NOT_FOUND'));
+  it('still fails on any other error', async () => {
+    const offline = new AxiosError('Network Error', 'ERR_NETWORK');
+    mockApi.get.mockRejectedValue(offline);
 
-    await expect(getActiveSession()).rejects.toBeDefined();
+    await expect(getActiveSession()).rejects.toBe(offline);
   });
 
-  it('still raises a server failure, which is not an empty cart', async () => {
-    mockApi.get.mockRejectedValue(httpError(500, 'INTERNAL_ERROR'));
+  it('does not take another 404 for an empty trip', async () => {
+    mockApi.get.mockRejectedValue(problem(404, 'NOT_FOUND'));
 
-    await expect(getActiveSession()).rejects.toBeDefined();
+    await expect(getActiveSession()).rejects.toBeInstanceOf(AxiosError);
+  });
+});
+
+describe('updateChecklistStatus', () => {
+  it('marks a planned item and returns the purchase as it stands', async () => {
+    mockApi.patch.mockResolvedValue({ data: { id: 'session-1' } });
+
+    await expect(
+      updateChecklistStatus('session-1', 'rice', 'CHECKED'),
+    ).resolves.toEqual({ id: 'session-1' });
+    expect(mockApi.patch).toHaveBeenCalledWith(
+      '/api/shopping-sessions/session-1/checklist-items/rice',
+      { status: 'CHECKED' },
+    );
   });
 });
