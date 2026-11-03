@@ -20,15 +20,23 @@ const AMOUNT_FONT_SIZE = 48;
 const CURRENCY_FONT_SIZE = 24;
 
 type SignUpBudgetStepProps = {
-  onBack: () => void;
   onFinish: (amount: number) => void | Promise<void>;
   submissionError?: string;
+  /**
+   * Offered once saving fails: the account already exists, so the ceiling can
+   * wait for the profile screen.
+   */
+  onSkip?: () => void;
 };
 
+/**
+ * The account exists by now, so there is no way back to the code: the step
+ * saves the ceiling to the profile.
+ */
 export function SignUpBudgetStep({
-  onBack,
   onFinish,
   submissionError,
+  onSkip,
 }: SignUpBudgetStepProps) {
   const [amountText, setAmountText] = useState(String(SIGN_UP_BUDGET_DEFAULT));
   const [error, setError] = useState<string>();
@@ -77,7 +85,6 @@ export function SignUpBudgetStep({
     <View style={styles.container}>
       <SignUpStepHeader
         eyebrow="Etapa 3 de 4 • Orçamento"
-        onBack={isSubmitting ? undefined : onBack}
         step={3}
         title="Definir teto de compras"
       />
@@ -190,9 +197,22 @@ export function SignUpBudgetStep({
         loading={isSubmitting}
         onPress={() => void submit()}
         size="large"
-        title="Criar conta"
+        title="Concluir"
         variant="accent"
       />
+
+      {submissionError && onSkip ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isSubmitting }}
+          disabled={isSubmitting}
+          hitSlop={8}
+          onPress={onSkip}
+          style={styles.skip}
+        >
+          <Text style={styles.skipLabel}>Definir depois no Perfil</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -306,6 +326,14 @@ const styles = StyleSheet.create({
     fontWeight: typography.weight.bold,
   },
   presetLabelSelected: { color: colors.text.primary },
+  skip: { alignSelf: 'center', paddingVertical: spacing.xs },
+  skipLabel: {
+    color: colors.gold.action,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.bodySmall,
+    fontWeight: typography.weight.semibold,
+    textDecorationLine: 'underline',
+  },
   error: {
     color: colors.inverse.danger,
     fontFamily: typography.family.body,
