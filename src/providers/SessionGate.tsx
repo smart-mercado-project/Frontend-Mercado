@@ -9,9 +9,14 @@ void SplashScreen.preventAutoHideAsync();
 
 /**
  * Segments a visitor without a session may reach: the entry route, the login
- * screen and everything under `(auth)`.
+ * screen, everything under `(auth)`, and the policy and terms.
+ *
+ * The documents have to be public because the place they are read from is
+ * sign-up, where by definition there is no session yet. Sending that visitor
+ * to the login screen would mean asking them to accept what they were not
+ * allowed to read.
  */
-const PUBLIC_SEGMENTS = new Set(['login', '(auth)']);
+const PUBLIC_SEGMENTS = new Set(['login', '(auth)', 'legal']);
 
 const isPublicRoute = (segments: string[]) =>
   segments.length === 0 || PUBLIC_SEGMENTS.has(segments[0]);

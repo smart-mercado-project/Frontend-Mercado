@@ -16,6 +16,7 @@ import {
   type SignUpAccessForm,
 } from '@/utils/validation/signUp.schema';
 
+import { LegalConsentField } from './LegalConsentField';
 import { SignUpStepHeader } from './SignUpStepHeader';
 
 /** Why the API refused the details, shown on the field it concerns. */
@@ -54,6 +55,7 @@ export function SignUpAccessStep({
       email: defaultValues?.email ?? '',
       password: '',
       confirmPassword: '',
+      acceptedTerms: false,
     },
     mode: 'onBlur',
     resolver: zodResolver(signUpAccessSchema),
@@ -165,6 +167,18 @@ export function SignUpAccessStep({
             secureTextEntry
             textContentType="newPassword"
             value={value}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="acceptedTerms"
+        render={({ field: { onChange, value } }) => (
+          <LegalConsentField
+            checked={value === true}
+            errorMessage={errors.acceptedTerms?.message}
+            onChange={onChange}
           />
         )}
       />

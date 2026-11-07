@@ -163,6 +163,24 @@ export default function ProfileScreen() {
           </View>
 
           <View style={styles.section}>
+            <SectionLabel>Privacidade</SectionLabel>
+            <View style={styles.cards}>
+              <ProfileLink
+                description="O que guardamos e o que sai do aparelho"
+                icon="shield-checkmark-outline"
+                onPress={() => router.push('/legal/privacy')}
+                title="Política de Privacidade"
+              />
+              <ProfileLink
+                description="As regras de uso que você aceitou"
+                icon="document-text-outline"
+                onPress={() => router.push('/legal/terms')}
+                title="Termos de Uso"
+              />
+            </View>
+          </View>
+
+          <View style={styles.section}>
             <SectionLabel>Conta</SectionLabel>
             <ProfileLink
               description="Desconectar desta sessão"
