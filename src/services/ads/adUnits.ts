@@ -34,5 +34,8 @@ export function bannerUnitId(slot: AdSlotName): string {
   // The development bundle must never load a real unit.
   if (__DEV__) return TEST_BANNER_UNIT_ID;
 
-  return REAL_UNIT_IDS[slot] ?? TEST_BANNER_UNIT_ID;
+  // An absent secret reaches the build as an empty string, not as undefined:
+  // that is what the workflow substitutes, and what GitHub gives for a secret
+  // nobody registered. Asking for '' would quietly load no ad at all.
+  return REAL_UNIT_IDS[slot]?.trim() || TEST_BANNER_UNIT_ID;
 }
