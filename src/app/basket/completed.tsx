@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AdSlot } from '@/components/ui/ads';
 import { PurchaseResultSummary } from '@/components/ui/basket';
 import { Button } from '@/components/ui/shared';
 import { colors } from '@/theme/colors';
@@ -78,6 +79,8 @@ export default function CompletedScreen() {
             remainingAmount={toNumber(params.remainingAmount)}
             totalAmount={totalAmount}
           />
+
+          <AdSlot slot="purchaseCompleted" />
 
           <Button
             fullWidth
