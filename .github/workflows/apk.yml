@@ -36,6 +36,13 @@ jobs:
     env:
       BUILD_REF: ${{ inputs.ref || 'dev' }}
       EXPO_PUBLIC_API_URL: ${{ inputs.api_url || 'https://backend-mercado-rnm4.onrender.com' }}
+      # AdMob only in the release build. Without these secrets the app falls
+      # back to Google's public test ids, so a build from a fork serves test
+      # ads instead of charging someone else's inventory.
+      ADMOB_ANDROID_APP_ID: ${{ inputs.variant == 'dev' && '' || secrets.ADMOB_ANDROID_APP_ID }}
+      EXPO_PUBLIC_ADMOB_BANNER_HOME: ${{ inputs.variant == 'dev' && '' || secrets.ADMOB_BANNER_HOME }}
+      EXPO_PUBLIC_ADMOB_BANNER_EMPTY_CART: ${{ inputs.variant == 'dev' && '' || secrets.ADMOB_BANNER_EMPTY_CART }}
+      EXPO_PUBLIC_ADMOB_BANNER_COMPLETED: ${{ inputs.variant == 'dev' && '' || secrets.ADMOB_BANNER_COMPLETED }}
       # The development build is the debug variant: it carries expo-dev-client
       # and loads JavaScript from Metro.
       GRADLE_TASK: ${{ inputs.variant == 'dev' && 'assembleDebug' || 'assembleRelease' }}

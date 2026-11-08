@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 
 import { BrandMark, HeaderFrame } from '@/components/ui/basket/EntryHeader';
+import { AdSlot } from '@/components/ui/ads';
 import { StartPurchaseSheet } from '@/components/ui/purchase/StartPurchaseSheet';
 import {
   Badge,
@@ -575,6 +576,8 @@ export default function HomeScreen() {
         </View>
 
         {mainCard}
+
+        {hasPurchase ? null : <AdSlot slot="home" />}
 
         {cancel.isError ? (
           <Text accessibilityRole="alert" style={styles.error}>
