@@ -242,6 +242,46 @@ export type PurchaseResponse = {
   remainingAmount: string | null;
   /** How many cart lines the purchase holds, as the server counts them. */
   lineCount: number;
+  budgetResult?: BudgetResult;
+  shoppingListId?: string;
+  shoppingListName?: string;
+  lines?: PurchaseLine[];
+  checklist?: PurchaseChecklistItem[];
+};
+
+export type BudgetResult = {
+  status: 'WITHIN_BUDGET' | 'OVER_BUDGET';
+  overBudget: boolean;
+  amount: string;
+};
+
+export type PurchaseLine = {
+  id: string;
+  skuId?: string;
+  name: string;
+  brand?: string;
+  variant?: string;
+  packageContent?: Quantity;
+  quantity: string;
+  unit: string;
+  priceAmount: string;
+  priceUnit?: string;
+  lineTotal: string;
+  categoryName?: string;
+  categoryPath?: string;
+};
+
+export type PurchaseChecklistItem = {
+  id: string;
+  name: string;
+  brand?: string;
+  variant?: string;
+  packageContent?: Quantity;
+  plannedQuantity: string;
+  plannedUnit: string;
+  position: number;
+  status: ChecklistStatus;
+  purchasedLineIds: string[];
 };
 
 /** Conflicts the completion answers with, each one needing its own copy. */
