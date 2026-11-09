@@ -40,13 +40,14 @@ import type {
 import { colors } from '@/theme/colors';
 import { radii, spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
+import { formatDay } from '@/utils/format/date';
+import { formatBRL } from '@/utils/format/money';
 import { checklistProgress } from '@/utils/shopping/checklist';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
 /**
- * A shortcut on Home. One without `onPress` holds the place of a screen still
- * to come, purchase history (#50), and does nothing until it exists.
+ * A shortcut on Home. The history action opens the purchase ledger directly.
  */
 type QuickAction = {
   id: string;
@@ -55,40 +56,11 @@ type QuickAction = {
   onPress?: () => void;
 };
 
-const MONTHS = [
-  'jan',
-  'fev',
-  'mar',
-  'abr',
-  'mai',
-  'jun',
-  'jul',
-  'ago',
-  'set',
-  'out',
-  'nov',
-  'dez',
-];
-
-function formatBRL(amount: number): string {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(amount);
-}
-
 // The API sends money as strings. Anything unreadable becomes 0.
 function toAmount(value: string | undefined | null): number {
   const parsed = Number(value);
 
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-/** '27 out', in the phone's own time zone. */
-function formatDay(iso: string): string {
-  const date = new Date(iso);
-
-  return `${String(date.getDate()).padStart(2, '0')} ${MONTHS[date.getMonth()]}`;
 }
 
 /** The first name the profile carries, if any: Home greets, it does not file. */
@@ -343,11 +315,16 @@ function QuickActions({ actions }: { actions: QuickAction[] }) {
 }
 
 /**
- * The last purchases as the API recorded them. They are read only: the
- * receipt and the full history are screens still to come (#50). Without a
- * purchase, or without an answer, the section stays out of the way.
+ * The last purchases as the API recorded them. Tapping a purchase opens its
+ * receipt in the history screen.
  */
-function RecentPurchases({ purchases }: { purchases: PurchaseResponse[] }) {
+function RecentPurchases({
+  purchases,
+  onOpenPurchase,
+}: {
+  purchases: PurchaseResponse[];
+  onOpenPurchase: (purchaseId: string) => void;
+}) {
   if (purchases.length === 0) return null;
 
   return (
@@ -366,6 +343,8 @@ function RecentPurchases({ purchases }: { purchases: PurchaseResponse[] }) {
             variant="muted"
             padding="small"
             accessibilityLabel={`Compra de ${formatDay(purchase.completedAt)}`}
+            accessibilityRole="button"
+            onPress={() => onOpenPurchase(purchase.id)}
           >
             <View style={styles.rowBetween}>
               <View style={styles.receiptIcon}>
@@ -481,7 +460,12 @@ export default function HomeScreen() {
       icon: 'list-outline',
       onPress: () => openSheet(true),
     },
-    { id: 'history', label: 'Histórico de compras', icon: 'time-outline' },
+    {
+      id: 'history',
+      label: 'Histórico de compras',
+      icon: 'time-outline',
+      onPress: () => router.push('/history'),
+    },
     {
       id: 'lists',
       label: 'Minhas listas',
@@ -592,7 +576,15 @@ export default function HomeScreen() {
             actions={hasPurchase ? purchaseActions : planningActions}
           />
         )}
-        <RecentPurchases purchases={recent.data ?? []} />
+        <RecentPurchases
+          purchases={recent.data ?? []}
+          onOpenPurchase={(purchaseId) =>
+            router.push({
+              pathname: '/history',
+              params: { purchaseId },
+            })
+          }
+        />
       </ScrollView>
 
       <StartPurchaseSheet

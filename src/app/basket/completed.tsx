@@ -84,6 +84,19 @@ export default function CompletedScreen() {
 
           <Button
             fullWidth
+            onPress={() =>
+              router.push({
+                pathname: '/history',
+                params: { purchaseId: params.purchaseId },
+              })
+            }
+            size="large"
+            style={styles.history}
+            title="Ver recibo"
+            variant="secondary"
+          />
+          <Button
+            fullWidth
             onPress={() => router.replace('/home')}
             size="large"
             style={styles.home}
@@ -131,5 +144,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     textAlign: 'center',
   },
-  home: { marginTop: spacing.lg },
+  history: { marginTop: spacing.lg },
+  home: { marginTop: spacing.sm },
 });

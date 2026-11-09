@@ -252,12 +252,12 @@ describe('HomeScreen', () => {
       expect(screen.queryByLabelText('Escanear produto')).toBeNull();
     });
 
-    it('keeps the history shortcut for the screen still to come', async () => {
+    it('opens the history screen from the quick action', async () => {
       await render(<HomeScreen />);
 
       await fireEvent.press(screen.getByLabelText('Histórico de compras'));
 
-      expect(mockPush).not.toHaveBeenCalled();
+      expect(mockPush).toHaveBeenCalledWith('/history');
       expect(mockNavigate).not.toHaveBeenCalled();
     });
 
