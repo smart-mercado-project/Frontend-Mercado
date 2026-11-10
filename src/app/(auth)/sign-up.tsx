@@ -9,6 +9,7 @@ import {
   SignUpSuccessStep,
 } from '@/components/ui/signup';
 import { register } from '@/services/domains/auth/auth.service';
+import { startPushRegistration } from '@/services/domains/notifications/pushRegistration';
 import { getRequestErrorMessage } from '@/utils/errors/getRequestErrorMessage';
 import type { SignUpAccessForm } from '@/utils/validation/signUp.schema';
 
@@ -39,6 +40,7 @@ export default function SignUpScreen() {
         email: accessDetails.email,
         password: accessDetails.password,
       });
+      void startPushRegistration();
       setAccessDetails((current) => ({
         ...current,
         password: '',

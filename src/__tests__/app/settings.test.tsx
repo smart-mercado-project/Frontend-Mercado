@@ -207,3 +207,8 @@ describe('ProfileScreen', () => {
     expect(screen.getByLabelText('Sair da conta')).toBeTruthy();
   });
 });
+
+jest.mock('@/services/domains/notifications/pushRegistration', () => ({
+  startPushRegistration: jest.fn(),
+  stopPushRegistration: jest.fn(),
+}));

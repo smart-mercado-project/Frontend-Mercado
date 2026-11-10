@@ -22,6 +22,7 @@ import {
 import { Button } from '@/components/ui/shared';
 import { useProfile, useUpdateDefaultBudget } from '@/hooks/useProfile';
 import { logout } from '@/services/domains/auth/auth.service';
+import { stopPushRegistration } from '@/services/domains/notifications/pushRegistration';
 import { colors } from '@/theme/colors';
 import { spacing, typography } from '@/theme/tokens';
 import { getRequestErrorMessage } from '@/utils/errors/getRequestErrorMessage';
@@ -70,6 +71,7 @@ export default function ProfileScreen() {
     setSigningOut(true);
 
     try {
+      await stopPushRegistration();
       await logout();
     } catch {
       // The server may not hear about it, but the tokens are gone either way.

@@ -4,6 +4,8 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
 
+import { syncPushToken } from '@/services/domains/notifications/pushRegistration';
+
 // Hvordan varsler vises når appen er åpen
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -13,6 +15,9 @@ Notifications.setNotificationHandler({
     shouldSetBadge: false,
   }),
 });
+
+// Varselet som sist ble åpnet. Modulnivå, så det overlever at komponenten monteres på nytt.
+let lastHandledId: string | null = null;
 
 type PermissionState = 'undetermined' | 'granted' | 'denied';
 
@@ -25,6 +30,7 @@ async function ensureChannel() {
   });
 }
 
+// OBS: bruk denne hooken ÉN gang, i rot-layouten
 export function usePushNotifications() {
   const router = useRouter();
   const [token, setToken] = useState<string | null>(null);
@@ -36,8 +42,14 @@ export function usePushNotifications() {
 
   const openFromNotification = useCallback(
     (response: Notifications.NotificationResponse) => {
+      const id = response.notification.request.identifier;
+      if (lastHandledId === id) return;
+      lastHandledId = id;
+
       const url = response.notification.request.content.data?.url;
-      if (typeof url === 'string') router.push(url as never);
+      if (typeof url === 'string' && url.startsWith('/')) {
+        router.push(url as never);
+      }
     },
     [router],
   );
@@ -46,6 +58,7 @@ export function usePushNotifications() {
     await ensureChannel();
     const { data } = await Notifications.getDevicePushTokenAsync(); // FCM-token
     setToken(data);
+    void syncPushToken(data);
     return data;
   }, []);
 
@@ -72,6 +85,14 @@ export function usePushNotifications() {
       active = false;
     };
   }, [registerToken]);
+
+  // Tokenen kan endre seg mens appen kjører
+  useEffect(() => {
+    const sub = Notifications.addPushTokenListener((t) => {
+      if (typeof t.data === 'string') setToken(t.data);
+    });
+    return () => sub.remove();
+  }, []);
 
   // Kalles etter at brukeren har sett forklaringen
   const enable = useCallback(async () => {

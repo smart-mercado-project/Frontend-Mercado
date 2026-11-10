@@ -80,3 +80,8 @@ describe('SessionGate', () => {
     },
   );
 });
+
+jest.mock('@/services/domains/notifications/pushRegistration', () => ({
+  startPushRegistration: jest.fn(),
+  stopPushRegistration: jest.fn(),
+}));
