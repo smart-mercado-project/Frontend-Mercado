@@ -4,12 +4,6 @@ Escrevi isso pra gente discutir na reunião, é a task #73. Não tem nada decidi
 aqui, é o que eu entendi mexendo no código essa semana e o que eu acho que a
 gente devia fazer. No fim deixei um espaço pra anotar o que a gente decidir.
 
-> Versão 2. A primeira versão descartava anúncio e o pessoal me cobrou o
-> porquê, com razão. Eu tinha analisado só venda direta de mídia e esqueci
-> rede de anúncio, que é como app pequeno monetiza de verdade. Refiz a conta
-> e mudei a recomendação. Deixei registrado porque a discordância foi o que
-> consertou o documento.
-
 ## Resumo pra quem não vai ler tudo
 
 Anúncio em tela de descoberta é o caminho mais fácil e eu recomendo começar
