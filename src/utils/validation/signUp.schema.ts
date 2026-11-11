@@ -4,6 +4,9 @@ export const SIGN_UP_MIN_PASSWORD_LENGTH = 12;
 export const SIGN_UP_MAX_PASSWORD_LENGTH = 72;
 
 export const SIGN_UP_CODE_LENGTH = 6;
+/** The API's limits for the emailed code. */
+export const SIGN_UP_CODE_VALIDITY_MINUTES = 10;
+export const SIGN_UP_RESEND_INTERVAL_MS = 30_000;
 
 // Limites provisórios, o Figma não os define.
 export const SIGN_UP_BUDGET_MIN = 50;

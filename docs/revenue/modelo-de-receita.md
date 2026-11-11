@@ -337,6 +337,21 @@ planos e o meio de cobrança.
 Se um dia for índice agregado: definir limiar de anonimização com o pessoal do
 backend (tem a ver com a Backend #34) e verificar a base legal.
 
+## Onde a regra está escrita
+
+A regra do item acima saiu do papel e está em dois lugares que sobrevivem à
+gente sair do projeto:
+
+- [`AGENTS.md`](../../AGENTS.md), na raiz, que é o primeiro arquivo que
+  alguém novo lê.
+- `src/components/ui/ads/adPlacement.test.ts`, que quebra o build se um
+  anúncio aparecer no comparador, na substituição, no adicionar produto, na
+  revisão ou nas listas.
+
+O teste lê o código-fonte das telas em vez de renderizá-las. Teste de render
+passa no dia em que alguém põe o anúncio atrás de uma condição que por acaso
+é falsa no teste; esse não.
+
 ## Decisão
 
 Preencher na reunião.

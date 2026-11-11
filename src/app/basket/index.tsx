@@ -17,6 +17,7 @@ import {
   EntryHeader,
 } from '@/components/ui/basket';
 import { ChecklistSheet } from '@/components/ui/basket/ChecklistSheet';
+import { AdSlot } from '@/components/ui/ads';
 import { Skeleton } from '@/components/ui/shared';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 import type { MeasurementUnit } from '@/services/domains/referenceData';
@@ -353,6 +354,8 @@ export default function BasketScreen() {
                     {progress ? 'Ver checklist' : 'Trazer de uma lista'}
                   </Text>
                 </Pressable>
+
+                <AdSlot slot="emptyCart" />
               </View>
             ) : (
               items.map((item) => (

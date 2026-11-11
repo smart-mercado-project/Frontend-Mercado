@@ -8,4 +8,14 @@ export type LoginPayload = {
   password: string;
 };
 
-export type RegisterPayload = LoginPayload;
+/** Starts a registration; the user exists only once the emailed code is confirmed. */
+export type RegisterPayload = {
+  fullName: string;
+  email: string;
+  password: string;
+};
+
+export type VerifyRegistrationPayload = {
+  email: string;
+  code: string;
+};
