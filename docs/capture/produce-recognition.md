@@ -68,12 +68,12 @@ done with it.
 The model's top class counts when it is not `other` and its probability reaches `preselect`
 (0.20 for `produce-v1`). A catalog product or a shelf label in the photo comes first. Otherwise:
 
-| Photo | Sign in the photo | Card |
-| --- | --- | --- |
-| Species recognized | Same species | The sign's item (its variety, such as `tomate-italiano`), the sign's price and unit |
-| Species recognized | Another species | The species from the photo, the sign's price |
-| Species recognized | None | The species, its usual unit, no price |
-| `other` or below the threshold | Any | As a sign alone, or "Não foi possível ler..." |
+| Photo                          | Sign in the photo | Card                                                                                |
+| ------------------------------ | ----------------- | ----------------------------------------------------------------------------------- |
+| Species recognized             | Same species      | The sign's item (its variety, such as `tomate-italiano`), the sign's price and unit |
+| Species recognized             | Another species   | The species from the photo, the sign's price                                        |
+| Species recognized             | None              | The species, its usual unit, no price                                               |
+| `other` or below the threshold | Any               | As a sign alone, or "Não foi possível ler..."                                       |
 
 The card asks for the weight in kilos for produce sold by the kilo and a count for produce sold by
 the piece.
@@ -91,7 +91,11 @@ The line is added with `produceSlug`, `entryMethod: PRODUCE_CAMERA` and `capture
   "priceUnit": "KG",
   "entryMethod": "PRODUCE_CAMERA",
   "priceSource": "PRODUCE_SIGN",
-  "captureFeedback": { "modelVersion": "produce-v1", "suggestedLabel": "tomate", "confidence": "0.8700" }
+  "captureFeedback": {
+    "modelVersion": "produce-v1",
+    "suggestedLabel": "tomate",
+    "confidence": "0.8700"
+  }
 }
 ```
 
@@ -108,14 +112,14 @@ goes with it: the server records a rejected suggestion. The server stores the fe
 
 ## Availability (`src/services/device/produceSupport.ts`)
 
-| Situation | Recognition and download |
-| --- | --- |
-| `EXPO_PUBLIC_PRODUCE_RECOGNITION=off` | Off |
-| Web | Off |
-| Expo Go | Off: it cannot load the native module |
-| Not Android | Off |
-| A build without the native module | Off |
-| A development or release build for Android | On |
+| Situation                                  | Recognition and download              |
+| ------------------------------------------ | ------------------------------------- |
+| `EXPO_PUBLIC_PRODUCE_RECOGNITION=off`      | Off                                   |
+| Web                                        | Off                                   |
+| Expo Go                                    | Off: it cannot load the native module |
+| Not Android                                | Off                                   |
+| A build without the native module          | Off                                   |
+| A development or release build for Android | On                                    |
 
 ONNX Runtime installs itself as soon as it is imported, which fails without its native module, so
 `produceRecognizer.ts` requires it only after this check and is the only file allowed to (an ESLint
@@ -124,3 +128,9 @@ line under the add screen's chips says why recognition is off or that the model 
 
 ONNX Runtime is a native dependency: it needs a new development build
 ([Android development](../development/android.md)) and adds to the APK size.
+
+`onnxruntime-react-native` is pinned to 1.24.3 and patched (`patches/`, applied by `patch-package` on
+every install). Its Android build used `VersionNumber`, which Gradle 9 removed, and pulled the native
+library as `latest.integration`, so a build could link a newer runtime than the JavaScript side; the
+patch drops the first and pins the library to 1.24.3. Upgrading the package means a new patch, or
+none if upstream fixed both.

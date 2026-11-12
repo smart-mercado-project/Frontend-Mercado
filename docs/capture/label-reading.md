@@ -14,11 +14,11 @@ This page covers the app side; recognizing the produce itself on the device is i
 
 Only where the build can read text on the device (see [Availability](#availability)):
 
-| Place | Reads for |
-| --- | --- |
-| **Ler**, in the dock at the bottom of the screen | Whatever the camera sees: a label, a sign or produce fills a new line |
-| **Ler a etiqueta deste produto** on the quick-add card of a scanned or searched product | That product's price; the API also checks the label describes it |
-| **Ler a etiqueta** on the notice after an unknown barcode | That code: the label fills the form |
+| Place                                                                                   | Reads for                                                             |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| **Ler**, in the dock at the bottom of the screen                                        | Whatever the camera sees: a label, a sign or produce fills a new line |
+| **Ler a etiqueta deste produto** on the quick-add card of a scanned or searched product | That product's price; the API also checks the label describes it      |
+| **Ler a etiqueta** on the notice after an unknown barcode                               | That code: the label fills the form                                   |
 
 The camera reads barcodes as they come into view, with no tap. Its controls sit in a dock at the
 bottom of the screen, within reach of the thumb, since the camera is at the top. The dock holds one
@@ -68,11 +68,11 @@ produce item the sign's name matches. On the produce card the price field is lab
 kg** or **Preço por un**; a product sold by the kilo asks for its **Peso (kg)**, typed from the
 scale, instead of a count ("Informe o peso." when missing).
 
-| Sign | Result |
-| --- | --- |
-| A name the API matched | Produce card named after the item, price from the sign |
-| A name it did not match | Card with the name read, as the shopper's own line |
-| No name | The form, with the price |
+| Sign                    | Result                                                 |
+| ----------------------- | ------------------------------------------------------ |
+| A name the API matched  | Produce card named after the item, price from the sign |
+| A name it did not match | Card with the name read, as the shopper's own line     |
+| No name                 | The form, with the price                               |
 
 ## The code printed on the label
 
@@ -85,13 +85,13 @@ the text, so a code outside the frame (the neighbouring label) is never seen
 - two different codes in the frame mean neither is trusted;
 - a failure or a code not found within 1.5 s is no code, never a failed reading.
 
-| Reading for | Code on the photo | Result |
-| --- | --- | --- |
-| Nothing yet | Known to the catalog | That product's quick-add card with the read price; the API checks the label against it |
-| Nothing yet | Unknown, or none | As without a code: the code read in the text, then the form |
-| A scanned product | The same product | The price, and no doubt about the product even if the reading raised one |
-| A scanned product | Another product | "O código desta etiqueta é de outro produto. Usar mesmo assim?"; adding waits for that tap |
-| An unknown code | Any | The form, filled from the label, with the code |
+| Reading for       | Code on the photo    | Result                                                                                     |
+| ----------------- | -------------------- | ------------------------------------------------------------------------------------------ |
+| Nothing yet       | Known to the catalog | That product's quick-add card with the read price; the API checks the label against it     |
+| Nothing yet       | Unknown, or none     | As without a code: the code read in the text, then the form                                |
+| A scanned product | The same product     | The price, and no doubt about the product even if the reading raised one                   |
+| A scanned product | Another product      | "O código desta etiqueta é de outro produto. Usar mesmo assim?"; adding waits for that tap |
+| An unknown code   | Any                  | The form, filled from the label, with the code                                             |
 
 A code the catalog knows is used even when the text could not be read: the product comes up and
 the shopper types the price.
@@ -102,14 +102,14 @@ Only what helps a decision or fixes a problem is said, in the words of
 `src/constants/captureCopy.ts`. Nothing confirms what the screen already shows, and words of the
 system ("catálogo", "cadastro") stay out.
 
-| Reading | Shown |
-| --- | --- |
-| `HIGH` | The price filled in, nothing else |
-| `MEDIUM` | The price filled in, "Confira o preço." |
-| `LOW` | The prices as chips, none chosen, "Qual destes é o preço?" |
-| Read on the device | Like `MEDIUM`, "Sem internet: confira o preço." |
-| `PRODUCT_MISMATCH` | "Esta etiqueta parece ser de outro produto. Usar mesmo assim?"; adding waits for that tap |
-| `PRICE_INCONSISTENT`, `MULTIBUY_NOT_APPLIED`, `MEMBER_PRICE_PRESENT` | One sentence each |
+| Reading                                                              | Shown                                                                                     |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `HIGH`                                                               | The price filled in, nothing else                                                         |
+| `MEDIUM`                                                             | The price filled in, "Confira o preço."                                                   |
+| `LOW`                                                                | The prices as chips, none chosen, "Qual destes é o preço?"                                |
+| Read on the device                                                   | Like `MEDIUM`, "Sem internet: confira o preço."                                           |
+| `PRODUCT_MISMATCH`                                                   | "Esta etiqueta parece ser de outro produto. Usar mesmo assim?"; adding waits for that tap |
+| `PRICE_INCONSISTENT`, `MULTIBUY_NOT_APPLIED`, `MEMBER_PRICE_PRESENT` | One sentence each                                                                         |
 
 ## Codes caught on the way to a label
 
@@ -123,16 +123,16 @@ the screen from the photo.
 
 Every add sends `entryMethod` (how the identity was filled in) and `priceSource` (how the price was):
 
-| Way in | `entryMethod` | `priceSource` |
-| --- | --- | --- |
-| A known barcode, scanned or typed | `BARCODE` | `MANUAL`, or `SHELF_LABEL` after reading its label |
-| A search result | `CATALOG_SEARCH` | as above |
-| History | `HISTORY` | `MANUAL` |
-| A label, with or without a printed barcode | `SHELF_LABEL` | `SHELF_LABEL` |
-| A produce sign alone | `PRODUCE_SIGN` | `PRODUCE_SIGN` |
-| Produce recognized in the photo | `PRODUCE_CAMERA` | `PRODUCE_SIGN` with a sign's price, else `MANUAL` |
-| Typed, including after an unknown barcode | `MANUAL` | `MANUAL` |
-| A swap on the comparison screen | `MANUAL` | `MANUAL` |
+| Way in                                     | `entryMethod`    | `priceSource`                                      |
+| ------------------------------------------ | ---------------- | -------------------------------------------------- |
+| A known barcode, scanned or typed          | `BARCODE`        | `MANUAL`, or `SHELF_LABEL` after reading its label |
+| A search result                            | `CATALOG_SEARCH` | as above                                           |
+| History                                    | `HISTORY`        | `MANUAL`                                           |
+| A label, with or without a printed barcode | `SHELF_LABEL`    | `SHELF_LABEL`                                      |
+| A produce sign alone                       | `PRODUCE_SIGN`   | `PRODUCE_SIGN`                                     |
+| Produce recognized in the photo            | `PRODUCE_CAMERA` | `PRODUCE_SIGN` with a sign's price, else `MANUAL`  |
+| Typed, including after an unknown barcode  | `MANUAL`         | `MANUAL`                                           |
+| A swap on the comparison screen            | `MANUAL`         | `MANUAL`                                           |
 
 `priceSource` is `SHELF_LABEL` (or `PRODUCE_SIGN`) only when the confirmed price is exactly one the
 label or sign gave, compared in whole cents (`src/utils/capture/itemOrigin.ts`). A price the shopper changed is `MANUAL`, which
@@ -164,14 +164,14 @@ Recheck it on a device before upgrading it or React Native.
 `src/services/device/textRecognition.ts` decides once per launch, and is the only file that imports
 the recognition library:
 
-| Situation | Label reading |
-| --- | --- |
-| `EXPO_PUBLIC_LABEL_READING=off` | Off |
-| Web | Off |
-| Expo Go | Off: it cannot load the native module |
-| Not Android | Off |
-| A build without the native module | Off |
-| A development or release build for Android | On |
+| Situation                                  | Label reading                         |
+| ------------------------------------------ | ------------------------------------- |
+| `EXPO_PUBLIC_LABEL_READING=off`            | Off                                   |
+| Web                                        | Off                                   |
+| Expo Go                                    | Off: it cannot load the native module |
+| Not Android                                | Off                                   |
+| A build without the native module          | Off                                   |
+| A development or release build for Android | On                                    |
 
 When it is off, nothing about label reading is shown and every other way into the basket works as
 before. In development, a line under the add screen's chips says why it is off. To run it, use a
