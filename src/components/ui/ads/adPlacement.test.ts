@@ -23,6 +23,8 @@ const DECISION_SCREENS = [
   ['adding a product', 'app/basket/add-item.tsx'],
   ['the saved lists', 'components/ui/lists/ShoppingListsScreen.tsx'],
   ['the purchase review', 'app/basket/review.tsx'],
+  ['the history', 'app/history.tsx'],
+  ['the history screen component', 'components/ui/history/HistoryScreen.tsx'],
 ] as const;
 
 const DISCOVERY_SCREENS = [
