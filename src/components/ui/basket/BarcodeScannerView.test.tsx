@@ -219,10 +219,10 @@ describe('BarcodeScannerView', () => {
       expect(cameraProps().onBarcodeScanned).toBeUndefined();
     });
 
-    it('prompts the shopper to frame the barcode', async () => {
+    it('tells the shopper to aim and tap Ler', async () => {
       await renderScanner();
 
-      expect(screen.getByText('Aponte para o código de barras')).toBeTruthy();
+      expect(screen.getByText('Aponte a câmera e toque em Ler')).toBeTruthy();
     });
   });
 });

@@ -295,17 +295,15 @@ describe('HomeScreen', () => {
       }
     });
 
-    it('goes to review to finish, and to a framed label to read one', async () => {
+    it('goes to review to finish, and to the camera to read a label', async () => {
       await render(<HomeScreen />);
 
       await fireEvent.press(screen.getByLabelText('Finalizar compra'));
       await fireEvent.press(screen.getByLabelText('Ler etiqueta'));
 
       expect(mockPush).toHaveBeenCalledWith('/basket/review');
-      expect(mockPush).toHaveBeenCalledWith({
-        pathname: '/basket/add-item',
-        params: { mode: 'label' },
-      });
+      // One button reads whatever the camera sees: nothing to frame first.
+      expect(mockPush).toHaveBeenCalledWith('/basket/add-item');
     });
 
     it('offers the cart where labels cannot be read', async () => {
