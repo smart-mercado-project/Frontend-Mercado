@@ -134,3 +134,9 @@ every install). Its Android build used `VersionNumber`, which Gradle 9 removed, 
 library as `latest.integration`, so a build could link a newer runtime than the JavaScript side; the
 patch drops the first and pins the library to 1.24.3. Upgrading the package means a new patch, or
 none if upstream fixed both.
+
+The package also ships a `unimodule.json` and no `react-native.config.js`, so Expo's autolinking
+takes it for an Expo module and leaves `OnnxruntimePackage` out of the React Native package list:
+the native library is built into the APK, but the module is never registered and the development
+line reads `native-module-missing`. The app's `react-native.config.js` declares its Android side so
+it links as a React Native module.
