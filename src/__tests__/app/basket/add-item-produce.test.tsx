@@ -31,7 +31,7 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
     BarcodeScannerView: ({ ref }: { ref?: unknown }) => {
       useImperativeHandle(ref, () => ({
         takeLabelPhoto: async () => ({
-          photo: { uri: 'file:///photo.jpg', width: 3000, height: 4000 },
+          photo: { source: 'file:///photo.jpg', width: 3000, height: 4000 },
           frame: { x: 0, y: 0, width: 300, height: 168 },
           preview: { width: 300, height: 168 },
         }),

@@ -6,6 +6,7 @@ import {
 
 import type { LabelPhoto } from '@/components/ui/basket/BarcodeScannerView';
 import { readLabelBarcode } from '@/services/device/photoBarcode';
+import { discardPhoto } from '@/services/device/capturedPhoto';
 import { deleteQuietly } from '@/services/device/temporaryFiles';
 import { recognizeLines } from '@/services/device/textRecognition';
 import type {
@@ -117,7 +118,7 @@ export async function prepareLabelImage(
   capture: LabelPhoto,
   options: { keepPhoto?: boolean } = {},
 ): Promise<PreparedLabel> {
-  const temporary = options.keepPhoto ? [] : [capture.photo.uri];
+  const temporary: string[] = [];
   let cropped: ImageRef | undefined;
   let copy: Promise<PreparedLabel['image']> | undefined;
 
@@ -125,7 +126,7 @@ export async function prepareLabelImage(
     const elapsed = stopwatch();
     const rect = cropRect(capture.frame, capture.preview, capture.photo);
 
-    cropped = await ImageManipulator.manipulate(capture.photo.uri)
+    cropped = await ImageManipulator.manipulate(capture.photo.source)
       .crop({
         originX: rect.x,
         originY: rect.y,
@@ -179,5 +180,6 @@ export async function prepareLabelImage(
     await copy?.catch(() => undefined);
     cropped?.release();
     for (const uri of temporary) deleteQuietly(uri);
+    if (!options.keepPhoto) discardPhoto(capture.photo.source);
   }
 }

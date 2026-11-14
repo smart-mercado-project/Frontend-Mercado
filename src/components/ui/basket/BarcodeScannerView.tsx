@@ -26,6 +26,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import BarcodeIcon from '@assets/svg/basket/barcode.svg';
 import type { CaptureMode } from '@/components/ui/basket/CaptureDock';
 import { captureCopy } from '@/constants/captureCopy';
+import type { PhotoSource } from '@/services/device/capturedPhoto';
 import { createBarcodeGate } from '@/utils/capture/barcodeGate';
 import { stopwatch } from '@/utils/capture/captureTimings';
 import { colors } from '@/theme/colors';
@@ -50,7 +51,8 @@ export type ScannedBarcode = { data: string; type: string };
  * onto the photo's pixels.
  */
 export type LabelPhoto = {
-  photo: { uri: string; width: number; height: number };
+  /** The photo, upright; `source` is the image in memory or a file. */
+  photo: { source: PhotoSource; width: number; height: number };
   frame: FrameRect;
   preview: Size;
   /** How long the camera took to take the photo, for the capture timings. */
@@ -144,17 +146,22 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
 
       // No wait for onCameraReady, which proved unreliable right after the
       // camera changed configuration: a camera that is not running yet
-      // rejects, and the shopper is told to try again. Processing stays on so
-      // the photo comes upright; EXIF and the shutter sound are not needed.
+      // rejects, and the shopper is told to try again. The photo comes back
+      // as the upright image in memory: the camera neither encodes it to JPEG
+      // nor writes it, and the crop reads it without decoding it again. Who
+      // reads it releases it (`discardPhoto`).
       const shutter = stopwatch();
-      const photo = await camera.takePictureAsync({
-        quality: 1,
-        exif: false,
+      const picture = await camera.takePictureAsync({
+        pictureRef: true,
         shutterSound: false,
       });
 
       return {
-        photo: { uri: photo.uri, width: photo.width, height: photo.height },
+        photo: {
+          source: picture,
+          width: picture.width,
+          height: picture.height,
+        },
         frame: { x: 0, y: 0, width: preview.width, height: preview.height },
         preview,
         shutterMs: shutter(),

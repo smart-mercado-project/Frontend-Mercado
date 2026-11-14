@@ -17,7 +17,7 @@ jest.mock('@/services/device/temporaryFiles', () => ({
 }));
 
 const photo = {
-  photo: { uri: 'file:///photo.jpg', width: 3000, height: 4000 },
+  photo: { source: 'file:///photo.jpg', width: 3000, height: 4000 },
   frame: { x: 0, y: 0, width: 300, height: 168 },
   preview: { width: 300, height: 168 },
 };
@@ -354,7 +354,7 @@ describe('useLabelReading', () => {
 
       expect(prepare).toHaveBeenCalledWith(photo, { keepPhoto: true });
       expect(recognize).toHaveBeenCalledWith('file:///photo.jpg', {
-        uri: 'file:///photo.jpg',
+        source: 'file:///photo.jpg',
         width: 3000,
         height: 4000,
       });
@@ -364,7 +364,37 @@ describe('useLabelReading', () => {
         reading,
         guess: tomato,
       });
+      expect(discard).toHaveBeenCalledTimes(1);
       expect(discard).toHaveBeenCalledWith('file:///photo.jpg');
+    });
+
+    it('lets go of the photo only once the crop and the model are done', async () => {
+      const { prepare, recognize, discard, hook } = await setUp();
+      let cropped: (value: { lines: typeof lines }) => void = () => {};
+      let recognized: (value: null) => void = () => {};
+
+      prepare.mockImplementationOnce(
+        () => new Promise((resolve) => (cropped = resolve)),
+      );
+      recognize.mockImplementationOnce(
+        () => new Promise((resolve) => (recognized = resolve)),
+      );
+
+      let inFlight: Promise<LabelOutcome> = Promise.resolve({
+        status: 'cancelled',
+      });
+
+      await act(async () => {
+        inFlight = hook.result.current.capture(photo);
+      });
+      await act(async () => recognized(null));
+      expect(discard).not.toHaveBeenCalled();
+
+      await act(async () => {
+        cropped({ lines });
+        await inFlight;
+      });
+      expect(discard).toHaveBeenCalledTimes(1);
     });
 
     it('does not run the model on the label of a product on screen', async () => {

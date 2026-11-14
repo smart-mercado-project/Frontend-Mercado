@@ -10,7 +10,10 @@ import {
 } from '@/services/domains/labelReading';
 import type { ProduceGuess } from '@/services/domains/produce';
 import { recognizeProduce } from '@/services/device/produceRecognizer';
-import { deleteQuietly } from '@/services/device/temporaryFiles';
+import {
+  discardPhoto,
+  type PhotoSource,
+} from '@/services/device/capturedPhoto';
 import {
   parseServerTiming,
   reportCaptureTimings,
@@ -67,17 +70,17 @@ type Dependencies = {
   read: typeof readLabel;
   /** The produce model's answer for a photo; null when it cannot run. */
   recognize: (
-    uri: string,
+    source: PhotoSource,
     size: { width: number; height: number },
   ) => Promise<ProduceGuess | null>;
-  discard: (uri: string) => void;
+  discard: (source: PhotoSource) => void;
 };
 
 const DEFAULTS: Dependencies = {
   prepare: prepareLabelImage,
   read: readLabel,
   recognize: recognizeProduce,
-  discard: deleteQuietly,
+  discard: discardPhoto,
 };
 
 /**
@@ -215,19 +218,21 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
       attempt.current = controller;
       setState({ status: 'processing', target });
 
-      const uri = photo.photo.uri;
+      const source = photo.photo.source;
       const recognition: Promise<ProduceGuess | null> = target.skuId
         ? Promise.resolve(null)
-        : dependencies.recognize(uri, photo.photo).catch(() => null);
+        : dependencies.recognize(source, photo.photo).catch(() => null);
+      const preparing = dependencies.prepare(photo, { keepPhoto: true });
 
-      // The model may still be reading the photo after the answer stops
-      // waiting for it; the photo goes only when it is done.
-      void recognition.finally(() => dependencies.discard(uri));
+      // The crop and the model read the same photo, and the model may still be
+      // reading it after the answer stops waiting: the photo goes only once
+      // both are done with it.
+      void Promise.allSettled([recognition, preparing]).then(() =>
+        dependencies.discard(source),
+      );
 
       const readText = async () => {
-        const prepared = await dependencies.prepare(photo, {
-          keepPhoto: true,
-        });
+        const prepared = await preparing;
         const { lines, image, barcode } = prepared;
 
         Object.assign(timings, prepared.timings, { prepared: elapsed() });

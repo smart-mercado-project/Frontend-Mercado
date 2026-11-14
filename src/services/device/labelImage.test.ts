@@ -69,7 +69,7 @@ const mockRecognizeLines = jest.mocked(recognizeLines);
 const mockReadLabelBarcode = jest.mocked(readLabelBarcode);
 
 const capture = {
-  photo: { uri: 'file:///photo.jpg', width: 3000, height: 4000 },
+  photo: { source: 'file:///photo.jpg', width: 3000, height: 4000 },
   frame: { x: 30, y: 300, width: 300, height: 120 },
   preview: { width: 360, height: 800 },
 };
@@ -244,10 +244,33 @@ describe('prepareLabelImage', () => {
     await prepareLabelImage(capture);
 
     expect(mockDelete.mock.calls.map(([uri]) => uri)).toEqual([
-      'file:///photo.jpg',
       'file:///tmp/1.jpg',
       'file:///tmp/2.jpg',
+      'file:///photo.jpg',
     ]);
     expect(File).toHaveBeenCalledTimes(3);
+  });
+
+  it('crops a photo held in memory without decoding a file, and releases it', async () => {
+    const picture = { release: jest.fn() };
+
+    await prepareLabelImage({
+      ...capture,
+      photo: { ...capture.photo, source: picture as never },
+    });
+
+    expect(mockCalls[0].source).toBe(picture);
+    expect(picture.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a photo held in memory to a caller that still reads it', async () => {
+    const picture = { release: jest.fn() };
+
+    await prepareLabelImage(
+      { ...capture, photo: { ...capture.photo, source: picture as never } },
+      { keepPhoto: true },
+    );
+
+    expect(picture.release).not.toHaveBeenCalled();
   });
 });

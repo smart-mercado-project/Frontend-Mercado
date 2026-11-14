@@ -54,12 +54,10 @@ describe('BarcodeScannerView in label mode', () => {
     expect(lastCamera().onBarcodeScanned).toBeUndefined();
   });
 
-  it('photographs the label with the frame and the preview it was taken in', async () => {
-    mockTakePicture.mockResolvedValue({
-      uri: 'file:///photo.jpg',
-      width: 3000,
-      height: 4000,
-    });
+  it('photographs the label as an image in memory, with the frame and the preview', async () => {
+    const picture = { width: 3000, height: 4000, release: jest.fn() };
+
+    mockTakePicture.mockResolvedValue(picture);
     const ref = await renderLabelMode();
 
     let photo: unknown;
@@ -69,12 +67,11 @@ describe('BarcodeScannerView in label mode', () => {
     });
 
     expect(mockTakePicture).toHaveBeenCalledWith({
-      quality: 1,
-      exif: false,
+      pictureRef: true,
       shutterSound: false,
     });
     expect(photo).toEqual({
-      photo: { uri: 'file:///photo.jpg', width: 3000, height: 4000 },
+      photo: { source: picture, width: 3000, height: 4000 },
       frame: { x: 0, y: 0, width: 300, height: 168 },
       preview: { width: 300, height: 168 },
       shutterMs: expect.any(Number),
