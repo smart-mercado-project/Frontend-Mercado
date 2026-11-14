@@ -26,6 +26,36 @@ export function hasValidCheckDigit(digits: string): boolean {
 }
 
 /**
+ * Restricted-circulation numbers, as the API rejects them: GS1 prefix 2 (store
+ * use and variable weight), 02 and 04 (in-store), and GTIN-8 codes starting
+ * with 0 or 2. They are not global product codes, so no catalog knows them.
+ */
+function isRestrictedCirculation(digits: string): boolean {
+  if (digits.length === 8) return digits[0] === '0' || digits[0] === '2';
+
+  const ean13 = digits.padStart(13, '0');
+
+  return ean13[0] === '2' || ean13.startsWith('02') || ean13.startsWith('04');
+}
+
+/**
+ * Whether a code read by the camera is a product's global code: a retail
+ * symbology at its length, a valid GS1 check digit and not a store's own
+ * number. Anything else (a store's internal code on a shelf label, a misread)
+ * names no product and is left alone.
+ */
+export function isProductCode({ data, type }: FoundBarcode): boolean {
+  const lengths = GS1_LENGTHS[type];
+
+  return (
+    lengths !== undefined &&
+    lengths.includes(data.length) &&
+    hasValidCheckDigit(data) &&
+    !isRestrictedCirculation(data)
+  );
+}
+
+/**
  * The product code a label photo names, if it names exactly one.
  *
  * Only retail codes with a valid check digit count: a misread code would
@@ -35,19 +65,7 @@ export function hasValidCheckDigit(digits: string): boolean {
 export function pickLabelBarcode(
   found: readonly FoundBarcode[],
 ): string | undefined {
-  const codes = new Set(
-    found
-      .filter(({ data, type }) => {
-        const lengths = GS1_LENGTHS[type];
-
-        return (
-          lengths !== undefined &&
-          lengths.includes(data.length) &&
-          hasValidCheckDigit(data)
-        );
-      })
-      .map(({ data }) => data),
-  );
+  const codes = new Set(found.filter(isProductCode).map(({ data }) => data));
 
   return codes.size === 1 ? [...codes][0] : undefined;
 }
