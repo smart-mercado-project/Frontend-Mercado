@@ -1,7 +1,7 @@
+import type { CatalogSku } from '@/services/domains/catalog';
 import { api } from '@/services/http/api';
 import { parseLabelLocally } from '@/utils/capture/localLabelParser';
 import { classifyRequestError } from '@/utils/errors/classifyRequestError';
-import { requestErrorCode } from '@/utils/errors/requestErrorCode';
 
 export type LabelKind = 'SHELF_LABEL' | 'PRODUCE_SIGN';
 
@@ -25,6 +25,11 @@ export type LabelReadingRequest = {
   image?: { mediaType: 'image/jpeg'; data: string };
   /** The scanned product, so the API can check the label describes it. */
   context?: { skuId?: string };
+  /**
+   * The barcode read in the photo of the label. The API looks it up as a scan
+   * would and answers with the product as `catalogProduct`.
+   */
+  printedBarcode?: string;
 };
 
 export type Confidence = 'HIGH' | 'MEDIUM' | 'LOW' | 'NONE';
@@ -40,6 +45,17 @@ export type LabelWarning =
 export type LabelPrice = { amount: string; type: PriceType; selected: boolean };
 
 export type ProduceMatch = { slug: string; name: string; species: string };
+
+/**
+ * The catalog product a code on the label names: the barcode read in the
+ * photo (`PRINTED_CODE`) or, without it and without a scanned product, the
+ * GTIN read in the text (`LABEL_TEXT`).
+ */
+export type LabelCatalogProduct = {
+  barcode: string;
+  source: 'PRINTED_CODE' | 'LABEL_TEXT';
+  sku: CatalogSku;
+};
 
 /**
  * What the API read on a label. `interpreter` is LOCAL only when the device
@@ -61,6 +77,8 @@ export type LabelReading = {
   gtin?: string;
   /** The produce item a produce sign names, when the API recognized it. */
   produceMatch?: ProduceMatch;
+  /** The catalog product the label's code names; absent when unknown. */
+  catalogProduct?: LabelCatalogProduct;
   priceConsistency: Check;
   productMatch?: Check;
   warnings: LabelWarning[];
@@ -122,33 +140,17 @@ export async function readLabel(
 
   if (lines.length === 0) return parseLabelLocally(localKind, lines);
 
-  const send = async (body: LabelReadingRequest) => {
+  try {
+    // A scanned product retired while the shopper held it is ignored by the
+    // API: the label is still read, just without checking it.
     const { data } = await api.post<LabelReading>(
       '/api/capture/label-readings',
-      body,
+      { ...request, lines },
       { timeout: LABEL_READING_TIMEOUT_MS, signal: options.signal },
     );
 
     return data;
-  };
-
-  try {
-    return await send({ ...request, lines });
   } catch (error) {
-    // The scanned product was retired while the shopper held it: the label
-    // can still be read, just without checking it against the catalog.
-    if (request.context?.skuId && requestErrorCode(error) === 'SKU_NOT_FOUND') {
-      try {
-        return await send({ ...request, lines, context: undefined });
-      } catch (retryError) {
-        if (canReadLocally(retryError)) {
-          return parseLabelLocally(localKind, lines);
-        }
-
-        throw retryError;
-      }
-    }
-
     if (canReadLocally(error)) return parseLabelLocally(localKind, lines);
 
     throw error;

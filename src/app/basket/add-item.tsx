@@ -473,10 +473,10 @@ export default function AddCartItemScreen() {
   /**
    * Puts a label reading where it belongs. With a scanned product it fills the
    * quick-add price; a product the label's code names, read on the photo or in
-   * its text, becomes that product; anything else fills the form for a new,
-   * manual line.
+   * its text (the API names it with the reading), becomes that product;
+   * anything else fills the form for a new, manual line.
    */
-  const applyReading = async (
+  const applyReading = (
     result: LabelReading,
     target: LabelTarget,
     printedCode?: PrintedCode,
@@ -522,26 +522,17 @@ export default function AddCartItemScreen() {
       return;
     }
 
-    if (result.gtin) {
-      // Busy keeps the barcode scanner paused, so a code it catches cannot race
-      // the product the label named.
-      setBusy(true);
+    const namedByText =
+      result.catalogProduct?.source === 'LABEL_TEXT'
+        ? result.catalogProduct.sku
+        : null;
 
-      try {
-        const found = await lookUpBarcode(result.gtin);
+    if (namedByText) {
+      offerSku(namedByText, null, 'shelfLabel');
+      setReading(result);
+      setReadingKey((key) => key + 1);
 
-        if (found) {
-          offerSku(found, null, 'shelfLabel');
-          setReading(result);
-          setReadingKey((key) => key + 1);
-
-          return;
-        }
-      } catch {
-        // Without the catalog the label still fills the form below.
-      } finally {
-        setBusy(false);
-      }
+      return;
     }
 
     const nextDraft = draftFromReading(result);
@@ -636,7 +627,7 @@ export default function AddCartItemScreen() {
     const decision = decideRead({
       reading: read,
       forProduct: Boolean(target.skuId),
-      catalogProduct: Boolean(printedCode?.sku),
+      catalogProduct: Boolean(read?.catalogProduct),
       guess,
       notFoundLabel: recognition.notFoundLabel,
       preselect: recognition.preselect,
@@ -644,7 +635,7 @@ export default function AddCartItemScreen() {
 
     switch (decision.kind) {
       case 'label':
-        if (read) await applyReading(read, target, printedCode);
+        if (read) applyReading(read, target, printedCode);
         else setNotice(CAMERA.unreadable);
 
         return;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { LabelPhoto } from '@/components/ui/basket/BarcodeScannerView';
 import { prepareLabelImage } from '@/services/device/labelImage';
-import { lookUpBarcode, type CatalogSku } from '@/services/domains/catalog';
+import type { CatalogSku } from '@/services/domains/catalog';
 import {
   readLabel,
   type LabelReading,
@@ -11,6 +11,7 @@ import {
 import type { ProduceGuess } from '@/services/domains/produce';
 import { recognizeProduce } from '@/services/device/produceRecognizer';
 import { deleteQuietly } from '@/services/device/temporaryFiles';
+import { settledByText } from '@/utils/capture/readDecision';
 
 /**
  * What the reading is for: the scanned product, when there is one, or the
@@ -51,7 +52,6 @@ export type LabelOutcome =
 type Dependencies = {
   prepare: typeof prepareLabelImage;
   read: typeof readLabel;
-  lookUp: typeof lookUpBarcode;
   /** The produce model's answer for a photo; null when it cannot run. */
   recognize: (
     uri: string,
@@ -63,14 +63,14 @@ type Dependencies = {
 const DEFAULTS: Dependencies = {
   prepare: prepareLabelImage,
   read: readLabel,
-  lookUp: lookUpBarcode,
   recognize: recognizeProduce,
   discard: deleteQuietly,
 };
 
 /**
- * How long the answer waits for the produce model once the text is read. A
- * slower model is left out of this photo rather than holding the shopper.
+ * How long the answer waits for the produce model once the text is read, when
+ * the text alone does not decide the photo. A slower model is left out of this
+ * photo rather than holding the shopper.
  */
 export const RECOGNITION_GRACE_MS = 1_500;
 
@@ -85,34 +85,34 @@ function within<T>(answer: Promise<T | null>, ms: number): Promise<T | null> {
 }
 
 /**
- * The catalog product a printed code names. The code the shopper already
- * scanned was looked up then, and a failed lookup only means the reading goes
- * on without it.
+ * The code printed on the label and the product the API found for it. The
+ * API looks the code up while it reads the label; a code it does not know, or
+ * a reading done on the device, leaves the product out.
  */
-async function resolvePrintedCode(
+function printedCodeOf(
   barcode: string | undefined,
-  target: LabelTarget,
-  lookUp: Dependencies['lookUp'],
-): Promise<PrintedCode | undefined> {
+  reading: LabelReading,
+): PrintedCode | undefined {
   if (!barcode) return undefined;
-  if (barcode === target.barcode) return { barcode, sku: null };
 
-  try {
-    return { barcode, sku: await lookUp(barcode) };
-  } catch {
-    return { barcode, sku: null };
-  }
+  const found = reading.catalogProduct;
+
+  return {
+    barcode,
+    sku: found?.source === 'PRINTED_CODE' ? found.sku : null,
+  };
 }
 
 /**
  * One reading from photo to result. The text and the printed code are read on
- * the device and the API interprets the text; at the same time, on the same
- * photo, the produce model says what fruit or vegetable it sees. A printed
- * code the catalog knows becomes the product the API checks the label
- * against, unless the reading is already for a scanned one, whose label is
- * framed on purpose and skips the model. One photo at a time; leaving the
- * screen or cancelling drops whatever is still in flight, so a late answer
- * never lands on a different product. The photo is deleted once both are done.
+ * the device, and one request asks the API to interpret the text and name the
+ * product the code points to; at the same time, on the same photo, the produce
+ * model says what fruit or vegetable it sees. A label framed for a scanned
+ * product skips the model. When the text alone decides the photo (a product
+ * label), the answer does not wait for the model. One photo at a time;
+ * leaving the screen or cancelling drops whatever is still in flight, so a
+ * late answer never lands on a different product. The photo is deleted once
+ * both are done.
  *
  * `capture` resolves with the outcome, so the screen acts on it in the same
  * handler that took the photo.
@@ -174,28 +174,20 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
 
         setState({ status: 'reading', target });
 
-        const printedCode = await resolvePrintedCode(
-          barcode,
-          target,
-          dependencies.lookUp,
-        );
-
-        if (controller.signal.aborted) return undefined;
-
-        const skuId = target.skuId ?? printedCode?.sku?.id;
         const request: LabelReadingRequest = {
           // The label of a product on screen is a shelf label; anything else
           // may be a shelf label or a produce sign, and the API tells which.
           kind: target.skuId ? 'SHELF_LABEL' : 'AUTO',
           lines,
           image,
-          context: skuId ? { skuId } : undefined,
+          context: target.skuId ? { skuId: target.skuId } : undefined,
+          ...(barcode ? { printedBarcode: barcode } : {}),
         };
         const reading = await dependencies.read(request, {
           signal: controller.signal,
         });
 
-        return { reading, printedCode };
+        return { reading, printedCode: printedCodeOf(barcode, reading) };
       };
 
       const text = await readText().then(
@@ -205,7 +197,17 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
 
       if (controller.signal.aborted) return { status: 'cancelled' };
 
-      const guess = await within(recognition, RECOGNITION_GRACE_MS);
+      const decided =
+        text.ok &&
+        text.value !== undefined &&
+        settledByText({
+          reading: text.value.reading,
+          forProduct: Boolean(target.skuId),
+          catalogProduct: Boolean(text.value.reading.catalogProduct),
+        });
+      const guess = decided
+        ? null
+        : await within(recognition, RECOGNITION_GRACE_MS);
 
       if (controller.signal.aborted) return { status: 'cancelled' };
 

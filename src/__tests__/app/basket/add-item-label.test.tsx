@@ -257,13 +257,22 @@ describe('AddCartItemScreen reading a shelf label', () => {
   });
 
   it('turns a barcode printed on the label into that catalog product', async () => {
-    mockReadLabel.mockResolvedValue(reading({ gtin: '7896089012019' }));
-    mockLookUpBarcode.mockResolvedValue(coffee);
+    // The API names the product of the GTIN it read with the reading itself.
+    mockReadLabel.mockResolvedValue(
+      reading({
+        gtin: '7896089012019',
+        catalogProduct: {
+          barcode: '7896089012019',
+          source: 'LABEL_TEXT',
+          sku: coffee,
+        },
+      }),
+    );
 
     await renderScreen();
     await photographLabel();
 
-    expect(mockLookUpBarcode).toHaveBeenCalledWith('7896089012019');
+    expect(mockLookUpBarcode).not.toHaveBeenCalled();
 
     await fireEvent.press(
       await screen.findByLabelText('Adicionar e continuar lendo'),
@@ -536,16 +545,39 @@ describe('AddCartItemScreen with a code printed on the label', () => {
     );
   });
 
+  /**
+   * The API answers with the product the printed code names, the way it looks
+   * codes up: the code read in the photo is in the request.
+   */
+  const answer = (read: LabelReading) =>
+    mockReadLabel.mockImplementation(async (request) => {
+      const code = request.printedBarcode;
+
+      return code
+        ? {
+            ...read,
+            catalogProduct: {
+              barcode: code,
+              source: 'PRINTED_CODE',
+              sku: code === '7891910000197' ? sugar : coffee,
+            },
+          }
+        : read;
+    });
+
   it('takes the product from the code and checks the label against it', async () => {
-    mockReadLabel.mockResolvedValue(reading());
+    answer(reading());
 
     await renderScreen();
     await photographLabel();
 
-    expect(mockReadLabel).toHaveBeenCalledWith(
-      expect.objectContaining({ context: { skuId: 'sku-acucar' } }),
-      expect.anything(),
-    );
+    // One request: the API looks the code up and checks the label against it.
+    expect(mockReadLabel).toHaveBeenCalledTimes(1);
+    expect(mockReadLabel.mock.calls[0][0]).toMatchObject({
+      printedBarcode: '7891910000197',
+    });
+    expect(mockReadLabel.mock.calls[0][0].context).toBeUndefined();
+    expect(mockLookUpBarcode).not.toHaveBeenCalledWith('7891910000197');
 
     await fireEvent.press(
       await screen.findByLabelText('Adicionar e continuar lendo'),
@@ -560,7 +592,7 @@ describe('AddCartItemScreen with a code printed on the label', () => {
   });
 
   it('is certain a label of another product is not the one scanned', async () => {
-    mockReadLabel.mockResolvedValue(reading());
+    answer(reading());
 
     await renderScreen();
     await fireEvent.press(screen.getByLabelText('Ler código'));
@@ -584,7 +616,7 @@ describe('AddCartItemScreen with a code printed on the label', () => {
       ],
       barcode: '7896089012019',
     });
-    mockReadLabel.mockResolvedValue(
+    answer(
       reading({ productMatch: 'MISMATCH', warnings: ['PRODUCT_MISMATCH'] }),
     );
 
@@ -608,9 +640,7 @@ describe('AddCartItemScreen with a code printed on the label', () => {
   });
 
   it('offers the product of the code even when the text was unreadable', async () => {
-    mockReadLabel.mockResolvedValue(
-      reading({ confidence: 'NONE', prices: [], unitPrice: undefined }),
-    );
+    answer(reading({ confidence: 'NONE', prices: [], unitPrice: undefined }));
 
     await renderScreen();
     await photographLabel();
