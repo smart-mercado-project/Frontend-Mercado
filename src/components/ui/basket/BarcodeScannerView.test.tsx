@@ -1,20 +1,16 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { createRef } from 'react';
 import { Linking } from 'react-native';
 
 import {
   BarcodeScannerView,
   SUPPORTED_BARCODE_TYPES,
+  type BarcodeScannerHandle,
+  type ScannedBarcode,
 } from '@/components/ui/basket/BarcodeScannerView';
 
 const mockCameraView = jest.fn();
 const mockUseCameraPermissions = jest.fn();
-const mockAccept = jest.fn(() => true);
-
-// When a sighting counts has its own tests; here every sighting does, unless
-// a test says otherwise.
-jest.mock('@/utils/capture/barcodeGate', () => ({
-  createBarcodeGate: () => ({ arm: jest.fn(), accept: mockAccept }),
-}));
 
 jest.mock('expo-camera', () => ({
   CameraView: (props: Record<string, unknown>) => {
@@ -43,19 +39,48 @@ const cameraProps = () =>
 const renderScanner = async (
   overrides: Partial<React.ComponentProps<typeof BarcodeScannerView>> = {},
 ) => {
-  const onDetected = jest.fn();
   const onManualEntry = jest.fn();
+  const ref = createRef<BarcodeScannerHandle>();
 
   await render(
     <BarcodeScannerView
-      onDetected={onDetected}
       onManualEntry={onManualEntry}
+      ref={ref}
       {...overrides}
     />,
   );
 
-  return { onDetected, onManualEntry };
+  return { onManualEntry, ref };
 };
+
+/** Lays the preview out, as the device does once the camera is on screen. */
+async function layOut(width = 300, height = 250) {
+  await fireEvent(screen.getByTestId('camera-preview'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width, height } },
+  });
+}
+
+/** A code the camera reports at a point of the preview. */
+async function cameraReads(data: string, at = { x: 150, y: 125 }) {
+  const onBarcodeScanned = cameraProps().onBarcodeScanned as (result: {
+    data: string;
+    type: string;
+    cornerPoints: { x: number; y: number }[];
+  }) => void;
+
+  await act(async () =>
+    onBarcodeScanned({
+      data,
+      type: 'ean13',
+      cornerPoints: [
+        { x: at.x - 10, y: at.y - 5 },
+        { x: at.x + 10, y: at.y - 5 },
+        { x: at.x + 10, y: at.y + 5 },
+        { x: at.x - 10, y: at.y + 5 },
+      ],
+    }),
+  );
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -127,20 +152,13 @@ describe('BarcodeScannerView', () => {
   });
 
   describe('permission granted', () => {
-    it('scans the symbologies on grocery packaging', async () => {
+    it('reads only the symbologies of a product code', async () => {
       await renderScanner();
 
+      expect(SUPPORTED_BARCODE_TYPES).toEqual(['ean13', 'ean8', 'upc_a']);
       expect(cameraProps().barcodeScannerSettings).toEqual({
         barcodeTypes: SUPPORTED_BARCODE_TYPES,
       });
-      expect(SUPPORTED_BARCODE_TYPES).toEqual([
-        'ean13',
-        'ean8',
-        'upc_a',
-        'upc_e',
-        'itf14',
-        'code128',
-      ]);
     });
 
     it('uses the rear camera', async () => {
@@ -149,80 +167,94 @@ describe('BarcodeScannerView', () => {
       expect(cameraProps().facing).toBe('back');
     });
 
-    it('reports a detected code', async () => {
-      const { onDetected } = await renderScanner();
+    it('keeps the camera reading in every state, so it is never reconfigured', async () => {
+      await renderScanner();
+      const reading = cameraProps().onBarcodeScanned;
 
-      const onBarcodeScanned = cameraProps().onBarcodeScanned as (result: {
-        data: string;
-        type: string;
-      }) => void;
-      onBarcodeScanned({ data: '7891234567895', type: 'ean13' });
+      await screen.rerender(
+        <BarcodeScannerView busy mode="label" onManualEntry={jest.fn()} />,
+      );
 
-      expect(onDetected).toHaveBeenCalledWith({
-        data: '7891234567895',
+      expect(reading).toEqual(expect.any(Function));
+      expect(cameraProps().onBarcodeScanned).toBe(reading);
+    });
+
+    it('reports no code nobody asked for', async () => {
+      const { ref } = await renderScanner();
+
+      await layOut();
+      await cameraReads('7896213004576');
+
+      let code: ScannedBarcode | undefined = { data: '', type: '' };
+
+      jest.useFakeTimers();
+      const asked = ref.current?.listenForCode(800);
+
+      await act(async () => {
+        jest.advanceTimersByTime(800);
+        code = await asked;
+      });
+      jest.useRealTimers();
+
+      expect(code).toBeUndefined();
+    });
+
+    it('hands over the first product code in the reading box after a tap', async () => {
+      const { ref } = await renderScanner();
+
+      await layOut();
+
+      const asked = ref.current?.listenForCode(800);
+
+      await cameraReads('7896213004576');
+
+      await expect(asked).resolves.toEqual({
+        data: '7896213004576',
         type: 'ean13',
       });
     });
 
-    it('waits until the code counts as the shopper’s choice', async () => {
-      mockAccept.mockReturnValueOnce(false);
-      const { onDetected } = await renderScanner();
+    it('leaves alone a store code and a code at the edge of the picture', async () => {
+      const { ref } = await renderScanner();
 
-      const onBarcodeScanned = cameraProps().onBarcodeScanned as (result: {
-        data: string;
-        type: string;
-      }) => void;
-      onBarcodeScanned({ data: '7891234567895', type: 'ean13' });
+      await layOut();
 
-      expect(onDetected).not.toHaveBeenCalled();
+      const asked = ref.current?.listenForCode(800);
 
-      onBarcodeScanned({ data: '7891234567895', type: 'ean13' });
+      await cameraReads('2000123004501');
+      await cameraReads('7891000100103', { x: 10, y: 125 });
+      await cameraReads('7896213004576');
 
-      expect(onDetected).toHaveBeenCalledTimes(1);
+      await expect(asked).resolves.toEqual({
+        data: '7896213004576',
+        type: 'ean13',
+      });
     });
 
-    it('reads the same code only once while the camera holds steady', async () => {
-      const { onDetected } = await renderScanner();
+    it('draws the reading box in the middle of the picture', async () => {
+      await renderScanner();
+      await layOut(300, 250);
 
-      const onBarcodeScanned = cameraProps().onBarcodeScanned as (result: {
-        data: string;
-        type: string;
-      }) => void;
-      onBarcodeScanned({ data: '7891234567895', type: 'ean13' });
-      onBarcodeScanned({ data: '7891234567895', type: 'ean13' });
-      onBarcodeScanned({ data: '7891234567895', type: 'ean13' });
-
-      expect(onDetected).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('reading-area')).toHaveStyle({
+        left: 60,
+        top: 50,
+        width: 180,
+        height: 150,
+      });
     });
 
-    it('ignores an empty read', async () => {
-      const { onDetected } = await renderScanner();
-
-      const onBarcodeScanned = cameraProps().onBarcodeScanned as (result: {
-        data: string;
-        type: string;
-      }) => void;
-      onBarcodeScanned({ data: '   ', type: 'ean13' });
-
-      expect(onDetected).not.toHaveBeenCalled();
-    });
-
-    it('stops scanning while a lookup is in flight', async () => {
-      await renderScanner({ busy: true });
-
-      expect(cameraProps().onBarcodeScanned).toBeUndefined();
-    });
-
-    it('stops scanning while paused', async () => {
-      await renderScanner({ paused: true });
-
-      expect(cameraProps().onBarcodeScanned).toBeUndefined();
-    });
-
-    it('tells the shopper to aim and tap Ler', async () => {
+    it('says nothing over the picture while it waits for a tap', async () => {
       await renderScanner();
 
-      expect(screen.getByText('Aponte a câmera e toque em Ler')).toBeTruthy();
+      expect(screen.queryByText(/Aponte/)).toBeNull();
+      expect(screen.queryByText('Lendo...')).toBeNull();
+    });
+
+    it('says it is reading while busy', async () => {
+      await renderScanner({ busy: true });
+      await layOut();
+
+      expect(screen.getByText('Lendo...')).toBeTruthy();
     });
   });
 });

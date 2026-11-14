@@ -8,6 +8,7 @@ import {
   readInstalledModel,
   type InstalledModel,
 } from '@/services/device/produceModel';
+import type { PhotoSource } from '@/services/device/capturedPhoto';
 import { produceRecognitionSupport } from '@/services/device/produceSupport';
 import { deleteQuietly } from '@/services/device/temporaryFiles';
 import type { ProduceGuess } from '@/services/domains/produce';
@@ -80,9 +81,13 @@ export function topClass(
  * cropping or keeping the aspect ratio, RGB, one byte per channel. Scaling
  * and normalization are inside the model.
  */
-async function preparePixels(uri: string, width: number, height: number) {
+async function preparePixels(
+  source: PhotoSource,
+  width: number,
+  height: number,
+) {
   const step = Math.min(1, INTERMEDIATE_SIDE / Math.max(width, height));
-  const context = ImageManipulator.manipulate(uri);
+  const context = ImageManipulator.manipulate(source);
 
   if (step < 1) {
     context.resize({
@@ -168,7 +173,7 @@ export function loadedProduceModel(): InstalledModel | null {
  * yet: the photo then goes on without it. The photo stays on the device.
  */
 export async function recognizeProduce(
-  uri: string,
+  source: PhotoSource,
   size?: { width: number; height: number },
 ): Promise<ProduceGuess | null> {
   if (!produceRecognitionSupport().available || !loaded) return null;
@@ -176,7 +181,7 @@ export async function recognizeProduce(
   const { model, session } = loaded;
   const { Tensor } = runtime();
   const pixels = await preparePixels(
-    uri,
+    source,
     size?.width ?? INTERMEDIATE_SIDE,
     size?.height ?? INTERMEDIATE_SIDE,
   );

@@ -13,8 +13,9 @@ export const captureCopy = {
   header: { subtitle: 'escaneie, busque ou digite' },
 
   camera: {
-    readHint: 'Aponte a câmera e toque em Ler',
-    labelHint: 'Enquadre a etiqueta inteira, com o preço.',
+    labelHint: 'Enquadre a etiqueta no quadro, com o preço.',
+    noCode:
+      'Nenhum código de barras no quadro. Aproxime e toque em Ler de novo.',
     reading: 'Lendo...',
     unreadable: 'Não foi possível ler. Aproxime a câmera e tente novamente.',
   },
@@ -48,6 +49,7 @@ export const captureCopy = {
   },
 
   label: {
+    checking: 'Conferindo o preço…',
     check: 'Confira o preço.',
     choose: 'Qual destes é o preço?',
     offline: 'Sem internet: confira o preço.',

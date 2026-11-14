@@ -59,9 +59,11 @@ For each photo, in parallel with the text reading:
 3. The session runs it, and the top class is read by its label from `labels` (`other` is not the
    last class).
 
-The answer waits for the model at most 1.5 s after the text is read (`RECOGNITION_GRACE_MS` in
-`useLabelReading`); a slower model is left out of that photo. The photo is deleted once the model is
-done with it.
+When the text alone decides the photo (a label framed for a product on screen, a code that names a
+catalog product, or a shelf label that names a product), the answer does not wait for the model
+(`settledByText` in `readDecision.ts`). Otherwise it waits for the model at most 1.5 s after the
+text is read (`RECOGNITION_GRACE_MS` in `useLabelReading`); a slower model is left out of that
+photo. The photo is deleted once the model is done with it.
 
 ## The decision
 

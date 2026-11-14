@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AxiosError, AxiosHeaders } from 'axios';
 import {
   act,
   fireEvent,
@@ -11,7 +12,11 @@ import type { PropsWithChildren } from 'react';
 import AddCartItemScreen from '@/app/basket/add-item';
 import { lookUpBarcode, searchSkus } from '@/services/domains/catalog';
 import { listItemHistory } from '@/services/domains/itemHistory';
-import { addCartItem, getActiveSession } from '@/services/domains/shopping';
+import {
+  addCartItem,
+  getActiveSession,
+  startSession,
+} from '@/services/domains/shopping';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 
 jest.mock('expo-router', () => ({
@@ -20,11 +25,6 @@ jest.mock('expo-router', () => ({
 }));
 
 const mockCameraView = jest.fn();
-
-// When a sighting counts has its own tests; here the first one does.
-jest.mock('@/utils/capture/barcodeGate', () => ({
-  createBarcodeGate: () => ({ arm: jest.fn(), accept: () => true }),
-}));
 
 jest.mock('expo-camera', () => ({
   CameraView: (props: Record<string, unknown>) => {
@@ -67,6 +67,7 @@ const mockSearchSkus = jest.mocked(searchSkus);
 const mockListItemHistory = jest.mocked(listItemHistory);
 const mockAddCartItem = jest.mocked(addCartItem);
 const mockGetActiveSession = jest.mocked(getActiveSession);
+const mockStartSession = jest.mocked(startSession);
 const mockListMeasurementUnits = jest.mocked(listMeasurementUnits);
 
 const coffee = {
@@ -89,12 +90,24 @@ function createWrapper() {
 }
 
 /** Feeds a code to the camera the way expo-camera reports a scan. */
+/**
+ * A tap on Ler while the camera shows a code, the way expo-camera reports it.
+ * Label reading is off in these tests, so the tap reads the code only.
+ */
 async function scan(data: string) {
+  await fireEvent.press(screen.getByLabelText('Ler'));
+
   const props = mockCameraView.mock.calls.at(-1)?.[0] as {
-    onBarcodeScanned?: (result: { data: string; type: string }) => void;
+    onBarcodeScanned?: (result: {
+      data: string;
+      type: string;
+      cornerPoints: [];
+    }) => void;
   };
 
-  await act(async () => props.onBarcodeScanned?.({ data, type: 'ean13' }));
+  await act(async () =>
+    props.onBarcodeScanned?.({ data, type: 'ean13', cornerPoints: [] }),
+  );
 }
 
 async function renderScreen() {
@@ -344,5 +357,101 @@ describe('AddCartItemScreen records how each line was entered', () => {
 
     expect(line.skuId).toBeUndefined();
     expect(line.entryMethod).toBe('MANUAL');
+  });
+});
+
+describe('AddCartItemScreen adding from the quick card', () => {
+  async function addScannedCoffee(price = '13,90') {
+    await scan('7896089012019');
+    await fireEvent.changeText(
+      await screen.findByLabelText('Preço na prateleira'),
+      price,
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
+  }
+
+  beforeEach(() => {
+    mockLookUpBarcode.mockResolvedValue(coffee);
+  });
+
+  it('closes the card and says what was added before the API answers', async () => {
+    let saved: (
+      value: Awaited<ReturnType<typeof addCartItem>>,
+    ) => void = () => {};
+
+    mockAddCartItem.mockImplementationOnce(
+      () => new Promise((resolve) => (saved = resolve)),
+    );
+
+    await renderScreen();
+    await addScannedCoffee();
+
+    expect(screen.queryByLabelText('Preço na prateleira')).toBeNull();
+    expect(screen.getByText(/Café torrado e moído/)).toBeTruthy();
+
+    await act(async () =>
+      saved({ id: 'session-1', items: [] } as unknown as Awaited<
+        ReturnType<typeof addCartItem>
+      >),
+    );
+  });
+
+  it('brings the card back with the typed price when adding fails', async () => {
+    mockAddCartItem.mockRejectedValueOnce(new Error('network'));
+
+    await renderScreen();
+    await addScannedCoffee('12,90');
+
+    expect(
+      (await screen.findByLabelText('Preço na prateleira')).props.value,
+    ).toBe('12,90');
+    expect(
+      await screen.findByText(/Não foi possível adicionar o item/),
+    ).toBeTruthy();
+  });
+
+  it('adds to the open trip it is still loading instead of starting another', async () => {
+    let loaded: (
+      value: Awaited<ReturnType<typeof getActiveSession>>,
+    ) => void = () => {};
+
+    mockGetActiveSession.mockImplementationOnce(
+      () => new Promise((resolve) => (loaded = resolve)),
+    );
+
+    await renderScreen();
+    await addScannedCoffee();
+    await act(async () =>
+      loaded({ id: 'session-open' } as Awaited<
+        ReturnType<typeof getActiveSession>
+      >),
+    );
+
+    await waitFor(() => expect(mockAddCartItem).toHaveBeenCalledTimes(1));
+    expect(mockAddCartItem.mock.calls[0][0]).toBe('session-open');
+    expect(mockStartSession).not.toHaveBeenCalled();
+  });
+
+  it('adopts a trip opened elsewhere when starting one conflicts', async () => {
+    mockGetActiveSession
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'session-elsewhere' } as Awaited<
+        ReturnType<typeof getActiveSession>
+      >);
+    mockStartSession.mockRejectedValueOnce(
+      new AxiosError('conflict', undefined, undefined, undefined, {
+        status: 409,
+        statusText: '',
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: { code: 'ACTIVE_SHOPPING_SESSION_EXISTS' },
+      }),
+    );
+
+    await renderScreen();
+    await addScannedCoffee();
+
+    await waitFor(() => expect(mockAddCartItem).toHaveBeenCalledTimes(1));
+    expect(mockAddCartItem.mock.calls[0][0]).toBe('session-elsewhere');
   });
 });

@@ -85,6 +85,20 @@ function isSignLike(reading: LabelReading | undefined): boolean {
 }
 
 /**
+ * Whether the text alone decides the photo, whatever the produce model says: a
+ * label framed for a product on screen, a code that names a catalog product,
+ * or a shelf label that names a product. The answer then need not wait for
+ * the model.
+ */
+export function settledByText(
+  input: Pick<ReadInput, 'reading' | 'forProduct' | 'catalogProduct'>,
+): boolean {
+  return Boolean(
+    input.forProduct || input.catalogProduct || isProductLabel(input.reading),
+  );
+}
+
+/**
  * Decides what one photo was, in order: a catalog product or a shelf label;
  * produce the model recognized; a produce sign alone; or nothing.
  *
@@ -95,9 +109,7 @@ function isSignLike(reading: LabelReading | undefined): boolean {
 export function decideRead(input: ReadInput): ReadDecision {
   const { reading, guess } = input;
 
-  if (input.forProduct || input.catalogProduct || isProductLabel(reading)) {
-    return { kind: 'label' };
-  }
+  if (settledByText(input)) return { kind: 'label' };
 
   const recognized =
     guess &&

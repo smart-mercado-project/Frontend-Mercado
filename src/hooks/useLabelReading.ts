@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { LabelPhoto } from '@/components/ui/basket/BarcodeScannerView';
 import { prepareLabelImage } from '@/services/device/labelImage';
-import { lookUpBarcode, type CatalogSku } from '@/services/domains/catalog';
+import type { CatalogSku } from '@/services/domains/catalog';
 import {
   readLabel,
   type LabelReading,
@@ -10,7 +10,18 @@ import {
 } from '@/services/domains/labelReading';
 import type { ProduceGuess } from '@/services/domains/produce';
 import { recognizeProduce } from '@/services/device/produceRecognizer';
-import { deleteQuietly } from '@/services/device/temporaryFiles';
+import {
+  discardPhoto,
+  type PhotoSource,
+} from '@/services/device/capturedPhoto';
+import {
+  parseServerTiming,
+  reportCaptureTimings,
+  stopwatch,
+  type CaptureTimings,
+} from '@/utils/capture/captureTimings';
+import { parseLabelLocally } from '@/utils/capture/localLabelParser';
+import { settledByText } from '@/utils/capture/readDecision';
 
 /**
  * What the reading is for: the scanned product, when there is one, or the
@@ -23,6 +34,12 @@ export type LabelReadingState =
   | { status: 'framing'; target: LabelTarget }
   | { status: 'processing'; target: LabelTarget }
   | { status: 'reading'; target: LabelTarget }
+  /**
+   * The device read the price of a scanned product's label and handed it over
+   * as provisional; the API is confirming it. The screen treats the reading as
+   * over, and the API's answer still arrives through `capture`.
+   */
+  | { status: 'checking'; target: LabelTarget }
   | { status: 'failed'; target: LabelTarget };
 
 /**
@@ -51,26 +68,25 @@ export type LabelOutcome =
 type Dependencies = {
   prepare: typeof prepareLabelImage;
   read: typeof readLabel;
-  lookUp: typeof lookUpBarcode;
   /** The produce model's answer for a photo; null when it cannot run. */
   recognize: (
-    uri: string,
+    source: PhotoSource,
     size: { width: number; height: number },
   ) => Promise<ProduceGuess | null>;
-  discard: (uri: string) => void;
+  discard: (source: PhotoSource) => void;
 };
 
 const DEFAULTS: Dependencies = {
   prepare: prepareLabelImage,
   read: readLabel,
-  lookUp: lookUpBarcode,
   recognize: recognizeProduce,
-  discard: deleteQuietly,
+  discard: discardPhoto,
 };
 
 /**
- * How long the answer waits for the produce model once the text is read. A
- * slower model is left out of this photo rather than holding the shopper.
+ * How long the answer waits for the produce model once the text is read, when
+ * the text alone does not decide the photo. A slower model is left out of this
+ * photo rather than holding the shopper.
  */
 export const RECOGNITION_GRACE_MS = 1_500;
 
@@ -85,34 +101,71 @@ function within<T>(answer: Promise<T | null>, ms: number): Promise<T | null> {
 }
 
 /**
- * The catalog product a printed code names. The code the shopper already
- * scanned was looked up then, and a failed lookup only means the reading goes
- * on without it.
+ * The code printed on the label and the product the API found for it. The
+ * API looks the code up while it reads the label; a code it does not know, or
+ * a reading done on the device, leaves the product out.
  */
-async function resolvePrintedCode(
+function printedCodeOf(
   barcode: string | undefined,
-  target: LabelTarget,
-  lookUp: Dependencies['lookUp'],
-): Promise<PrintedCode | undefined> {
+  reading: LabelReading,
+): PrintedCode | undefined {
   if (!barcode) return undefined;
-  if (barcode === target.barcode) return { barcode, sku: null };
 
-  try {
-    return { barcode, sku: await lookUp(barcode) };
-  } catch {
-    return { barcode, sku: null };
-  }
+  const found = reading.catalogProduct;
+
+  return {
+    barcode,
+    sku: found?.source === 'PRINTED_CODE' ? found.sku : null,
+  };
+}
+
+export type CaptureOptions = {
+  /**
+   * The price the device read on a scanned product's label, before the API
+   * answers; called only when the text shows a single price.
+   */
+  onProvisional?: (reading: LabelReading, target: LabelTarget) => void;
+  /**
+   * What the photo is for, when the screen learned it after the reading was
+   * framed: the product a code read with the same tap named, or that code.
+   */
+  target?: LabelTarget;
+  /**
+   * The screen already shows the product: the reading runs behind it (state
+   * `checking` from the start) and its answer fills that product's price.
+   */
+  background?: boolean;
+};
+
+/**
+ * The device's own reading of a scanned product's label, when it is sure
+ * enough to show while the API confirms it: one price, nothing to choose.
+ */
+function provisionalReading(
+  lines: Parameters<typeof parseLabelLocally>[1],
+): LabelReading | null {
+  const local = parseLabelLocally('SHELF_LABEL', lines);
+
+  return local.prices.length === 1 && local.prices[0].selected
+    ? { ...local, provisional: true }
+    : null;
 }
 
 /**
  * One reading from photo to result. The text and the printed code are read on
- * the device and the API interprets the text; at the same time, on the same
- * photo, the produce model says what fruit or vegetable it sees. A printed
- * code the catalog knows becomes the product the API checks the label
- * against, unless the reading is already for a scanned one, whose label is
- * framed on purpose and skips the model. One photo at a time; leaving the
- * screen or cancelling drops whatever is still in flight, so a late answer
- * never lands on a different product. The photo is deleted once both are done.
+ * the device, and one request asks the API to interpret the text and name the
+ * product the code points to; at the same time, on the same photo, the produce
+ * model says what fruit or vegetable it sees. A label framed for a scanned
+ * product skips the model. When the text alone decides the photo (a product
+ * label), the answer does not wait for the model. One photo at a time;
+ * leaving the screen or cancelling drops whatever is still in flight, so a
+ * late answer never lands on a different product. The photo is deleted once
+ * both are done.
+ *
+ * For the label of a scanned product, the price the device reads on its own is
+ * handed to `onProvisional` as soon as the text is read, when it shows a single
+ * price, and the state becomes `checking` until the API answers. Each capture
+ * logs its stage times (`captureTimings`).
  *
  * `capture` resolves with the outcome, so the screen acts on it in the same
  * handler that took the photo.
@@ -142,7 +195,10 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
   }, [drop]);
 
   const capture = useCallback(
-    async (photo: LabelPhoto): Promise<LabelOutcome> => {
+    async (
+      photo: LabelPhoto,
+      options: CaptureOptions = {},
+    ): Promise<LabelOutcome> => {
       // One photo at a time. Without a product to read the label for, the
       // photo is simply whatever the camera sees; a failed attempt keeps the
       // target, so the next photo is a retry.
@@ -150,52 +206,86 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
         return { status: 'cancelled' };
       }
 
-      const target = state.status === 'idle' ? {} : state.target;
+      const target =
+        options.target ?? (state.status === 'idle' ? {} : state.target);
       const controller = new AbortController();
-
-      attempt.current = controller;
-      setState({ status: 'processing', target });
-
-      const uri = photo.photo.uri;
-      const recognition: Promise<ProduceGuess | null> = target.skuId
-        ? Promise.resolve(null)
-        : dependencies.recognize(uri, photo.photo).catch(() => null);
-
-      // The model may still be reading the photo after the answer stops
-      // waiting for it; the photo goes only when it is done.
-      void recognition.finally(() => dependencies.discard(uri));
-
-      const readText = async () => {
-        const { lines, image, barcode } = await dependencies.prepare(photo, {
-          keepPhoto: true,
+      const elapsed = stopwatch();
+      const timings: CaptureTimings = {
+        forProduct: Boolean(target.skuId),
+        ...(photo.shutterMs !== undefined ? { shutter: photo.shutterMs } : {}),
+      };
+      const finish = (outcome: LabelOutcome): LabelOutcome => {
+        reportCaptureTimings('label', {
+          ...timings,
+          total: elapsed(),
+          outcome: outcome.status,
         });
 
+        return outcome;
+      };
+
+      // A photo taken while the last one is still being confirmed replaces it.
+      attempt.current?.abort();
+      attempt.current = controller;
+      setState({
+        status: options.background ? 'checking' : 'processing',
+        target,
+      });
+
+      const source = photo.photo.source;
+      const recognition: Promise<ProduceGuess | null> = target.skuId
+        ? Promise.resolve(null)
+        : dependencies.recognize(source, photo.photo).catch(() => null);
+      const preparing = dependencies.prepare(photo, { keepPhoto: true });
+
+      // The crop and the model read the same photo, and the model may still be
+      // reading it after the answer stops waiting: the photo goes only once
+      // both are done with it.
+      void Promise.allSettled([recognition, preparing]).then(() =>
+        dependencies.discard(source),
+      );
+
+      const readText = async () => {
+        const prepared = await preparing;
+        const { lines, image, barcode } = prepared;
+
+        Object.assign(timings, prepared.timings, { prepared: elapsed() });
+
         if (controller.signal.aborted) return undefined;
 
-        setState({ status: 'reading', target });
+        const provisional =
+          target.skuId && options.onProvisional && lines.length > 0
+            ? provisionalReading(lines)
+            : null;
 
-        const printedCode = await resolvePrintedCode(
-          barcode,
-          target,
-          dependencies.lookUp,
-        );
+        if (provisional) {
+          setState({ status: 'checking', target });
+          options.onProvisional?.(provisional, target);
+          timings.provisional = elapsed();
+        } else if (!options.background) {
+          setState({ status: 'reading', target });
+        }
 
-        if (controller.signal.aborted) return undefined;
-
-        const skuId = target.skuId ?? printedCode?.sku?.id;
         const request: LabelReadingRequest = {
           // The label of a product on screen is a shelf label; anything else
           // may be a shelf label or a produce sign, and the API tells which.
           kind: target.skuId ? 'SHELF_LABEL' : 'AUTO',
           lines,
           image,
-          context: skuId ? { skuId } : undefined,
+          context: target.skuId ? { skuId: target.skuId } : undefined,
+          ...(barcode ? { printedBarcode: barcode } : {}),
         };
+        const requested = stopwatch();
         const reading = await dependencies.read(request, {
           signal: controller.signal,
+          onServerTiming: (header) =>
+            Object.assign(timings, parseServerTiming(header)),
         });
 
-        return { reading, printedCode };
+        timings.request = requested();
+        timings.interpreter = reading.interpreter;
+
+        return { reading, printedCode: printedCodeOf(barcode, reading) };
       };
 
       const text = await readText().then(
@@ -203,31 +293,45 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
         () => ({ ok: false as const }),
       );
 
-      if (controller.signal.aborted) return { status: 'cancelled' };
+      if (controller.signal.aborted) return finish({ status: 'cancelled' });
 
-      const guess = await within(recognition, RECOGNITION_GRACE_MS);
+      const decided =
+        text.ok &&
+        text.value !== undefined &&
+        settledByText({
+          reading: text.value.reading,
+          forProduct: Boolean(target.skuId),
+          catalogProduct: Boolean(text.value.reading.catalogProduct),
+        });
+      const waited = stopwatch();
+      const guess = decided
+        ? null
+        : await within(recognition, RECOGNITION_GRACE_MS);
 
-      if (controller.signal.aborted) return { status: 'cancelled' };
+      timings.decidedByText = decided;
+      if (!decided) timings.modelWait = waited();
+
+      if (controller.signal.aborted) return finish({ status: 'cancelled' });
 
       attempt.current = null;
 
       if (!text.ok && !guess) {
         setState({ status: 'failed', target });
 
-        return { status: 'failed' };
+        return finish({ status: 'failed' });
       }
 
       setState({ status: 'idle' });
 
       const read = text.ok ? text.value : undefined;
 
-      return {
+      return finish({
         status: 'done',
         target,
         ...(read ? { reading: read.reading } : {}),
         ...(read?.printedCode ? { printedCode: read.printedCode } : {}),
         ...(guess ? { guess } : {}),
-      };
+      });
     },
     [dependencies, state],
   );

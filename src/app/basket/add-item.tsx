@@ -1,5 +1,6 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -31,6 +32,7 @@ import {
   type CartItemFormHandle,
   type LabelPhoto,
   type QuickAddProduct,
+  type ScannedBarcode,
 } from '@/components/ui/basket';
 import { ChecklistSheet } from '@/components/ui/basket/ChecklistSheet';
 import { LabelPrompt } from '@/components/ui/basket/LabelPrompt';
@@ -38,9 +40,11 @@ import { ListTarget } from '@/components/ui/basket/ListTarget';
 import { LabelReadingPanel } from '@/components/ui/basket/LabelReadingPanel';
 import {
   useLabelReading,
+  type CaptureOptions,
   type LabelTarget,
   type PrintedCode,
 } from '@/hooks/useLabelReading';
+import { discardPhoto } from '@/services/device/capturedPhoto';
 import { captureCopy } from '@/constants/captureCopy';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
@@ -58,11 +62,12 @@ import {
   type ProduceGuess,
   type ProduceUnit,
 } from '@/services/domains/produce';
+import { homeActiveSessionKey } from '@/services/domains/homeQueries';
 import {
-  listMeasurementUnits,
   UNIT_CODES,
   type MeasurementUnit,
 } from '@/services/domains/referenceData';
+import { measurementUnitsQuery } from '@/services/domains/referenceQueries';
 import {
   addCartItem,
   getActiveSession,
@@ -82,7 +87,12 @@ import {
   priceSourceFor,
   type AddPath,
 } from '@/utils/capture/itemOrigin';
+import {
+  reportCaptureTimings,
+  stopwatch,
+} from '@/utils/capture/captureTimings';
 import { decideRead, type ReadDecision } from '@/utils/capture/readDecision';
+import { classifyRequestError } from '@/utils/errors/classifyRequestError';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { toPriceField } from '@/utils/format/money';
 import { checklistItemForSku } from '@/utils/shopping/checklist';
@@ -108,6 +118,14 @@ const {
 
 /** How much of the screen's bottom the capture dock covers, above the inset. */
 const DOCK_ROOM = 84;
+
+/**
+ * How long a tap on Ler waits for a product code in the reading box. While a
+ * photo is taken too, the wait costs nothing: it ends about when the photo
+ * does. Without label reading, the code is all the tap is for.
+ */
+const CODE_WINDOW_MS = 800;
+const CODE_ONLY_WINDOW_MS = 2_000;
 
 /** Package contents the form can hold: mass and volume, not counts. */
 const CONTENT_UNITS = new Set(['G', 'KG', 'ML', 'L']);
@@ -177,8 +195,19 @@ function identityMatches(sku: CatalogSku, values: CartItemValues): boolean {
  */
 export default function AddCartItemScreen() {
   const router = useRouter();
-  const [units, setUnits] = useState<MeasurementUnit[]>([]);
-  const [sessionId, setSessionId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  // Home usually loaded both already: the screen opens with them and refreshes
+  // the trip in the background.
+  const [units, setUnits] = useState<MeasurementUnit[]>(
+    () => queryClient.getQueryData(measurementUnitsQuery.queryKey) ?? [],
+  );
+  const [sessionId, setSessionId] = useState<string | null>(
+    () =>
+      queryClient.getQueryData<ShoppingSession | null>(homeActiveSessionKey)
+        ?.id ?? null,
+  );
+  /** The trip as the server says now; adding waits for it before starting one. */
+  const sessionLoad = useRef<Promise<string | null> | null>(null);
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CatalogSku[]>([]);
@@ -222,14 +251,20 @@ export default function AddCartItemScreen() {
   const [formPrice, setFormPrice] = useState('');
   const readPrices = reading?.prices.map((option) => option.amount) ?? [];
   const label = useLabelReading();
-  const labelActive = label.state.status !== 'idle';
+  // While the API confirms a price the device already read (`checking`), the
+  // reading is over for the screen: the card shows that price.
+  const labelActive =
+    label.state.status !== 'idle' && label.state.status !== 'checking';
   /**
    * The label of a product on screen, or of an unknown code, is framed on
    * purpose: the camera stops reading codes and the dock offers a way back.
    */
   const framing =
     label.state.status !== 'idle' &&
+    label.state.status !== 'checking' &&
     Boolean(label.state.target.skuId || label.state.target.barcode);
+  /** The scanned product whose card shows a price the API is still confirming. */
+  const provisionalFor = useRef<string | null>(null);
   const { listItem } = useLocalSearchParams<{ listItem?: string }>();
   /** The list the purchase started from, and what the cart holds of it. */
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
@@ -247,19 +282,35 @@ export default function AddCartItemScreen() {
 
   useEffect(() => {
     let active = true;
+    const cached = queryClient.getQueryData<ShoppingSession | null>(
+      homeActiveSessionKey,
+    );
+
+    if (cached) keepList(cached);
+
+    const session = queryClient.fetchQuery({
+      queryKey: homeActiveSessionKey,
+      queryFn: getActiveSession,
+      staleTime: 0,
+    });
+
+    sessionLoad.current = session.then(
+      (loaded) => loaded?.id ?? null,
+      () => null,
+    );
 
     const load = async () => {
       try {
-        const [loadedUnits, session] = await Promise.all([
-          listMeasurementUnits(),
-          getActiveSession(),
+        const [loadedUnits, loaded] = await Promise.all([
+          queryClient.fetchQuery(measurementUnitsQuery),
+          session,
         ]);
 
         if (!active) return;
 
         setUnits(loadedUnits);
-        setSessionId(session?.id ?? null);
-        if (session) keepList(session);
+        setSessionId(loaded?.id ?? null);
+        if (loaded) keepList(loaded);
       } catch (error) {
         if (!active) return;
 
@@ -276,6 +327,9 @@ export default function AddCartItemScreen() {
     return () => {
       active = false;
     };
+    // Loads once per visit; the query client is stable and keepList only sets
+    // state, so neither needs to rerun it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /**
@@ -292,6 +346,10 @@ export default function AddCartItemScreen() {
   }, [confirmation]);
 
   const closeQuickAdd = () => {
+    // A price still being confirmed belongs to this card; its answer would
+    // land on whatever comes next.
+    if (label.state.status === 'checking') label.cancel();
+    provisionalFor.current = null;
     setQuickAdd(null);
     setPending(null);
     setQuickAddError(undefined);
@@ -306,8 +364,12 @@ export default function AddCartItemScreen() {
     payload: PendingLine,
     path: AddPath,
   ) => {
-    // Another product on screen: a reading still in flight was for the last one.
+    // Another product on screen: a reading still in flight was for the last one,
+    // and the card starts over, even if it stayed up to show a price being
+    // confirmed.
     label.cancel();
+    provisionalFor.current = null;
+    setReadingKey((key) => key + 1);
     setEntryPath(path);
     setReading(null);
     setProductCheck(undefined);
@@ -331,6 +393,7 @@ export default function AddCartItemScreen() {
     nextNotice: string | null = null,
   ) => {
     label.cancel();
+    provisionalFor.current = null;
     setEntryPath(path);
     setReading(null);
     setProductCheck(undefined);
@@ -413,6 +476,12 @@ export default function AddCartItemScreen() {
     }
   };
 
+  // The camera is memoized; its callback stays the same across renders.
+  const handleManualEntry = useCallback(() => {
+    setEntryPath('manual');
+    setManualOpen(true);
+  }, []);
+
   /** One field serves both lookups: a usable code goes straight to the scan. */
   const runSearch = async () => {
     const term = query.trim();
@@ -473,21 +542,45 @@ export default function AddCartItemScreen() {
   /**
    * Puts a label reading where it belongs. With a scanned product it fills the
    * quick-add price; a product the label's code names, read on the photo or in
-   * its text, becomes that product; anything else fills the form for a new,
-   * manual line.
+   * its text (the API names it with the reading), becomes that product;
+   * anything else fills the form for a new, manual line.
    */
-  const applyReading = async (
+  const applyReading = (
     result: LabelReading,
     target: LabelTarget,
     printedCode?: PrintedCode,
+    quiet = false,
   ) => {
     const printedSku = printedCode?.sku ?? null;
+    // The card already shows the price the device read; the API's answer
+    // replaces that reading without starting the card over, so a price the
+    // shopper typed meanwhile stays.
+    const confirming =
+      target.skuId !== undefined && provisionalFor.current === target.skuId;
+
+    provisionalFor.current = null;
 
     if (result.confidence === 'NONE') {
+      if (confirming) setReading(null);
       // The code alone still names the product; its price is typed.
       if (!target.skuId && printedSku) {
         offerSku(printedSku, printedCode?.barcode ?? null, 'shelfLabel');
         setNotice(null);
+
+        return;
+      }
+      // A photo of the package, not of a label: nothing to say.
+      if (quiet) return;
+      // A code nobody knows, on a label nobody could read: the form, with the
+      // code, as for a scan.
+      if (target.barcode && !target.skuId) {
+        openDetails(
+          EMPTY_DRAFT,
+          null,
+          target.barcode,
+          'manual',
+          LOOKUP.notFound,
+        );
 
         return;
       }
@@ -508,7 +601,7 @@ export default function AddCartItemScreen() {
             : 'other'
           : undefined,
       );
-      setReadingKey((key) => key + 1);
+      if (!confirming) setReadingKey((key) => key + 1);
 
       return;
     }
@@ -522,26 +615,17 @@ export default function AddCartItemScreen() {
       return;
     }
 
-    if (result.gtin) {
-      // Busy keeps the barcode scanner paused, so a code it catches cannot race
-      // the product the label named.
-      setBusy(true);
+    const namedByText =
+      result.catalogProduct?.source === 'LABEL_TEXT'
+        ? result.catalogProduct.sku
+        : null;
 
-      try {
-        const found = await lookUpBarcode(result.gtin);
+    if (namedByText) {
+      offerSku(namedByText, null, 'shelfLabel');
+      setReading(result);
+      setReadingKey((key) => key + 1);
 
-        if (found) {
-          offerSku(found, null, 'shelfLabel');
-          setReading(result);
-          setReadingKey((key) => key + 1);
-
-          return;
-        }
-      } catch {
-        // Without the catalog the label still fills the form below.
-      } finally {
-        setBusy(false);
-      }
+      return;
     }
 
     const nextDraft = draftFromReading(result);
@@ -558,29 +642,138 @@ export default function AddCartItemScreen() {
     setFormPrice(nextDraft.priceAmount);
   };
 
-  /** Photographs what the camera sees and reads it. */
+  /** Lets go of a photo nobody will read. */
+  const discardLater = (photo: Promise<LabelPhoto | null>) =>
+    void photo.then((taken) => taken && discardPhoto(taken.photo.source));
+
+  /**
+   * A code read with a tap on Ler. A product the catalog knows comes up at
+   * once, and the label in the same photo, if there is one, fills its price on
+   * that card. An unknown code is read from the label in the photo, which fills
+   * the form; without a readable label, the form opens with the code.
+   */
+  const readCode = async (code: string, photo: Promise<LabelPhoto | null>) => {
+    const attempt = ++lookupAttempt.current;
+    const looked = stopwatch();
+    let found: CatalogSku | null;
+
+    setBusy(true);
+    setErrorMessage(undefined);
+
+    try {
+      found = await lookUpBarcode(code);
+    } catch (error) {
+      discardLater(photo);
+      if (attempt !== lookupAttempt.current) return;
+
+      openDetails(
+        EMPTY_DRAFT,
+        null,
+        code,
+        'manual',
+        describeRequestError(error, {
+          fallback: LOOKUP.failed,
+          networkMessage: LOOKUP.failed,
+        }) ?? LOOKUP.failed,
+      );
+
+      return;
+    } finally {
+      setBusy(false);
+      reportCaptureTimings('code', { lookup: looked() });
+    }
+
+    if (attempt !== lookupAttempt.current) {
+      discardLater(photo);
+
+      return;
+    }
+
+    if (found) {
+      offerSku(found, code, 'barcode');
+
+      const taken = await photo;
+
+      if (!taken) return;
+      if (attempt !== lookupAttempt.current) {
+        discardPhoto(taken.photo.source);
+
+        return;
+      }
+
+      // The card is up: the label's reading fills its price in place.
+      provisionalFor.current = found.id;
+      void readPhoto(taken, { target: { skuId: found.id }, background: true });
+
+      return;
+    }
+
+    const taken = await photo;
+
+    if (taken && attempt === lookupAttempt.current) {
+      void readPhoto(taken, { target: { barcode: code } });
+
+      return;
+    }
+    if (taken) discardPhoto(taken.photo.source);
+
+    // An unknown code still gets the quick path: only the name is missing.
+    openDetails(EMPTY_DRAFT, null, code, 'manual', LOOKUP.notFound);
+  };
+
+  /**
+   * Reads what the camera shows when the shopper taps Ler: a product's code in
+   * the reading box, if one shows up within a moment, and the photo of the
+   * label, taken at the same time. The label of a product on screen is framed
+   * on purpose, so only its photo is taken. Without label reading, Ler only
+   * reads codes.
+   */
   const shoot = async () => {
     const camera = scannerRef.current;
 
     if (!camera || shooting) return;
 
-    // A code still being looked up must not take the screen from the photo.
+    // A code still being looked up must not take the screen from this tap.
     lookupAttempt.current++;
     setShooting(true);
 
-    let photo: LabelPhoto;
+    const takesPhoto = support.available;
+    const code = framing
+      ? Promise.resolve(undefined)
+      : camera.listenForCode(takesPhoto ? CODE_WINDOW_MS : CODE_ONLY_WINDOW_MS);
+    const photo: Promise<LabelPhoto | null> = takesPhoto
+      ? camera.takeLabelPhoto().catch((error: unknown) => {
+          // The camera's own reason, for the capture timings; never the image.
+          reportCaptureTimings('photo', {
+            outcome: 'failed',
+            reason: error instanceof Error ? error.message : String(error),
+          });
+
+          return null;
+        })
+      : Promise.resolve(null);
+    let scanned: ScannedBarcode | undefined;
+    let taken: LabelPhoto | null = null;
 
     try {
-      photo = await camera.takeLabelPhoto();
-    } catch {
-      setNotice(CAMERA.unreadable);
-
-      return;
+      scanned = await code;
+      if (!scanned) taken = await photo;
     } finally {
       setShooting(false);
     }
 
-    await readPhoto(photo);
+    if (scanned) {
+      await readCode(scanned.data, photo);
+
+      return;
+    }
+    if (!taken) {
+      setNotice(takesPhoto ? CAMERA.unreadable : CAMERA.noCode);
+
+      return;
+    }
+
+    await readPhoto(taken);
   };
 
   /**
@@ -622,11 +815,56 @@ export default function AddCartItemScreen() {
   };
 
   /** Reads the photo and puts the result to use. */
-  const readPhoto = async (photo: LabelPhoto) => {
-    const outcome = await label.capture(photo);
+  /**
+   * The price the device read on the label of the product on screen, shown
+   * while the API confirms it.
+   */
+  const showProvisional = (provisional: LabelReading, target: LabelTarget) => {
+    // The card shows this product: the one framed, or the one a code read
+    // with the same tap brought up (whose card is already open).
+    const shown = provisionalFor.current === target.skuId;
+
+    if (!target.skuId || (!shown && pending?.skuId !== target.skuId)) return;
+
+    provisionalFor.current = target.skuId;
+    setNotice(null);
+    setReading(provisional);
+    setProductCheck(undefined);
+    // A card already up keeps what the shopper typed; one that comes back up
+    // after framing starts from the price read.
+    if (!shown) setReadingKey((key) => key + 1);
+  };
+
+  const readPhoto = async (
+    photo: LabelPhoto,
+    options: Pick<CaptureOptions, 'target' | 'background'> = {},
+  ) => {
+    const outcome = await label.capture(photo, {
+      ...options,
+      onProvisional: showProvisional,
+    });
+    // A reading behind a product already on screen fills its price or stays
+    // silent: the product itself is what the shopper asked for.
+    const quiet = Boolean(options.background);
+
+    // A cancelled photo was replaced or its card closed; the newer state owns
+    // the card. A failed one leaves its price, to be checked by eye.
+    if (outcome.status === 'failed' && provisionalFor.current) {
+      provisionalFor.current = null;
+      setReading((shown) =>
+        shown?.provisional ? { ...shown, provisional: false } : shown,
+      );
+    }
 
     if (outcome.status === 'failed') {
-      setNotice(framing ? LABEL.unreadable : CAMERA.unreadable);
+      const code = options.target?.barcode;
+
+      // The code was read even if the label was not: the form, with it.
+      if (code && !options.target?.skuId) {
+        openDetails(EMPTY_DRAFT, null, code, 'manual', LOOKUP.notFound);
+      } else if (!quiet) {
+        setNotice(framing ? LABEL.unreadable : CAMERA.unreadable);
+      }
 
       return;
     }
@@ -636,7 +874,7 @@ export default function AddCartItemScreen() {
     const decision = decideRead({
       reading: read,
       forProduct: Boolean(target.skuId),
-      catalogProduct: Boolean(printedCode?.sku),
+      catalogProduct: Boolean(read?.catalogProduct),
       guess,
       notFoundLabel: recognition.notFoundLabel,
       preselect: recognition.preselect,
@@ -644,8 +882,8 @@ export default function AddCartItemScreen() {
 
     switch (decision.kind) {
       case 'label':
-        if (read) await applyReading(read, target, printedCode);
-        else setNotice(CAMERA.unreadable);
+        if (read) applyReading(read, target, printedCode, quiet);
+        else if (!quiet) setNotice(CAMERA.unreadable);
 
         return;
       case 'produce':
@@ -688,6 +926,20 @@ export default function AddCartItemScreen() {
         return;
       }
       case 'nothing':
+        if (quiet) return;
+        // A code nobody knows, on a label nobody could read: the form, with
+        // the code, as for a scan.
+        if (target.barcode && !target.skuId) {
+          openDetails(
+            EMPTY_DRAFT,
+            null,
+            target.barcode,
+            'manual',
+            LOOKUP.notFound,
+          );
+
+          return;
+        }
         setNotice(target.skuId ? LABEL.unreadable : CAMERA.unreadable);
     }
   };
@@ -767,11 +1019,15 @@ export default function AddCartItemScreen() {
     label.start(target);
   };
 
-  /** Keeps the list the purchase carries, as the server last answered it. */
+  /**
+   * Keeps the list the purchase carries, as the server last answered it, and
+   * the trip Home shows, so going back needs no reload to be current.
+   */
   function keepList(session: ShoppingSession) {
     setChecklist(session.checklist ?? []);
     setListName(session.shoppingListName);
     setCartLines(session.items);
+    queryClient.setQueryData(homeActiveSessionKey, session);
   }
 
   /**
@@ -802,9 +1058,29 @@ export default function AddCartItemScreen() {
     }
   };
 
-  /** Starting the trip is the side effect of adding its first product. */
+  /**
+   * Starting the trip is the side effect of adding its first product. An add
+   * made before the screen knew of the open trip waits for it rather than
+   * trying to start a second one; one started meanwhile elsewhere is adopted.
+   */
   const ensureSession = async () => {
-    const target = sessionId ?? (await startSession()).id;
+    const known = sessionId ?? (await sessionLoad.current) ?? null;
+    let target = known;
+
+    if (!target) {
+      try {
+        target = (await startSession()).id;
+      } catch (error) {
+        const failure = classifyRequestError(error);
+        const open =
+          failure.kind === 'http' && failure.status === 409
+            ? await getActiveSession()
+            : null;
+
+        if (!open) throw error;
+        target = open.id;
+      }
+    }
 
     setSessionId(target);
 
@@ -833,34 +1109,48 @@ export default function AddCartItemScreen() {
       return;
     }
 
-    setBusy(true);
+    // The card closes and the scanner comes back at once; the shopper reads
+    // the next product while this one is saved. A failure brings the card
+    // back as it was, with the reason.
+    const line = pending;
+    const product = quickAdd;
+    const kept = { reading, productCheck, produce };
+    const listItemId = listItemFor(pending.skuId)?.id;
+    const added = quickAdd?.name ?? pending.name ?? 'Item';
+
     setQuickAddError(undefined);
+    setListTargetId(undefined);
+    closeQuickAdd();
+    clearSearch();
+    setConfirmation(added);
 
     try {
       const updated = await addCartItem(await ensureSession(), {
-        ...pending,
+        ...line,
         quantity: toDecimalString(amount ?? 1, QUANTITY_SCALE),
         priceAmount: toDecimalString(price, MONEY_SCALE),
-        priceUnit: pending.unit,
+        priceUnit: line.unit,
         entryMethod: entryMethodFor(entryPath),
         priceSource: priceSourceFor(
           values.priceAmount,
           readPrices,
           SIGN_PATHS.includes(entryPath) ? 'PRODUCE_SIGN' : 'SHELF_LABEL',
         ),
-        sessionListItemId: listItemFor(pending.skuId)?.id,
+        sessionListItemId: listItemId,
         captureFeedback: produce?.feedback,
       });
 
       keepList(updated);
-      setListTargetId(undefined);
-
-      const added = quickAdd?.name ?? pending.name ?? 'Item';
-
-      closeQuickAdd();
-      clearSearch();
-      setConfirmation(added);
     } catch (error) {
+      setConfirmation(null);
+      // The price typed comes back as the card's starting price.
+      setQuickAdd(
+        product && { ...product, suggestedPrice: values.priceAmount },
+      );
+      setPending(line);
+      setReading(kept.reading);
+      setProductCheck(kept.productCheck);
+      setProduce(kept.produce);
       setQuickAddError(
         describeRequestError(error, {
           fallback: ADD.failed,
@@ -870,8 +1160,6 @@ export default function AddCartItemScreen() {
           },
         }),
       );
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -946,16 +1234,10 @@ export default function AddCartItemScreen() {
     }
   };
 
-  const capturePaused =
-    busy ||
-    historyOpen ||
-    manualOpen ||
-    quickAdd !== null ||
-    addedLabel !== null;
   // The controls step aside for whatever rises from the bottom, and for the
-  // keyboard; the label mode itself always keeps its shutter.
+  // keyboard; the label mode itself always keeps its shutter. Without label
+  // reading (iOS, Expo Go, the web) Ler still reads barcodes.
   const dockVisible =
-    support.available &&
     !keyboardVisible &&
     (labelActive || (!manualOpen && quickAdd === null)) &&
     !historyOpen &&
@@ -986,12 +1268,7 @@ export default function AddCartItemScreen() {
               label.state.status === 'reading'
             }
             mode={framing ? 'label' : 'barcode'}
-            onDetected={({ data }) => void lookUp(data)}
-            onManualEntry={() => {
-              setEntryPath('manual');
-              setManualOpen(true);
-            }}
-            paused={capturePaused}
+            onManualEntry={handleManualEntry}
             ref={scannerRef}
           />
 

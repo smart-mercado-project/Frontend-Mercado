@@ -112,6 +112,20 @@ export function QuickAddCard({
   const [price, setPrice] = useState(
     readPrice ? toPriceField(readPrice) : (product.suggestedPrice ?? ''),
   );
+  // A newer reading of the same label (the API confirming what the device
+  // read) refills the price, unless the shopper already typed or chose one.
+  const [priceTouched, setPriceTouched] = useState(false);
+  const [shownReadPrice, setShownReadPrice] = useState(readPrice);
+
+  if (readPrice !== shownReadPrice) {
+    setShownReadPrice(readPrice);
+    if (readPrice && !priceTouched) setPrice(toPriceField(readPrice));
+  }
+
+  const choosePrice = (next: string) => {
+    setPriceTouched(true);
+    setPrice(next);
+  };
   const suspected =
     productCheck !== 'same' &&
     (reading?.warnings.includes('PRODUCT_MISMATCH') ?? false);
@@ -191,7 +205,7 @@ export function QuickAddCard({
 
         {reading ? (
           <LabelReadingPanel
-            onSelectPrice={(amount) => setPrice(toPriceField(amount))}
+            onSelectPrice={(amount) => choosePrice(toPriceField(amount))}
             price={price}
             reading={reading}
           />
@@ -225,7 +239,7 @@ export function QuickAddCard({
               autoFocus
               keyboardType="decimal-pad"
               label={`${priceLabel} *`}
-              onChangeText={setPrice}
+              onChangeText={choosePrice}
               placeholder="0,00"
               prefix="R$"
               value={price}

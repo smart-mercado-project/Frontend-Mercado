@@ -11,8 +11,8 @@ import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 
 /**
- * What the camera is doing: reading barcodes as they come into view, or
- * framing the label of the product on screen.
+ * What the camera is doing: reading whatever a tap on Ler finds (a code, a
+ * label, produce), or framing the label of the product on screen.
  */
 export type CaptureMode = 'barcode' | 'label';
 
@@ -32,10 +32,11 @@ type CaptureDockProps = {
  * The camera's controls, at the bottom of the screen where the thumb is: the
  * camera sits at the top, out of reach of the hand holding the phone.
  *
- * One button, **Ler**. The shopper never says what the photo shows: the app
- * tells a barcode, a shelf label, a produce sign and the produce itself
- * apart. Barcodes are still read as they come into view, without a tap. The
- * dock never changes size, so a second tap lands where the first did.
+ * One button, **Ler**, for everything the camera reads. The shopper never
+ * says what it shows: the app tells a barcode, a shelf label, a produce sign
+ * and the produce itself apart. Nothing is read without the tap, so a code
+ * crossing the camera on the way to a label never counts. The dock never
+ * changes size, so a second tap lands where the first did.
  */
 export function CaptureDock({
   onRead,
