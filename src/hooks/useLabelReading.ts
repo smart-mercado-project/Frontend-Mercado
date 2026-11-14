@@ -125,6 +125,16 @@ export type CaptureOptions = {
    * answers; called only when the text shows a single price.
    */
   onProvisional?: (reading: LabelReading, target: LabelTarget) => void;
+  /**
+   * What the photo is for, when the screen learned it after the reading was
+   * framed: the product a code read with the same tap named, or that code.
+   */
+  target?: LabelTarget;
+  /**
+   * The screen already shows the product: the reading runs behind it (state
+   * `checking` from the start) and its answer fills that product's price.
+   */
+  background?: boolean;
 };
 
 /**
@@ -196,7 +206,8 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
         return { status: 'cancelled' };
       }
 
-      const target = state.status === 'idle' ? {} : state.target;
+      const target =
+        options.target ?? (state.status === 'idle' ? {} : state.target);
       const controller = new AbortController();
       const elapsed = stopwatch();
       const timings: CaptureTimings = {
@@ -216,7 +227,10 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
       // A photo taken while the last one is still being confirmed replaces it.
       attempt.current?.abort();
       attempt.current = controller;
-      setState({ status: 'processing', target });
+      setState({
+        status: options.background ? 'checking' : 'processing',
+        target,
+      });
 
       const source = photo.photo.source;
       const recognition: Promise<ProduceGuess | null> = target.skuId
@@ -248,7 +262,7 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
           setState({ status: 'checking', target });
           options.onProvisional?.(provisional, target);
           timings.provisional = elapsed();
-        } else {
+        } else if (!options.background) {
           setState({ status: 'reading', target });
         }
 

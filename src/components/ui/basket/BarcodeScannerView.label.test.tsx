@@ -32,14 +32,14 @@ jest.mock('expo-camera', () => {
 const lastCamera = () =>
   mockCameraProps.mock.calls.at(-1)?.[0] as { onBarcodeScanned?: unknown };
 
-const props = { onDetected: jest.fn(), onManualEntry: jest.fn() };
+const props = { onManualEntry: jest.fn() };
 
 async function renderLabelMode() {
   const ref = createRef<BarcodeScannerHandle>();
 
   await render(<BarcodeScannerView {...props} mode="label" ref={ref} />);
   await fireEvent(screen.getByTestId('camera-preview'), 'layout', {
-    nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 168 } },
+    nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 250 } },
   });
 
   return ref;
@@ -48,10 +48,18 @@ async function renderLabelMode() {
 beforeEach(() => jest.clearAllMocks());
 
 describe('BarcodeScannerView in label mode', () => {
-  it('reads no barcodes while framing a label', async () => {
+  it('keeps the camera reading while framing, so it is never reconfigured', async () => {
     await renderLabelMode();
 
-    expect(lastCamera().onBarcodeScanned).toBeUndefined();
+    expect(lastCamera().onBarcodeScanned).toEqual(expect.any(Function));
+  });
+
+  it('asks to frame the label in the box', async () => {
+    await renderLabelMode();
+
+    expect(
+      screen.getByText('Enquadre a etiqueta no quadro, com o preço.'),
+    ).toBeTruthy();
   });
 
   it('photographs the label as an image in memory, with the frame and the preview', async () => {
@@ -72,8 +80,9 @@ describe('BarcodeScannerView in label mode', () => {
     });
     expect(photo).toEqual({
       photo: { source: picture, width: 3000, height: 4000 },
-      frame: { x: 0, y: 0, width: 300, height: 168 },
-      preview: { width: 300, height: 168 },
+      // The label is read in the box at the centre of the picture.
+      frame: { x: 60, y: 50, width: 180, height: 150 },
+      preview: { width: 300, height: 250 },
       shutterMs: expect.any(Number),
     });
   });

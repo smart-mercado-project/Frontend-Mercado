@@ -26,11 +26,6 @@ jest.mock('expo-router', () => ({
 
 const mockCameraView = jest.fn();
 
-// When a sighting counts has its own tests; here the first one does.
-jest.mock('@/utils/capture/barcodeGate', () => ({
-  createBarcodeGate: () => ({ arm: jest.fn(), accept: () => true }),
-}));
-
 jest.mock('expo-camera', () => ({
   CameraView: (props: Record<string, unknown>) => {
     mockCameraView(props);
@@ -95,12 +90,24 @@ function createWrapper() {
 }
 
 /** Feeds a code to the camera the way expo-camera reports a scan. */
+/**
+ * A tap on Ler while the camera shows a code, the way expo-camera reports it.
+ * Label reading is off in these tests, so the tap reads the code only.
+ */
 async function scan(data: string) {
+  await fireEvent.press(screen.getByLabelText('Ler'));
+
   const props = mockCameraView.mock.calls.at(-1)?.[0] as {
-    onBarcodeScanned?: (result: { data: string; type: string }) => void;
+    onBarcodeScanned?: (result: {
+      data: string;
+      type: string;
+      cornerPoints: [];
+    }) => void;
   };
 
-  await act(async () => props.onBarcodeScanned?.({ data, type: 'ean13' }));
+  await act(async () =>
+    props.onBarcodeScanned?.({ data, type: 'ean13', cornerPoints: [] }),
+  );
 }
 
 async function renderScreen() {

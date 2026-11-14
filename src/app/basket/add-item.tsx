@@ -40,9 +40,11 @@ import { ListTarget } from '@/components/ui/basket/ListTarget';
 import { LabelReadingPanel } from '@/components/ui/basket/LabelReadingPanel';
 import {
   useLabelReading,
+  type CaptureOptions,
   type LabelTarget,
   type PrintedCode,
 } from '@/hooks/useLabelReading';
+import { discardPhoto } from '@/services/device/capturedPhoto';
 import { captureCopy } from '@/constants/captureCopy';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
@@ -85,7 +87,10 @@ import {
   priceSourceFor,
   type AddPath,
 } from '@/utils/capture/itemOrigin';
-import { createLookupPrefetch } from '@/utils/capture/lookupPrefetch';
+import {
+  reportCaptureTimings,
+  stopwatch,
+} from '@/utils/capture/captureTimings';
 import { decideRead, type ReadDecision } from '@/utils/capture/readDecision';
 import { classifyRequestError } from '@/utils/errors/classifyRequestError';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
@@ -113,6 +118,14 @@ const {
 
 /** How much of the screen's bottom the capture dock covers, above the inset. */
 const DOCK_ROOM = 84;
+
+/**
+ * How long a tap on Ler waits for a product code in the reading box. While a
+ * photo is taken too, the wait costs nothing: it ends about when the photo
+ * does. Without label reading, the code is all the tap is for.
+ */
+const CODE_WINDOW_MS = 800;
+const CODE_ONLY_WINDOW_MS = 2_000;
 
 /** Package contents the form can hold: mass and volume, not counts. */
 const CONTENT_UNITS = new Set(['G', 'KG', 'ML', 'L']);
@@ -221,8 +234,6 @@ export default function AddCartItemScreen() {
   const formRef = useRef<CartItemFormHandle>(null);
   /** Counts barcode lookups, so only the latest one may act on its answer. */
   const lookupAttempt = useRef(0);
-  /** Lookups started while the scanner confirms a code. */
-  const [prefetched] = useState(() => createLookupPrefetch(lookUpBarcode));
 
   const support = useLabelReadingSupport();
   const recognition = useProduceRecognitionSupport();
@@ -433,7 +444,7 @@ export default function AddCartItemScreen() {
     setErrorMessage(undefined);
 
     try {
-      const found = await (prefetched.take(code) ?? lookUpBarcode(code));
+      const found = await lookUpBarcode(code);
 
       // The shopper moved on to a label meanwhile; this code is no longer
       // what they are adding.
@@ -465,16 +476,7 @@ export default function AddCartItemScreen() {
     }
   };
 
-  // The camera is memoized; these stay the same across renders and call the
-  // latest handlers through a ref.
-  const latestScanHandlers = useRef({ lookUp });
-
-  latestScanHandlers.current = { lookUp };
-
-  const handleDetected = useCallback(
-    ({ data }: ScannedBarcode) => void latestScanHandlers.current.lookUp(data),
-    [],
-  );
+  // The camera is memoized; its callback stays the same across renders.
   const handleManualEntry = useCallback(() => {
     setEntryPath('manual');
     setManualOpen(true);
@@ -547,6 +549,7 @@ export default function AddCartItemScreen() {
     result: LabelReading,
     target: LabelTarget,
     printedCode?: PrintedCode,
+    quiet = false,
   ) => {
     const printedSku = printedCode?.sku ?? null;
     // The card already shows the price the device read; the API's answer
@@ -563,6 +566,21 @@ export default function AddCartItemScreen() {
       if (!target.skuId && printedSku) {
         offerSku(printedSku, printedCode?.barcode ?? null, 'shelfLabel');
         setNotice(null);
+
+        return;
+      }
+      // A photo of the package, not of a label: nothing to say.
+      if (quiet) return;
+      // A code nobody knows, on a label nobody could read: the form, with the
+      // code, as for a scan.
+      if (target.barcode && !target.skuId) {
+        openDetails(
+          EMPTY_DRAFT,
+          null,
+          target.barcode,
+          'manual',
+          LOOKUP.notFound,
+        );
 
         return;
       }
@@ -624,29 +642,130 @@ export default function AddCartItemScreen() {
     setFormPrice(nextDraft.priceAmount);
   };
 
-  /** Photographs what the camera sees and reads it. */
+  /** Lets go of a photo nobody will read. */
+  const discardLater = (photo: Promise<LabelPhoto | null>) =>
+    void photo.then((taken) => taken && discardPhoto(taken.photo.source));
+
+  /**
+   * A code read with a tap on Ler. A product the catalog knows comes up at
+   * once, and the label in the same photo, if there is one, fills its price on
+   * that card. An unknown code is read from the label in the photo, which fills
+   * the form; without a readable label, the form opens with the code.
+   */
+  const readCode = async (code: string, photo: Promise<LabelPhoto | null>) => {
+    const attempt = ++lookupAttempt.current;
+    const looked = stopwatch();
+    let found: CatalogSku | null;
+
+    setBusy(true);
+    setErrorMessage(undefined);
+
+    try {
+      found = await lookUpBarcode(code);
+    } catch (error) {
+      discardLater(photo);
+      if (attempt !== lookupAttempt.current) return;
+
+      openDetails(
+        EMPTY_DRAFT,
+        null,
+        code,
+        'manual',
+        describeRequestError(error, {
+          fallback: LOOKUP.failed,
+          networkMessage: LOOKUP.failed,
+        }) ?? LOOKUP.failed,
+      );
+
+      return;
+    } finally {
+      setBusy(false);
+      reportCaptureTimings('code', { lookup: looked() });
+    }
+
+    if (attempt !== lookupAttempt.current) {
+      discardLater(photo);
+
+      return;
+    }
+
+    if (found) {
+      offerSku(found, code, 'barcode');
+
+      const taken = await photo;
+
+      if (!taken) return;
+      if (attempt !== lookupAttempt.current) {
+        discardPhoto(taken.photo.source);
+
+        return;
+      }
+
+      // The card is up: the label's reading fills its price in place.
+      provisionalFor.current = found.id;
+      void readPhoto(taken, { target: { skuId: found.id }, background: true });
+
+      return;
+    }
+
+    const taken = await photo;
+
+    if (taken && attempt === lookupAttempt.current) {
+      void readPhoto(taken, { target: { barcode: code } });
+
+      return;
+    }
+    if (taken) discardPhoto(taken.photo.source);
+
+    // An unknown code still gets the quick path: only the name is missing.
+    openDetails(EMPTY_DRAFT, null, code, 'manual', LOOKUP.notFound);
+  };
+
+  /**
+   * Reads what the camera shows when the shopper taps Ler: a product's code in
+   * the reading box, if one shows up within a moment, and the photo of the
+   * label, taken at the same time. The label of a product on screen is framed
+   * on purpose, so only its photo is taken. Without label reading, Ler only
+   * reads codes.
+   */
   const shoot = async () => {
     const camera = scannerRef.current;
 
     if (!camera || shooting) return;
 
-    // A code still being looked up must not take the screen from the photo.
+    // A code still being looked up must not take the screen from this tap.
     lookupAttempt.current++;
     setShooting(true);
 
-    let photo: LabelPhoto;
+    const takesPhoto = support.available;
+    const code = framing
+      ? Promise.resolve(undefined)
+      : camera.listenForCode(takesPhoto ? CODE_WINDOW_MS : CODE_ONLY_WINDOW_MS);
+    const photo: Promise<LabelPhoto | null> = takesPhoto
+      ? camera.takeLabelPhoto().catch(() => null)
+      : Promise.resolve(null);
+    let scanned: ScannedBarcode | undefined;
+    let taken: LabelPhoto | null = null;
 
     try {
-      photo = await camera.takeLabelPhoto();
-    } catch {
-      setNotice(CAMERA.unreadable);
-
-      return;
+      scanned = await code;
+      if (!scanned) taken = await photo;
     } finally {
       setShooting(false);
     }
 
-    await readPhoto(photo);
+    if (scanned) {
+      await readCode(scanned.data, photo);
+
+      return;
+    }
+    if (!taken) {
+      setNotice(takesPhoto ? CAMERA.unreadable : CAMERA.noCode);
+
+      return;
+    }
+
+    await readPhoto(taken);
   };
 
   /**
@@ -693,19 +812,32 @@ export default function AddCartItemScreen() {
    * while the API confirms it.
    */
   const showProvisional = (provisional: LabelReading, target: LabelTarget) => {
-    if (!target.skuId || pending?.skuId !== target.skuId) return;
+    // The card shows this product: the one framed, or the one a code read
+    // with the same tap brought up (whose card is already open).
+    const shown = provisionalFor.current === target.skuId;
+
+    if (!target.skuId || (!shown && pending?.skuId !== target.skuId)) return;
 
     provisionalFor.current = target.skuId;
     setNotice(null);
     setReading(provisional);
     setProductCheck(undefined);
-    setReadingKey((key) => key + 1);
+    // A card already up keeps what the shopper typed; one that comes back up
+    // after framing starts from the price read.
+    if (!shown) setReadingKey((key) => key + 1);
   };
 
-  const readPhoto = async (photo: LabelPhoto) => {
+  const readPhoto = async (
+    photo: LabelPhoto,
+    options: Pick<CaptureOptions, 'target' | 'background'> = {},
+  ) => {
     const outcome = await label.capture(photo, {
+      ...options,
       onProvisional: showProvisional,
     });
+    // A reading behind a product already on screen fills its price or stays
+    // silent: the product itself is what the shopper asked for.
+    const quiet = Boolean(options.background);
 
     // A cancelled photo was replaced or its card closed; the newer state owns
     // the card. A failed one leaves its price, to be checked by eye.
@@ -717,7 +849,14 @@ export default function AddCartItemScreen() {
     }
 
     if (outcome.status === 'failed') {
-      setNotice(framing ? LABEL.unreadable : CAMERA.unreadable);
+      const code = options.target?.barcode;
+
+      // The code was read even if the label was not: the form, with it.
+      if (code && !options.target?.skuId) {
+        openDetails(EMPTY_DRAFT, null, code, 'manual', LOOKUP.notFound);
+      } else if (!quiet) {
+        setNotice(framing ? LABEL.unreadable : CAMERA.unreadable);
+      }
 
       return;
     }
@@ -735,8 +874,8 @@ export default function AddCartItemScreen() {
 
     switch (decision.kind) {
       case 'label':
-        if (read) applyReading(read, target, printedCode);
-        else setNotice(CAMERA.unreadable);
+        if (read) applyReading(read, target, printedCode, quiet);
+        else if (!quiet) setNotice(CAMERA.unreadable);
 
         return;
       case 'produce':
@@ -779,6 +918,20 @@ export default function AddCartItemScreen() {
         return;
       }
       case 'nothing':
+        if (quiet) return;
+        // A code nobody knows, on a label nobody could read: the form, with
+        // the code, as for a scan.
+        if (target.barcode && !target.skuId) {
+          openDetails(
+            EMPTY_DRAFT,
+            null,
+            target.barcode,
+            'manual',
+            LOOKUP.notFound,
+          );
+
+          return;
+        }
         setNotice(target.skuId ? LABEL.unreadable : CAMERA.unreadable);
     }
   };
@@ -1073,16 +1226,10 @@ export default function AddCartItemScreen() {
     }
   };
 
-  const capturePaused =
-    busy ||
-    historyOpen ||
-    manualOpen ||
-    quickAdd !== null ||
-    addedLabel !== null;
   // The controls step aside for whatever rises from the bottom, and for the
-  // keyboard; the label mode itself always keeps its shutter.
+  // keyboard; the label mode itself always keeps its shutter. Without label
+  // reading (iOS, Expo Go, the web) Ler still reads barcodes.
   const dockVisible =
-    support.available &&
     !keyboardVisible &&
     (labelActive || (!manualOpen && quickAdd === null)) &&
     !historyOpen &&
@@ -1113,10 +1260,7 @@ export default function AddCartItemScreen() {
               label.state.status === 'reading'
             }
             mode={framing ? 'label' : 'barcode'}
-            onDetected={handleDetected}
-            onSighted={prefetched.prefetch}
             onManualEntry={handleManualEntry}
-            paused={capturePaused}
             ref={scannerRef}
           />
 
