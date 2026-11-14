@@ -209,7 +209,7 @@ export function CartItemForm({
               label="Nome do produto *"
               onBlur={onBlur}
               onChangeText={onChange}
-              placeholder="Café torrado e moído"
+              placeholder="Ex.: Arroz branco"
               returnKeyType="next"
               value={value}
             />
@@ -227,7 +227,7 @@ export function CartItemForm({
                 label="Marca"
                 onBlur={onBlur}
                 onChangeText={onChange}
-                placeholder="Pilão"
+                placeholder="Opcional"
                 returnKeyType="next"
                 size="small"
                 tone="muted"
@@ -245,7 +245,7 @@ export function CartItemForm({
                 label="Variação / Tipo"
                 onBlur={onBlur}
                 onChangeText={onChange}
-                placeholder="Extraforte"
+                placeholder="Opcional"
                 returnKeyType="next"
                 size="small"
                 tone="muted"
@@ -275,7 +275,7 @@ export function CartItemForm({
                     label="Conteúdo"
                     onBlur={onBlur}
                     onChangeText={onChange}
-                    placeholder="500"
+                    placeholder="Ex.: 500"
                     value={value}
                   />
                 )}

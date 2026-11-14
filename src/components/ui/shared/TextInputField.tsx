@@ -69,9 +69,14 @@ export function TextInputField({
             setIsFocused(true);
             onFocus?.(event);
           }}
-          placeholderTextColor={colors.text.muted}
+          placeholderTextColor={colors.text.placeholder}
           selectionColor={colors.brand.secondary}
-          style={[styles.input, inputStyle]}
+          style={[
+            styles.input,
+            inputStyle,
+            // The placeholder takes the input's weight; keep it regular.
+            !inputProps.value && styles.inputEmpty,
+          ]}
         />
         {trailing}
       </View>
@@ -117,6 +122,7 @@ const styles = StyleSheet.create({
     fontSize: typography.size.body,
     paddingVertical: spacing.md,
   },
+  inputEmpty: { fontWeight: typography.weight.regular },
   helper: {
     color: colors.text.muted,
     fontFamily: typography.family.body,
