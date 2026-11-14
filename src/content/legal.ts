@@ -14,7 +14,7 @@
  * date reads better than a number in a support conversation: it says which
  * text was on screen.
  */
-export const LEGAL_VERSION = '2026-11-07';
+export const LEGAL_VERSION = '2026-11-14';
 
 /** Where a shopper writes about their data. The team owns this address. */
 export const PRIVACY_CONTACT = 'privacidade@mercado.example';
@@ -72,16 +72,25 @@ export const PRIVACY_POLICY: LegalDocument = {
       ],
     },
     {
-      heading: 'Leitura da etiqueta pela câmera',
+      heading: 'Leitura pela câmera',
       paragraphs: [
         'Em aparelhos onde o recurso está disponível, você pode fotografar a ' +
-          'etiqueta da gôndola em vez de digitar o preço.',
-        'A primeira leitura acontece no próprio aparelho. Quando ela não ' +
-          'basta, sai do aparelho um recorte da etiqueta em JPEG, sem dados ' +
-          'de localização e sem os metadados da foto, junto com o texto que ' +
-          'foi lido. Esse recorte vai para o nosso servidor e de lá para a ' +
-          'API Gemini, do Google, que interpreta qual número é o preço e qual ' +
-          'é a unidade.',
+          'etiqueta da gôndola, a placa de preço do hortifrúti ou a própria ' +
+          'fruta, verdura ou legume em vez de digitar.',
+        'O texto é lido no próprio aparelho. Quando a foto tem texto, sai do ' +
+          'aparelho um recorte da etiqueta ou da placa em JPEG, sem dados de ' +
+          'localização e sem os metadados da foto, junto com o texto lido. ' +
+          'Esse recorte vai para o nosso servidor e de lá para a API Gemini, ' +
+          'do Google, que interpreta qual número é o preço e qual é a unidade.',
+        'Para reconhecer frutas, verduras e legumes, o app baixa um modelo ' +
+          'de reconhecimento de imagem, uma vez por versão e só pelo Wi-Fi. ' +
+          'O arquivo vem dos servidores do GitHub, sem nenhum dado da sua ' +
+          'conta. O reconhecimento roda no próprio aparelho: a foto não é ' +
+          'enviada para isso.',
+        'Quando você adiciona um item reconhecido pela foto, enviamos junto ' +
+          'qual item o modelo sugeriu e com que confiança, para medir os ' +
+          'acertos. Guardamos isso sem ligar à sua conta, à compra ou à foto, ' +
+          'apenas com o dia.',
         'A foto inteira nunca sai do aparelho. A foto e os recortes são ' +
           'apagados assim que a leitura termina, dando certo ou não, e nada ' +
           'disso é gravado em disco nem em registro de uso.',
@@ -172,8 +181,9 @@ export const TERMS_OF_USE: LegalDocument = {
     {
       heading: 'Leitura por câmera',
       paragraphs: [
-        'A leitura automática de etiqueta é um apoio e pode errar. O preço ' +
-          'que vale é o que você confirma antes de adicionar o item.',
+        'A leitura automática de etiquetas e placas e o reconhecimento de ' +
+          'frutas, verduras e legumes são um apoio e podem errar. O item e o ' +
+          'preço que valem são os que você confirma antes de adicionar.',
       ],
     },
     {
