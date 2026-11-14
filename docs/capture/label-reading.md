@@ -14,29 +14,52 @@ This page covers the app side; recognizing the produce itself on the device is i
 
 Only where the build can read text on the device (see [Availability](#availability)):
 
-| Place                                                                                   | Reads for                                                             |
-| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| **Ler**, in the dock at the bottom of the screen                                        | Whatever the camera sees: a label, a sign or produce fills a new line |
-| **Ler a etiqueta deste produto** on the quick-add card of a scanned or searched product | That product's price; the API also checks the label describes it      |
-| **Ler a etiqueta** on the notice after an unknown barcode                               | That code: the label fills the form                                   |
+| Place                                                                                   | Reads for                                                                 |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| **Ler**, in the dock at the bottom of the screen                                        | Whatever the camera sees: a product's barcode, a label, a sign or produce |
+| **Ler a etiqueta deste produto** on the quick-add card of a scanned or searched product | That product's price; the API also checks the label describes it          |
+| **Ler a etiqueta** on the notice after an unknown barcode                               | That code: the label fills the form                                       |
 
-The camera reads barcodes as they come into view, with no tap. Its controls sit in a dock at the
-bottom of the screen, within reach of the thumb, since the camera is at the top. The dock holds one
-button, **Ler**, which photographs the whole preview; nothing is framed first. While the label of a
-product on screen or of an unknown code is framed, the camera stops reading barcodes and the dock
-adds **Cancelar**, which goes back to that product. The dock keeps one size in every state, and
-steps aside for the quick-add card, the form, the sheets and the keyboard.
+Nothing is read without a tap. The camera fills the dashed frame, with a reading box at its centre
+(the middle 60% of the picture in each direction, `src/utils/capture/readingArea.ts`): only a
+barcode whose centre sits in the box counts, and a label photo is cropped to it. The controls sit in
+a dock at the bottom of the screen, within reach of the thumb, since the camera is at the top. The
+dock holds one button, **Ler**. While the label of a product on screen or of an unknown code is
+framed, the dock adds **Cancelar**, which goes back to that product. The dock keeps one size in every
+state, and steps aside for the quick-add card, the form, the sheets and the keyboard.
 
 One camera serves every state, and switching only changes what is drawn over it: remounting it made
-some phones fail to configure the camera and left the shutter dead. Home's **Ler etiqueta** opens the
-same screen.
+some phones fail to configure the camera and left the shutter dead. For the same reason the camera's
+barcode reader stays on in every state, and the screen ignores what it reports outside a tap:
+turning the reader on and off reconfigures the camera. Home's **Ler etiqueta** opens the same
+screen.
+
+## One tap: the code and the label
+
+A tap on **Ler** waits up to 800 ms for a product's code in the reading box and takes the photo at
+the same time (`shoot` and `readCode` in `add-item.tsx`):
+
+```
+Ler
+ ├─ code in the box (EAN-13, EAN-8 or UPC-A, valid check digit, not a store's own number)
+ │    → the catalog knows it → its quick-add card at once; the label in the same photo, if there
+ │                             is one, fills its price on that card (as "Conferindo o preço…")
+ │    → unknown              → the label in the photo fills the form, with the code; without a
+ │                             readable label, the form opens with the code
+ └─ no code → the photo is read as below
+```
+
+A store's own code on a shelf label (Code 128, ITF-14, prefixes 2, 02, 04) names no product, so it
+is never looked up and never takes the screen from the photo. The label of a product on screen is
+framed on purpose, so its tap takes only the photo. Without label reading (iOS, Expo Go, the web),
+**Ler** reads codes only and waits for one up to 2 s.
 
 ## Flow
 
 ```
-Ler → photo of the whole preview
+Ler → photo, kept in memory as the upright image (no JPEG written and read back)
   ├─ text (src/services/device/labelImage.ts)
-  │    → crop to the frame (full resolution, JPEG 0.95), then at the same time:
+  │    → crop to the reading box (full resolution, JPEG 0.95), then at the same time:
   │        ├─ on-device OCR (ML Kit) → lines with boxes
   │        ├─ printed product code (expo-camera scanFromURLAsync, 1.5 s at most; counts only
   │        │  if read by 150 ms after the text, or in full when the photo has no text)
@@ -123,18 +146,6 @@ system ("catálogo", "cadastro") stay out.
 | `PRODUCT_MISMATCH`                                                   | "Esta etiqueta parece ser de outro produto. Usar mesmo assim?"; adding waits for that tap |
 | `PRICE_INCONSISTENT`, `MULTIBUY_NOT_APPLIED`, `MEMBER_PRICE_PRESENT` | One sentence each                                                                         |
 
-## Codes caught on the way to a label
-
-The camera reads barcodes as they come into view, so aiming at a shelf used to catch whatever
-crossed it. A code now counts only after a moment to aim (1 s after scanning starts or resumes) and
-once it stays in view for two readings within 0.6 s (`src/utils/capture/barcodeGate.ts`). A code
-still being looked up when the shopper taps **Ler** is dropped when it answers, so it never takes
-the screen from the photo.
-
-The lookup does not wait for the second reading: the first sighting after the aiming time starts it
-(`onSighted`, `src/utils/capture/lookupPrefetch.ts`), and the confirmed code takes that answer. A
-code that never gets confirmed costs one lookup; a lookup started more than 5 s ago is not reused.
-
 ## How a line records its origin
 
 Every add sends `entryMethod` (how the identity was filled in) and `priceSource` (how the price was):
@@ -209,16 +220,16 @@ Each capture writes its stage times to the device log as one line, `[capture-tim
 development builds and in release builds made with `EXPO_PUBLIC_CAPTURE_TIMINGS=1`
 (`src/utils/capture/captureTimings.ts`). Only times and outcomes, never what was read:
 
-| Key | Time from the start of the capture, in ms, unless noted |
-| --- | --- |
-| `shutter` | Taking the photo (its own duration) |
-| `crop`, `ocr`, `code`, `copy`, `prepared` | Crop saved, text read, printed code read, upload copy made, text ready to send |
-| `codeFound` | Whether the printed code came in time |
-| `provisional` | Price read on the device shown on the card |
-| `request` | The API request (its own duration) |
-| `serverRules`, `serverModel`, `serverLookup`, `serverTotal` | The API's `Server-Timing` |
-| `modelWait`, `decidedByText` | Time waiting for the produce model, and whether the text made it unnecessary |
-| `total`, `outcome` | The whole capture, and how it ended |
+| Key                                                         | Time from the start of the capture, in ms, unless noted                        |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `shutter`                                                   | Taking the photo (its own duration)                                            |
+| `crop`, `ocr`, `code`, `copy`, `prepared`                   | Crop saved, text read, printed code read, upload copy made, text ready to send |
+| `codeFound`                                                 | Whether the printed code came in time                                          |
+| `provisional`                                               | Price read on the device shown on the card                                     |
+| `request`                                                   | The API request (its own duration)                                             |
+| `serverRules`, `serverModel`, `serverLookup`, `serverTotal` | The API's `Server-Timing`                                                      |
+| `modelWait`, `decidedByText`                                | Time waiting for the produce model, and whether the text made it unnecessary   |
+| `total`, `outcome`                                          | The whole capture, and how it ended                                            |
 
 ```bash
 adb logcat -s ReactNativeJS | grep capture-timing
