@@ -742,7 +742,15 @@ export default function AddCartItemScreen() {
       ? Promise.resolve(undefined)
       : camera.listenForCode(takesPhoto ? CODE_WINDOW_MS : CODE_ONLY_WINDOW_MS);
     const photo: Promise<LabelPhoto | null> = takesPhoto
-      ? camera.takeLabelPhoto().catch(() => null)
+      ? camera.takeLabelPhoto().catch((error: unknown) => {
+          // The camera's own reason, for the capture timings; never the image.
+          reportCaptureTimings('photo', {
+            outcome: 'failed',
+            reason: error instanceof Error ? error.message : String(error),
+          });
+
+          return null;
+        })
       : Promise.resolve(null);
     let scanned: ScannedBarcode | undefined;
     let taken: LabelPhoto | null = null;
