@@ -530,6 +530,97 @@ describe('AddCartItemScreen reading a shelf label', () => {
   });
 });
 
+describe('AddCartItemScreen showing the price the device read first', () => {
+  /** A label read for the scanned coffee whose API answer waits for `answer`. */
+  async function readCoffeeLabel() {
+    let answer: (value: LabelReading) => void = () => {};
+
+    mockLookUpBarcode.mockResolvedValue(coffee);
+    mockReadLabel.mockImplementationOnce(
+      () => new Promise<LabelReading>((resolve) => (answer = resolve)),
+    );
+
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Ler código'));
+    await fireEvent.press(
+      await screen.findByLabelText('Ler a etiqueta deste produto'),
+    );
+    await photographLabel();
+
+    return (value: LabelReading) => act(async () => answer(value));
+  }
+
+  it('fills the price at once and says it is being checked', async () => {
+    const confirm = await readCoffeeLabel();
+
+    expect(
+      (await screen.findByLabelText('Preço na prateleira')).props.value,
+    ).toBe('13,90');
+    expect(screen.getByText('Conferindo o preço…')).toBeTruthy();
+
+    await confirm(reading());
+
+    await waitFor(() =>
+      expect(screen.queryByText('Conferindo o preço…')).toBeNull(),
+    );
+    expect(screen.getByLabelText('Preço na prateleira').props.value).toBe(
+      '13,90',
+    );
+  });
+
+  it('takes the price the API read when the shopper has not touched it', async () => {
+    const confirm = await readCoffeeLabel();
+
+    await screen.findByText('Conferindo o preço…');
+    await confirm(
+      reading({
+        prices: [{ amount: '12.90', type: 'PROMOTIONAL', selected: true }],
+      }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Preço na prateleira').props.value).toBe(
+        '12,90',
+      ),
+    );
+  });
+
+  it('keeps a price the shopper typed while it was being checked', async () => {
+    const confirm = await readCoffeeLabel();
+
+    await fireEvent.changeText(
+      await screen.findByLabelText('Preço na prateleira'),
+      '11,50',
+    );
+    await confirm(
+      reading({
+        prices: [{ amount: '12.90', type: 'PROMOTIONAL', selected: true }],
+      }),
+    );
+
+    expect(screen.getByLabelText('Preço na prateleira').props.value).toBe(
+      '11,50',
+    );
+  });
+
+  it('adds with the price read on the device and drops the late answer', async () => {
+    const confirm = await readCoffeeLabel();
+
+    await screen.findByText('Conferindo o preço…');
+    await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
+
+    expect(await addedLine()).toMatchObject({
+      skuId: 'sku-cafe',
+      priceAmount: '13.90',
+      priceSource: 'SHELF_LABEL',
+    });
+
+    await confirm(reading());
+
+    expect(screen.queryByLabelText('Preço na prateleira')).toBeNull();
+  });
+});
+
 describe('AddCartItemScreen with a code printed on the label', () => {
   const sugar = { id: 'sku-acucar', name: 'Açúcar refinado', brand: 'União' };
 

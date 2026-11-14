@@ -38,7 +38,8 @@ Ler → photo of the whole preview
   ├─ text (src/services/device/labelImage.ts)
   │    → crop to the frame (full resolution, JPEG 0.95), then at the same time:
   │        ├─ on-device OCR (ML Kit) → lines with boxes
-  │        ├─ printed product code (expo-camera scanFromURLAsync, 1.5 s at most)
+  │        ├─ printed product code (expo-camera scanFromURLAsync, 1.5 s at most; counts only
+  │        │  if read by 150 ms after the text, or in full when the photo has no text)
   │        └─ a smaller copy of the crop, from the crop in memory (longest side ≤ 1024 px, JPEG,
   │           no EXIF); thrown away when there is no text
   │    → POST /api/capture/label-readings, one request, 8 s:
@@ -85,7 +86,9 @@ the text, so a code outside the frame (the neighbouring label) is never seen
 - only EAN-13, EAN-8 and UPC-A with a valid GS1 check digit count, so a misread code does not turn
   into another product;
 - two different codes in the frame mean neither is trusted;
-- a failure or a code not found within 1.5 s is no code, never a failed reading.
+- a failure or a code not found within 1.5 s is no code, never a failed reading;
+- a code read more than 150 ms after the text (`PRINTED_CODE_GRACE_MS`) is left out of that
+  reading, so the code never holds the text; a photo without text waits for its code in full.
 
 The code goes with the text as `printedBarcode`, and the API looks it up as a scan would while it
 reads the label, then answers with the product as `catalogProduct` (`source: PRINTED_CODE`).
@@ -189,3 +192,34 @@ the recognition library:
 When it is off, nothing about label reading is shown and every other way into the basket works as
 before. In development, a line under the add screen's chips says why it is off. To run it, use a
 development build ([Android development](../development/android.md)).
+
+## The price read first
+
+For the label of a scanned product, the device's own parser (`localLabelParser.ts`) reads the text
+as soon as OCR is done. When it finds a single price, the quick-add card shows it at once with
+"Conferindo o preço…" while the API reads the label (`checking` in `useLabelReading`). The API's
+answer then replaces that reading on the same card: it refills the price only if the shopper has
+not typed or chosen one. Adding before the answer adds the price on the card and drops the answer;
+so does closing the card or picking another product. Other photos wait for the API, since the
+product itself (a printed code, a new product's form) comes from it.
+
+## Measuring a capture
+
+Each capture writes its stage times to the device log as one line, `[capture-timing] {...}`, in
+development builds and in release builds made with `EXPO_PUBLIC_CAPTURE_TIMINGS=1`
+(`src/utils/capture/captureTimings.ts`). Only times and outcomes, never what was read:
+
+| Key | Time from the start of the capture, in ms, unless noted |
+| --- | --- |
+| `shutter` | Taking the photo (its own duration) |
+| `crop`, `ocr`, `code`, `copy`, `prepared` | Crop saved, text read, printed code read, upload copy made, text ready to send |
+| `codeFound` | Whether the printed code came in time |
+| `provisional` | Price read on the device shown on the card |
+| `request` | The API request (its own duration) |
+| `serverRules`, `serverModel`, `serverLookup`, `serverTotal` | The API's `Server-Timing` |
+| `modelWait`, `decidedByText` | Time waiting for the produce model, and whether the text made it unnecessary |
+| `total`, `outcome` | The whole capture, and how it ended |
+
+```bash
+adb logcat -s ReactNativeJS | grep capture-timing
+```

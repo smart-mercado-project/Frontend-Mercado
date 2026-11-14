@@ -246,6 +246,100 @@ describe('useLabelReading', () => {
     });
   });
 
+  describe('the price the device reads first', () => {
+    async function readScannedProduct(answer: Promise<LabelReading>) {
+      const { read, hook } = await setUp();
+      const onProvisional = jest.fn();
+      let inFlight: Promise<LabelOutcome> = Promise.resolve({
+        status: 'cancelled',
+      });
+
+      read.mockReturnValueOnce(answer);
+      await act(async () => hook.result.current.start({ skuId: 'sku-cafe' }));
+      await act(async () => {
+        inFlight = hook.result.current.capture(photo, { onProvisional });
+      });
+
+      return { hook, onProvisional, inFlight: () => inFlight };
+    }
+
+    it('hands over the single price it read before the API answers', async () => {
+      let answer: (value: LabelReading) => void = () => {};
+      const { hook, onProvisional, inFlight } = await readScannedProduct(
+        new Promise((resolve) => (answer = resolve)),
+      );
+
+      expect(onProvisional).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provisional: true,
+          prices: [{ amount: '13.90', type: 'REGULAR', selected: true }],
+        }),
+        { skuId: 'sku-cafe' },
+      );
+      expect(hook.result.current.state.status).toBe('checking');
+
+      let outcome: LabelOutcome | undefined;
+
+      await act(async () => {
+        answer(reading);
+        outcome = await inFlight();
+      });
+
+      expect(outcome).toMatchObject({ status: 'done', reading });
+      expect(hook.result.current.state.status).toBe('idle');
+    });
+
+    it('drops the API answer once the shopper leaves the card', async () => {
+      let answer: (value: LabelReading) => void = () => {};
+      const { hook, inFlight } = await readScannedProduct(
+        new Promise((resolve) => (answer = resolve)),
+      );
+
+      await act(async () => hook.result.current.cancel());
+
+      let outcome: LabelOutcome | undefined;
+
+      await act(async () => {
+        answer(reading);
+        outcome = await inFlight();
+      });
+
+      expect(outcome).toEqual({ status: 'cancelled' });
+    });
+
+    it('hands over nothing when the text shows more than one price', async () => {
+      const { prepare, hook } = await setUp();
+      const onProvisional = jest.fn();
+
+      prepare.mockResolvedValue({
+        lines: [
+          ...lines,
+          {
+            text: 'R$ 15,90',
+            box: { left: 0, top: 60, width: 100, height: 38 },
+          },
+        ],
+      });
+      await act(async () => hook.result.current.start({ skuId: 'sku-cafe' }));
+      await act(async () => {
+        await hook.result.current.capture(photo, { onProvisional });
+      });
+
+      expect(onProvisional).not.toHaveBeenCalled();
+    });
+
+    it('hands over nothing for a photo of no product in particular', async () => {
+      const { hook } = await setUp();
+      const onProvisional = jest.fn();
+
+      await act(async () => {
+        await hook.result.current.capture(photo, { onProvisional });
+      });
+
+      expect(onProvisional).not.toHaveBeenCalled();
+    });
+  });
+
   describe('produce recognition', () => {
     it('recognizes produce on the same photo, then deletes it', async () => {
       const { prepare, recognize, discard, hook } = await setUp(

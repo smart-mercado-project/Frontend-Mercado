@@ -240,14 +240,20 @@ export default function AddCartItemScreen() {
   const [formPrice, setFormPrice] = useState('');
   const readPrices = reading?.prices.map((option) => option.amount) ?? [];
   const label = useLabelReading();
-  const labelActive = label.state.status !== 'idle';
+  // While the API confirms a price the device already read (`checking`), the
+  // reading is over for the screen: the card shows that price.
+  const labelActive =
+    label.state.status !== 'idle' && label.state.status !== 'checking';
   /**
    * The label of a product on screen, or of an unknown code, is framed on
    * purpose: the camera stops reading codes and the dock offers a way back.
    */
   const framing =
     label.state.status !== 'idle' &&
+    label.state.status !== 'checking' &&
     Boolean(label.state.target.skuId || label.state.target.barcode);
+  /** The scanned product whose card shows a price the API is still confirming. */
+  const provisionalFor = useRef<string | null>(null);
   const { listItem } = useLocalSearchParams<{ listItem?: string }>();
   /** The list the purchase started from, and what the cart holds of it. */
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
@@ -329,6 +335,10 @@ export default function AddCartItemScreen() {
   }, [confirmation]);
 
   const closeQuickAdd = () => {
+    // A price still being confirmed belongs to this card; its answer would
+    // land on whatever comes next.
+    if (label.state.status === 'checking') label.cancel();
+    provisionalFor.current = null;
     setQuickAdd(null);
     setPending(null);
     setQuickAddError(undefined);
@@ -343,8 +353,12 @@ export default function AddCartItemScreen() {
     payload: PendingLine,
     path: AddPath,
   ) => {
-    // Another product on screen: a reading still in flight was for the last one.
+    // Another product on screen: a reading still in flight was for the last one,
+    // and the card starts over, even if it stayed up to show a price being
+    // confirmed.
     label.cancel();
+    provisionalFor.current = null;
+    setReadingKey((key) => key + 1);
     setEntryPath(path);
     setReading(null);
     setProductCheck(undefined);
@@ -368,6 +382,7 @@ export default function AddCartItemScreen() {
     nextNotice: string | null = null,
   ) => {
     label.cancel();
+    provisionalFor.current = null;
     setEntryPath(path);
     setReading(null);
     setProductCheck(undefined);
@@ -534,8 +549,16 @@ export default function AddCartItemScreen() {
     printedCode?: PrintedCode,
   ) => {
     const printedSku = printedCode?.sku ?? null;
+    // The card already shows the price the device read; the API's answer
+    // replaces that reading without starting the card over, so a price the
+    // shopper typed meanwhile stays.
+    const confirming =
+      target.skuId !== undefined && provisionalFor.current === target.skuId;
+
+    provisionalFor.current = null;
 
     if (result.confidence === 'NONE') {
+      if (confirming) setReading(null);
       // The code alone still names the product; its price is typed.
       if (!target.skuId && printedSku) {
         offerSku(printedSku, printedCode?.barcode ?? null, 'shelfLabel');
@@ -560,7 +583,7 @@ export default function AddCartItemScreen() {
             : 'other'
           : undefined,
       );
-      setReadingKey((key) => key + 1);
+      if (!confirming) setReadingKey((key) => key + 1);
 
       return;
     }
@@ -665,8 +688,33 @@ export default function AddCartItemScreen() {
   };
 
   /** Reads the photo and puts the result to use. */
+  /**
+   * The price the device read on the label of the product on screen, shown
+   * while the API confirms it.
+   */
+  const showProvisional = (provisional: LabelReading, target: LabelTarget) => {
+    if (!target.skuId || pending?.skuId !== target.skuId) return;
+
+    provisionalFor.current = target.skuId;
+    setNotice(null);
+    setReading(provisional);
+    setProductCheck(undefined);
+    setReadingKey((key) => key + 1);
+  };
+
   const readPhoto = async (photo: LabelPhoto) => {
-    const outcome = await label.capture(photo);
+    const outcome = await label.capture(photo, {
+      onProvisional: showProvisional,
+    });
+
+    // A cancelled photo was replaced or its card closed; the newer state owns
+    // the card. A failed one leaves its price, to be checked by eye.
+    if (outcome.status === 'failed' && provisionalFor.current) {
+      provisionalFor.current = null;
+      setReading((shown) =>
+        shown?.provisional ? { ...shown, provisional: false } : shown,
+      );
+    }
 
     if (outcome.status === 'failed') {
       setNotice(framing ? LABEL.unreadable : CAMERA.unreadable);
