@@ -94,6 +94,18 @@ describe('readLabel', () => {
     },
   );
 
+  it('hands over how long the API took for each stage', async () => {
+    mockPost.mockResolvedValue({
+      data: fromApi,
+      headers: { 'server-timing': 'rules;dur=1.2, total;dur=3.4' },
+    });
+    const onServerTiming = jest.fn();
+
+    await readLabel(request, { onServerTiming });
+
+    expect(onServerTiming).toHaveBeenCalledWith('rules;dur=1.2, total;dur=3.4');
+  });
+
   it('sends the printed code and gets its product in the same request', async () => {
     const sku = { id: 'sku-cafe', name: 'Café Pilão' };
     const named: LabelReading = {

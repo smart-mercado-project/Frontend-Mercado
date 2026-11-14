@@ -27,6 +27,7 @@ import BarcodeIcon from '@assets/svg/basket/barcode.svg';
 import type { CaptureMode } from '@/components/ui/basket/CaptureDock';
 import { captureCopy } from '@/constants/captureCopy';
 import { createBarcodeGate } from '@/utils/capture/barcodeGate';
+import { stopwatch } from '@/utils/capture/captureTimings';
 import { colors } from '@/theme/colors';
 import type { Rect as FrameRect, Size } from '@/utils/capture/cropRect';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
@@ -52,6 +53,8 @@ export type LabelPhoto = {
   photo: { uri: string; width: number; height: number };
   frame: FrameRect;
   preview: Size;
+  /** How long the camera took to take the photo, for the capture timings. */
+  shutterMs?: number;
 };
 
 /** What the screen asks of the camera; the shutter lives with the screen's controls. */
@@ -143,6 +146,7 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
       // camera changed configuration: a camera that is not running yet
       // rejects, and the shopper is told to try again. Processing stays on so
       // the photo comes upright; EXIF and the shutter sound are not needed.
+      const shutter = stopwatch();
       const photo = await camera.takePictureAsync({
         quality: 1,
         exif: false,
@@ -153,6 +157,7 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
         photo: { uri: photo.uri, width: photo.width, height: photo.height },
         frame: { x: 0, y: 0, width: preview.width, height: preview.height },
         preview,
+        shutterMs: shutter(),
       };
     },
   }));

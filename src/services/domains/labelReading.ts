@@ -79,6 +79,11 @@ export type LabelReading = {
   produceMatch?: ProduceMatch;
   /** The catalog product the label's code names; absent when unknown. */
   catalogProduct?: LabelCatalogProduct;
+  /**
+   * Set by the app, never by the API: the price the device read on its own,
+   * shown while the API confirms it.
+   */
+  provisional?: boolean;
   priceConsistency: Check;
   productMatch?: Check;
   warnings: LabelWarning[];
@@ -131,7 +136,11 @@ function canReadLocally(error: unknown): boolean {
  */
 export async function readLabel(
   request: LabelReadingRequest,
-  options: { signal?: AbortSignal } = {},
+  options: {
+    signal?: AbortSignal;
+    /** Receives the API's `Server-Timing` header, for the capture timings. */
+    onServerTiming?: (header: string | undefined) => void;
+  } = {},
 ): Promise<LabelReading> {
   const lines = prepareLines(request.lines);
   // Without the API, the device reads what it can as a shelf label.
@@ -143,13 +152,18 @@ export async function readLabel(
   try {
     // A scanned product retired while the shopper held it is ignored by the
     // API: the label is still read, just without checking it.
-    const { data } = await api.post<LabelReading>(
+    const response = await api.post<LabelReading>(
       '/api/capture/label-readings',
       { ...request, lines },
       { timeout: LABEL_READING_TIMEOUT_MS, signal: options.signal },
     );
+    const serverTiming: unknown = response.headers?.['server-timing'];
 
-    return data;
+    options.onServerTiming?.(
+      typeof serverTiming === 'string' ? serverTiming : undefined,
+    );
+
+    return response.data;
   } catch (error) {
     if (canReadLocally(error)) return parseLabelLocally(localKind, lines);
 

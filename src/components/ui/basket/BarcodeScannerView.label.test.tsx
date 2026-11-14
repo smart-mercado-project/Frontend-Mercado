@@ -77,6 +77,7 @@ describe('BarcodeScannerView in label mode', () => {
       photo: { uri: 'file:///photo.jpg', width: 3000, height: 4000 },
       frame: { x: 0, y: 0, width: 300, height: 168 },
       preview: { width: 300, height: 168 },
+      shutterMs: expect.any(Number),
     });
   });
 
