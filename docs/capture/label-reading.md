@@ -36,12 +36,14 @@ same screen.
 ```
 Ler → photo of the whole preview
   ├─ text (src/services/device/labelImage.ts)
-  │    → crop to the frame (full resolution)
+  │    → crop to the frame (full resolution, JPEG 0.95), then at the same time:
   │        ├─ on-device OCR (ML Kit) → lines with boxes
-  │        └─ printed product code (expo-camera scanFromURLAsync, 1.5 s at most)
-  │    → a printed code the catalog knows → its SKU goes along as context.skuId
-  │    → a smaller copy of the crop (longest side ≤ 1024 px, JPEG, no EXIF)
-  │    → POST /api/capture/label-readings, kind AUTO (SHELF_LABEL for a product's label), 8 s
+  │        ├─ printed product code (expo-camera scanFromURLAsync, 1.5 s at most)
+  │        └─ a smaller copy of the crop, from the crop in memory (longest side ≤ 1024 px, JPEG,
+  │           no EXIF); thrown away when there is no text
+  │    → POST /api/capture/label-readings, one request, 8 s:
+  │        kind AUTO (SHELF_LABEL for a product's label), the printed code as printedBarcode;
+  │        the API names the product the code points to as catalogProduct
   │        └─ no answer in time, no network, 5xx or 404 → read on the device instead
   └─ produce, at the same time (produce-recognition.md)
   → src/utils/capture/readDecision.ts, in this order:
@@ -85,6 +87,13 @@ the text, so a code outside the frame (the neighbouring label) is never seen
 - two different codes in the frame mean neither is trusted;
 - a failure or a code not found within 1.5 s is no code, never a failed reading.
 
+The code goes with the text as `printedBarcode`, and the API looks it up as a scan would while it
+reads the label, then answers with the product as `catalogProduct` (`source: PRINTED_CODE`).
+Without a printed code or a scanned product, the API looks up the GTIN it read in the text instead
+(`source: LABEL_TEXT`). Either way the app makes one request per photo. A lookup the API cannot
+finish in 2 s leaves the product out of that reading; the product is in the catalog for the next
+scan.
+
 | Reading for       | Code on the photo    | Result                                                                                     |
 | ----------------- | -------------------- | ------------------------------------------------------------------------------------------ |
 | Nothing yet       | Known to the catalog | That product's quick-add card with the read price; the API checks the label against it     |
@@ -118,6 +127,10 @@ crossed it. A code now counts only after a moment to aim (1 s after scanning sta
 once it stays in view for two readings within 0.6 s (`src/utils/capture/barcodeGate.ts`). A code
 still being looked up when the shopper taps **Ler** is dropped when it answers, so it never takes
 the screen from the photo.
+
+The lookup does not wait for the second reading: the first sighting after the aiming time starts it
+(`onSighted`, `src/utils/capture/lookupPrefetch.ts`), and the confirmed code takes that answer. A
+code that never gets confirmed costs one lookup; a lookup started more than 5 s ago is not reused.
 
 ## How a line records its origin
 
