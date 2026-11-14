@@ -12,6 +12,7 @@ import type {
   LabelLine,
   LabelReadingRequest,
 } from '@/services/domains/labelReading';
+import { stopwatch, type CaptureTimings } from '@/utils/capture/captureTimings';
 import { cropRect, type Rect } from '@/utils/capture/cropRect';
 
 /** The API accepts up to 400 KB of decoded image. */
@@ -24,13 +25,32 @@ const UPLOAD_QUALITY = 0.7;
  * quicker to write than quality 1, with no visible loss in the print.
  */
 const CROP_QUALITY = 0.95;
+/**
+ * How long the reading waits for the printed code once the text is read. The
+ * code is a bonus: one that comes later is left out rather than holding the
+ * shopper. A photo without text waits for the code in full, since then it is
+ * all there is.
+ */
+export const PRINTED_CODE_GRACE_MS = 150;
 
 export type PreparedLabel = {
   lines: LabelLine[];
   image?: LabelReadingRequest['image'];
   /** The product code printed on the label, when the frame holds exactly one. */
   barcode?: string;
+  /** How long each step took, in milliseconds, for the capture timings. */
+  timings?: CaptureTimings;
 };
+
+/** The answer, or undefined once `ms` pass; the timer never outlives it. */
+function within<T>(answer: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms);
+  });
+
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+}
 
 /** Bytes a base64 string decodes to. */
 function decodedBytes(base64: string): number {
@@ -86,7 +106,9 @@ async function uploadCopy(
  * The text and the code are read from the crop at full resolution, since label
  * print is small and suffers from being scaled down first; only the copy that
  * leaves the phone is reduced. The text, the code and that copy are made at the
- * same time; a copy made for a photo without text is thrown away. Re-encoding
+ * same time; a copy made for a photo without text is thrown away. The code
+ * counts only if it is read by the time the text is, give or take
+ * `PRINTED_CODE_GRACE_MS`. Re-encoding
  * drops EXIF and location. Every file made here is deleted before returning,
  * whatever happens; so is the photo, unless `keepPhoto` leaves it to a caller
  * that still reads it.
@@ -100,6 +122,7 @@ export async function prepareLabelImage(
   let copy: Promise<PreparedLabel['image']> | undefined;
 
   try {
+    const elapsed = stopwatch();
     const rect = cropRect(capture.frame, capture.preview, capture.photo);
 
     cropped = await ImageManipulator.manipulate(capture.photo.uri)
@@ -117,17 +140,40 @@ export async function prepareLabelImage(
     });
 
     temporary.push(full.uri);
-    copy = uploadCopy(cropped, rect, temporary);
 
-    const [lines, barcode] = await Promise.all([
-      recognizeLines(full.uri),
-      readLabelBarcode(full.uri),
-    ]);
+    const timings: CaptureTimings = { crop: elapsed() };
+    const done = (stage: string) => () => {
+      timings[stage] = elapsed();
+    };
+
+    copy = uploadCopy(cropped, rect, temporary);
+    void copy.then(done('copy'), () => undefined);
+
+    const printedCode = readLabelBarcode(full.uri);
+
+    void printedCode.then(done('code'));
+
+    const lines = await recognizeLines(full.uri);
+
+    timings.ocr = elapsed();
+
+    // A photo without text has only its code to give, so it waits for it.
+    const barcode =
+      lines.length === 0
+        ? await printedCode
+        : await within(printedCode, PRINTED_CODE_GRACE_MS);
+
+    timings.codeFound = barcode !== undefined;
+
     const code = barcode ? { barcode } : {};
 
-    if (lines.length === 0) return { lines, ...code };
+    if (lines.length === 0) return { lines, ...code, timings };
 
-    return { lines, image: await copy, ...code };
+    const image = await copy;
+
+    timings.prepared = elapsed();
+
+    return { lines, image, ...code, timings };
   } finally {
     // The copy may still be writing its file; it is deleted with the rest.
     await copy?.catch(() => undefined);

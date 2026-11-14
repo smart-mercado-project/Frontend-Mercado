@@ -1,6 +1,9 @@
 import { File } from 'expo-file-system';
 
-import { prepareLabelImage } from '@/services/device/labelImage';
+import {
+  PRINTED_CODE_GRACE_MS,
+  prepareLabelImage,
+} from '@/services/device/labelImage';
 import { readLabelBarcode } from '@/services/device/photoBarcode';
 import { recognizeLines } from '@/services/device/textRecognition';
 
@@ -149,7 +152,7 @@ describe('prepareLabelImage', () => {
 
     const prepared = await prepareLabelImage(capture);
 
-    expect(prepared).toEqual({ lines: [] });
+    expect(prepared).toEqual({ lines: [], timings: expect.any(Object) });
     expect(mockDelete).toHaveBeenCalledWith('file:///tmp/2.jpg');
   });
 
@@ -169,6 +172,61 @@ describe('prepareLabelImage', () => {
     await expect(prepareLabelImage(capture)).resolves.toEqual({
       lines: [],
       barcode: '7896213004576',
+      timings: expect.any(Object),
+    });
+  });
+
+  it('does not hold the text for a code that comes late', async () => {
+    jest.useFakeTimers();
+    mockReadLabelBarcode.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve('7896213004576'), 1_000),
+        ),
+    );
+
+    const preparing = prepareLabelImage(capture);
+
+    await jest.advanceTimersByTimeAsync(PRINTED_CODE_GRACE_MS);
+    const prepared = await preparing;
+
+    expect(prepared.lines).toEqual([line]);
+    expect(prepared.barcode).toBeUndefined();
+    expect(prepared.timings).toMatchObject({ codeFound: false });
+    jest.useRealTimers();
+  });
+
+  it('waits for the code of a photo without text, since it is all there is', async () => {
+    jest.useFakeTimers();
+    mockRecognizeLines.mockResolvedValue([]);
+    mockReadLabelBarcode.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve('7896213004576'), 1_000),
+        ),
+    );
+
+    const preparing = prepareLabelImage(capture);
+
+    await jest.advanceTimersByTimeAsync(1_000);
+
+    await expect(preparing).resolves.toMatchObject({
+      lines: [],
+      barcode: '7896213004576',
+    });
+    jest.useRealTimers();
+  });
+
+  it('reports how long each step took', async () => {
+    const prepared = await prepareLabelImage(capture);
+
+    expect(prepared.timings).toEqual({
+      crop: expect.any(Number),
+      ocr: expect.any(Number),
+      code: expect.any(Number),
+      copy: expect.any(Number),
+      codeFound: false,
+      prepared: expect.any(Number),
     });
   });
 
