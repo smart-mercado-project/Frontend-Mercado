@@ -1,8 +1,8 @@
-import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import type { LabelPhoto } from '@/components/ui/basket/BarcodeScannerView';
 import { readLabelBarcode } from '@/services/device/photoBarcode';
+import { deleteQuietly } from '@/services/device/temporaryFiles';
 import { recognizeLines } from '@/services/device/textRecognition';
 import type {
   LabelLine,
@@ -28,16 +28,6 @@ function decodedBytes(base64: string): number {
   const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
 
   return (base64.length * 3) / 4 - padding;
-}
-
-function deleteQuietly(uri: string): void {
-  try {
-    const file = new File(uri);
-
-    if (file.exists) file.delete();
-  } catch {
-    // A file the system already removed is as good as deleted.
-  }
 }
 
 async function uploadCopy(
@@ -82,12 +72,14 @@ async function uploadCopy(
  * The text and the code are read from the crop at full resolution, at the same
  * time, since label print is small and suffers from being scaled down first;
  * only the copy that leaves the phone is reduced. Re-encoding drops EXIF and location. Every file made
- * here, the photo included, is deleted before returning, whatever happens.
+ * here is deleted before returning, whatever happens; so is the photo, unless
+ * `keepPhoto` leaves it to a caller that still reads it.
  */
 export async function prepareLabelImage(
   capture: LabelPhoto,
+  options: { keepPhoto?: boolean } = {},
 ): Promise<PreparedLabel> {
-  const temporary = [capture.photo.uri];
+  const temporary = options.keepPhoto ? [] : [capture.photo.uri];
 
   try {
     const rect = cropRect(capture.frame, capture.preview, capture.photo);

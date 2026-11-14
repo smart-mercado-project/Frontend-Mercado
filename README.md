@@ -38,7 +38,7 @@ Variables prefixed with `EXPO_PUBLIC_` are included in the client bundle. Use th
 
 | Mode | Start with | What it lacks |
 | --- | --- | --- |
-| Expo Go | `npm start` or `npm run start:tunnel` | Native code the app adds itself, such as shelf-label reading |
+| Expo Go | `npm start` or `npm run start:tunnel` | Native code the app adds itself, such as shelf-label reading and produce recognition |
 | Web | `npm run web` | The camera, and the same native code |
 | Development build (Android) | `npm run dev`, with the phone plugged in by USB | Nothing |
 

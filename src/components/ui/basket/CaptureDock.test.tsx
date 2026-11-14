@@ -6,118 +6,45 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
 }));
 
-let now = 0;
-
-beforeEach(() => {
-  now = 10_000;
-  jest.spyOn(Date, 'now').mockImplementation(() => now);
-});
-
-afterEach(() => jest.restoreAllMocks());
-
 describe('CaptureDock', () => {
-  it('reads barcodes without a tap and offers the label', async () => {
-    const onModeChange = jest.fn();
+  it('offers one button that reads whatever the camera sees', async () => {
+    const onRead = jest.fn();
 
-    await render(
-      <CaptureDock
-        mode="barcode"
-        onModeChange={onModeChange}
-        onShoot={jest.fn()}
-      />,
-    );
+    await render(<CaptureDock onRead={onRead} />);
+    await fireEvent.press(screen.getByLabelText('Ler'));
 
-    expect(
-      screen.getByLabelText('Código de barras').props.accessibilityState,
-    ).toMatchObject({ selected: true });
-    expect(screen.queryByLabelText('Fotografar a etiqueta')).toBeNull();
-
-    await fireEvent.press(screen.getByLabelText('Etiqueta'));
-
-    expect(onModeChange).toHaveBeenCalledWith('label');
-  });
-
-  it('turns the label button into the shutter, in the same place', async () => {
-    const onShoot = jest.fn();
-    const view = await render(
-      <CaptureDock mode="barcode" onModeChange={jest.fn()} onShoot={onShoot} />,
-    );
-    const slot = () => view.toJSON() as { children: unknown[] };
-
-    expect(slot().children).toHaveLength(2);
-
-    await view.rerender(
-      <CaptureDock mode="label" onModeChange={jest.fn()} onShoot={onShoot} />,
-    );
-    now += 1_000;
-
-    expect(slot().children).toHaveLength(2);
+    expect(onRead).toHaveBeenCalledTimes(1);
     expect(screen.queryByLabelText('Etiqueta')).toBeNull();
-
-    await fireEvent.press(screen.getByLabelText('Fotografar a etiqueta'));
-
-    expect(onShoot).toHaveBeenCalled();
+    expect(screen.queryByLabelText('Código de barras')).toBeNull();
+    expect(screen.queryByLabelText('Cancelar')).toBeNull();
   });
 
-  it('ignores a double tap that would shoot before the label is framed', async () => {
-    const onShoot = jest.fn();
-    const view = await render(
-      <CaptureDock mode="barcode" onModeChange={jest.fn()} onShoot={onShoot} />,
-    );
+  it('waits while a photo is taken or read', async () => {
+    const onRead = jest.fn();
 
-    await view.rerender(
-      <CaptureDock mode="label" onModeChange={jest.fn()} onShoot={onShoot} />,
-    );
-    now += 100;
-    await fireEvent.press(screen.getByLabelText('Fotografar a etiqueta'));
+    await render(<CaptureDock onRead={onRead} working />);
+    await fireEvent.press(screen.getByLabelText('Ler'));
 
-    expect(onShoot).not.toHaveBeenCalled();
+    expect(onRead).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Ler').props.accessibilityState).toEqual(
+      expect.objectContaining({ busy: true, disabled: true }),
+    );
   });
 
-  it('goes back to barcodes from the label', async () => {
-    const onModeChange = jest.fn();
+  it('lets the shopper leave a label framed for a product', async () => {
+    const onCancel = jest.fn();
 
-    await render(
-      <CaptureDock
-        mode="label"
-        onModeChange={onModeChange}
-        onShoot={jest.fn()}
-      />,
-    );
-    await fireEvent.press(screen.getByLabelText('Código de barras'));
+    await render(<CaptureDock onCancel={onCancel} onRead={jest.fn()} />);
+    await fireEvent.press(screen.getByLabelText('Cancelar'));
 
-    expect(onModeChange).toHaveBeenCalledWith('barcode');
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it('holds both buttons while a photo is read', async () => {
-    await render(
-      <CaptureDock
-        mode="label"
-        onModeChange={jest.fn()}
-        onShoot={jest.fn()}
-        working
-      />,
-    );
-
-    expect(
-      screen.getByLabelText('Fotografar a etiqueta').props.accessibilityState,
-    ).toMatchObject({ busy: true, disabled: true });
-    expect(
-      screen.getByLabelText('Código de barras').props.accessibilityState,
-    ).toMatchObject({ disabled: true });
-  });
-
-  it('clears the phone navigation bar', async () => {
-    await render(
-      <CaptureDock
-        mode="barcode"
-        onModeChange={jest.fn()}
-        onShoot={jest.fn()}
-      />,
-    );
+  it('clears the navigation bar', async () => {
+    await render(<CaptureDock onRead={jest.fn()} />);
 
     expect(screen.getByTestId('capture-dock')).toHaveStyle({
-      paddingBottom: 36,
+      paddingBottom: 12 + 24,
     });
   });
 });

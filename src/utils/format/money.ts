@@ -45,3 +45,20 @@ export function toPriceField(amount: string): string {
 
   return cents === null ? '' : centsToAmount(cents).replace('.', ',');
 }
+
+/** Formats an API amount or a display-ready numeric amount as Brazilian real. */
+export function formatBRL(amount: string | number): string {
+  const value =
+    typeof amount === 'string'
+      ? (() => {
+          const cents = toCents(amount);
+
+          return cents === null ? 0 : cents / 100;
+        })()
+      : amount;
+
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  }).format(Number.isFinite(value) ? value : 0);
+}

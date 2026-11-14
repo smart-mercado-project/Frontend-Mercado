@@ -42,6 +42,9 @@ export function EntryField({
   ...inputProps
 }: EntryFieldProps) {
   const hasError = Boolean(errorMessage);
+  // The placeholder takes the input's weight; a regular one keeps an example
+  // from passing for a value.
+  const empty = !inputProps.value;
 
   return (
     <View style={[styles.container, containerStyle]}>
@@ -66,7 +69,9 @@ export function EntryField({
             errorMessage ?? helperText ?? inputProps.accessibilityHint
           }
           placeholderTextColor={
-            tone === 'inverse' ? colors.inverse.textSubtle : colors.text.subtle
+            tone === 'inverse'
+              ? colors.inverse.textSubtle
+              : colors.text.placeholder
           }
           selectionColor={colors.brand.secondary}
           style={[
@@ -75,6 +80,7 @@ export function EntryField({
             sizeStyles[size],
             prefix ? styles.inputWithPrefix : null,
             hasError && styles.inputError,
+            empty && styles.inputEmpty,
           ]}
         />
       </View>
@@ -147,6 +153,7 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   inputError: { borderColor: colors.status.danger },
+  inputEmpty: { fontWeight: typography.weight.regular },
   helper: {
     color: colors.text.subtle,
     fontFamily: typography.family.body,

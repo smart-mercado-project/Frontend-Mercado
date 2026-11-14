@@ -95,7 +95,7 @@ export function SignUpAccessStep({
             labelTone="accent"
             onBlur={onBlur}
             onChangeText={onChange}
-            placeholder="Ex: Carlos Eduardo Silva"
+            placeholder="Ex.: Carlos Eduardo Silva"
             returnKeyType="next"
             textContentType="name"
             value={value}

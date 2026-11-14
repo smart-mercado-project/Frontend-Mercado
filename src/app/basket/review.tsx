@@ -18,6 +18,7 @@ import {
   homeActiveSessionKey,
   homeRecentPurchasesKey,
 } from '@/services/domains/homeQueries';
+import { invalidateHistory } from '@/services/domains/historyQueries';
 import {
   listMeasurementUnits,
   type MeasurementUnit,
@@ -210,6 +211,7 @@ export default function ReviewScreen() {
       // lists it among the recent purchases instead.
       queryClient.setQueryData(homeActiveSessionKey, null);
       void queryClient.invalidateQueries({ queryKey: homeRecentPurchasesKey });
+      void invalidateHistory(queryClient);
       router.replace({
         pathname: '/basket/completed',
         params: {

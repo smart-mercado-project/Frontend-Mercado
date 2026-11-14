@@ -55,7 +55,7 @@ export type LabelPhoto = {
 
 /** What the screen asks of the camera; the shutter lives with the screen's controls. */
 export type BarcodeScannerHandle = {
-  /** Photographs the label in the frame; rejects when the camera cannot. */
+  /** Photographs what the preview shows; rejects when the camera cannot. */
   takeLabelPhoto: () => Promise<LabelPhoto>;
 };
 
@@ -69,8 +69,9 @@ type BarcodeScannerViewProps = {
   /** Shows progress over the reticle while a lookup is in flight. */
   busy?: boolean;
   /**
-   * `label` stops reading barcodes and frames a shelf label for a photo. The
-   * caller offers it only where on-device text recognition exists.
+   * `label` stops reading barcodes and frames the shelf label of the product
+   * on screen. Any other photo is taken in `barcode` mode, where codes are
+   * still read as they come into view.
    */
   mode?: CaptureMode;
 };
@@ -273,11 +274,11 @@ export function BarcodeScannerView({
       </View>
 
       <Text style={styles.hint}>
-        {labelMode
-          ? busy
-            ? captureCopy.camera.reading
-            : captureCopy.camera.labelHint
-          : captureCopy.camera.barcodeHint}
+        {busy
+          ? captureCopy.camera.reading
+          : labelMode
+            ? captureCopy.camera.labelHint
+            : captureCopy.camera.readHint}
       </Text>
     </ScannerFrame>
   );

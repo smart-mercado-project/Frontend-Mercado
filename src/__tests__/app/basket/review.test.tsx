@@ -193,12 +193,16 @@ describe('ReviewScreen', () => {
     await renderReview();
     queryClient.setQueryData(homeActiveSessionKey, session());
     await screen.findByText('Arroz agulhinha');
+    const invalidateQueries = jest.spyOn(queryClient, 'invalidateQueries');
 
     await fireEvent.press(finishButton());
 
     await waitFor(() =>
       expect(queryClient.getQueryData(homeActiveSessionKey)).toBeNull(),
     );
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['history'],
+    });
   });
 
   it('disables the button and sends once while finishing', async () => {

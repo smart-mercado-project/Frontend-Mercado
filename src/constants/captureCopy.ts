@@ -13,9 +13,10 @@ export const captureCopy = {
   header: { subtitle: 'escaneie, busque ou digite' },
 
   camera: {
-    barcodeHint: 'Aponte para o código de barras',
+    readHint: 'Aponte a câmera e toque em Ler',
     labelHint: 'Enquadre a etiqueta inteira, com o preço.',
-    reading: 'Lendo a etiqueta...',
+    reading: 'Lendo...',
+    unreadable: 'Não foi possível ler. Aproxime a câmera e tente novamente.',
   },
 
   lookup: {
@@ -37,6 +38,9 @@ export const captureCopy = {
     boughtBefore: 'Comprado antes',
     lastPrice: 'Preço da sua última compra. Confira na prateleira.',
     priceRequired: 'Confirme o preço da prateleira.',
+    weightRequired: 'Informe o peso.',
+    pricePerKg: 'Preço por kg',
+    pricePerUnit: 'Preço por un',
     otherProductByCode:
       'O código desta etiqueta é de outro produto. Usar mesmo assim?',
     otherProductByText:

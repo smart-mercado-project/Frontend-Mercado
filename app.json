@@ -23,6 +23,7 @@
           "recordAudioAndroid": false
         }
       ],
+      "onnxruntime-react-native",
       "./plugins/withoutReleaseMinify"
     ],
     "experiments": {
