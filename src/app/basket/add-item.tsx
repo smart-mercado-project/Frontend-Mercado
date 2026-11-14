@@ -1,5 +1,6 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -31,6 +32,7 @@ import {
   type CartItemFormHandle,
   type LabelPhoto,
   type QuickAddProduct,
+  type ScannedBarcode,
 } from '@/components/ui/basket';
 import { ChecklistSheet } from '@/components/ui/basket/ChecklistSheet';
 import { LabelPrompt } from '@/components/ui/basket/LabelPrompt';
@@ -58,11 +60,12 @@ import {
   type ProduceGuess,
   type ProduceUnit,
 } from '@/services/domains/produce';
+import { homeActiveSessionKey } from '@/services/domains/homeQueries';
 import {
-  listMeasurementUnits,
   UNIT_CODES,
   type MeasurementUnit,
 } from '@/services/domains/referenceData';
+import { measurementUnitsQuery } from '@/services/domains/referenceQueries';
 import {
   addCartItem,
   getActiveSession,
@@ -82,7 +85,9 @@ import {
   priceSourceFor,
   type AddPath,
 } from '@/utils/capture/itemOrigin';
+import { createLookupPrefetch } from '@/utils/capture/lookupPrefetch';
 import { decideRead, type ReadDecision } from '@/utils/capture/readDecision';
+import { classifyRequestError } from '@/utils/errors/classifyRequestError';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { toPriceField } from '@/utils/format/money';
 import { checklistItemForSku } from '@/utils/shopping/checklist';
@@ -177,8 +182,19 @@ function identityMatches(sku: CatalogSku, values: CartItemValues): boolean {
  */
 export default function AddCartItemScreen() {
   const router = useRouter();
-  const [units, setUnits] = useState<MeasurementUnit[]>([]);
-  const [sessionId, setSessionId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  // Home usually loaded both already: the screen opens with them and refreshes
+  // the trip in the background.
+  const [units, setUnits] = useState<MeasurementUnit[]>(
+    () => queryClient.getQueryData(measurementUnitsQuery.queryKey) ?? [],
+  );
+  const [sessionId, setSessionId] = useState<string | null>(
+    () =>
+      queryClient.getQueryData<ShoppingSession | null>(homeActiveSessionKey)
+        ?.id ?? null,
+  );
+  /** The trip as the server says now; adding waits for it before starting one. */
+  const sessionLoad = useRef<Promise<string | null> | null>(null);
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CatalogSku[]>([]);
@@ -205,6 +221,8 @@ export default function AddCartItemScreen() {
   const formRef = useRef<CartItemFormHandle>(null);
   /** Counts barcode lookups, so only the latest one may act on its answer. */
   const lookupAttempt = useRef(0);
+  /** Lookups started while the scanner confirms a code. */
+  const [prefetched] = useState(() => createLookupPrefetch(lookUpBarcode));
 
   const support = useLabelReadingSupport();
   const recognition = useProduceRecognitionSupport();
@@ -247,19 +265,35 @@ export default function AddCartItemScreen() {
 
   useEffect(() => {
     let active = true;
+    const cached = queryClient.getQueryData<ShoppingSession | null>(
+      homeActiveSessionKey,
+    );
+
+    if (cached) keepList(cached);
+
+    const session = queryClient.fetchQuery({
+      queryKey: homeActiveSessionKey,
+      queryFn: getActiveSession,
+      staleTime: 0,
+    });
+
+    sessionLoad.current = session.then(
+      (loaded) => loaded?.id ?? null,
+      () => null,
+    );
 
     const load = async () => {
       try {
-        const [loadedUnits, session] = await Promise.all([
-          listMeasurementUnits(),
-          getActiveSession(),
+        const [loadedUnits, loaded] = await Promise.all([
+          queryClient.fetchQuery(measurementUnitsQuery),
+          session,
         ]);
 
         if (!active) return;
 
         setUnits(loadedUnits);
-        setSessionId(session?.id ?? null);
-        if (session) keepList(session);
+        setSessionId(loaded?.id ?? null);
+        if (loaded) keepList(loaded);
       } catch (error) {
         if (!active) return;
 
@@ -276,6 +310,9 @@ export default function AddCartItemScreen() {
     return () => {
       active = false;
     };
+    // Loads once per visit; the query client is stable and keepList only sets
+    // state, so neither needs to rerun it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /**
@@ -381,7 +418,7 @@ export default function AddCartItemScreen() {
     setErrorMessage(undefined);
 
     try {
-      const found = await lookUpBarcode(code);
+      const found = await (prefetched.take(code) ?? lookUpBarcode(code));
 
       // The shopper moved on to a label meanwhile; this code is no longer
       // what they are adding.
@@ -412,6 +449,21 @@ export default function AddCartItemScreen() {
       setBusy(false);
     }
   };
+
+  // The camera is memoized; these stay the same across renders and call the
+  // latest handlers through a ref.
+  const latestScanHandlers = useRef({ lookUp });
+
+  latestScanHandlers.current = { lookUp };
+
+  const handleDetected = useCallback(
+    ({ data }: ScannedBarcode) => void latestScanHandlers.current.lookUp(data),
+    [],
+  );
+  const handleManualEntry = useCallback(() => {
+    setEntryPath('manual');
+    setManualOpen(true);
+  }, []);
 
   /** One field serves both lookups: a usable code goes straight to the scan. */
   const runSearch = async () => {
@@ -758,11 +810,15 @@ export default function AddCartItemScreen() {
     label.start(target);
   };
 
-  /** Keeps the list the purchase carries, as the server last answered it. */
+  /**
+   * Keeps the list the purchase carries, as the server last answered it, and
+   * the trip Home shows, so going back needs no reload to be current.
+   */
   function keepList(session: ShoppingSession) {
     setChecklist(session.checklist ?? []);
     setListName(session.shoppingListName);
     setCartLines(session.items);
+    queryClient.setQueryData(homeActiveSessionKey, session);
   }
 
   /**
@@ -793,9 +849,29 @@ export default function AddCartItemScreen() {
     }
   };
 
-  /** Starting the trip is the side effect of adding its first product. */
+  /**
+   * Starting the trip is the side effect of adding its first product. An add
+   * made before the screen knew of the open trip waits for it rather than
+   * trying to start a second one; one started meanwhile elsewhere is adopted.
+   */
   const ensureSession = async () => {
-    const target = sessionId ?? (await startSession()).id;
+    const known = sessionId ?? (await sessionLoad.current) ?? null;
+    let target = known;
+
+    if (!target) {
+      try {
+        target = (await startSession()).id;
+      } catch (error) {
+        const failure = classifyRequestError(error);
+        const open =
+          failure.kind === 'http' && failure.status === 409
+            ? await getActiveSession()
+            : null;
+
+        if (!open) throw error;
+        target = open.id;
+      }
+    }
 
     setSessionId(target);
 
@@ -824,34 +900,48 @@ export default function AddCartItemScreen() {
       return;
     }
 
-    setBusy(true);
+    // The card closes and the scanner comes back at once; the shopper reads
+    // the next product while this one is saved. A failure brings the card
+    // back as it was, with the reason.
+    const line = pending;
+    const product = quickAdd;
+    const kept = { reading, productCheck, produce };
+    const listItemId = listItemFor(pending.skuId)?.id;
+    const added = quickAdd?.name ?? pending.name ?? 'Item';
+
     setQuickAddError(undefined);
+    setListTargetId(undefined);
+    closeQuickAdd();
+    clearSearch();
+    setConfirmation(added);
 
     try {
       const updated = await addCartItem(await ensureSession(), {
-        ...pending,
+        ...line,
         quantity: toDecimalString(amount ?? 1, QUANTITY_SCALE),
         priceAmount: toDecimalString(price, MONEY_SCALE),
-        priceUnit: pending.unit,
+        priceUnit: line.unit,
         entryMethod: entryMethodFor(entryPath),
         priceSource: priceSourceFor(
           values.priceAmount,
           readPrices,
           SIGN_PATHS.includes(entryPath) ? 'PRODUCE_SIGN' : 'SHELF_LABEL',
         ),
-        sessionListItemId: listItemFor(pending.skuId)?.id,
+        sessionListItemId: listItemId,
         captureFeedback: produce?.feedback,
       });
 
       keepList(updated);
-      setListTargetId(undefined);
-
-      const added = quickAdd?.name ?? pending.name ?? 'Item';
-
-      closeQuickAdd();
-      clearSearch();
-      setConfirmation(added);
     } catch (error) {
+      setConfirmation(null);
+      // The price typed comes back as the card's starting price.
+      setQuickAdd(
+        product && { ...product, suggestedPrice: values.priceAmount },
+      );
+      setPending(line);
+      setReading(kept.reading);
+      setProductCheck(kept.productCheck);
+      setProduce(kept.produce);
       setQuickAddError(
         describeRequestError(error, {
           fallback: ADD.failed,
@@ -861,8 +951,6 @@ export default function AddCartItemScreen() {
           },
         }),
       );
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -977,11 +1065,9 @@ export default function AddCartItemScreen() {
               label.state.status === 'reading'
             }
             mode={framing ? 'label' : 'barcode'}
-            onDetected={({ data }) => void lookUp(data)}
-            onManualEntry={() => {
-              setEntryPath('manual');
-              setManualOpen(true);
-            }}
+            onDetected={handleDetected}
+            onSighted={prefetched.prefetch}
+            onManualEntry={handleManualEntry}
             paused={capturePaused}
             ref={scannerRef}
           />
