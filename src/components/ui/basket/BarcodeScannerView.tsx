@@ -5,6 +5,7 @@ import {
   type BarcodeType,
 } from 'expo-camera';
 import {
+  memo,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -62,6 +63,11 @@ export type BarcodeScannerHandle = {
 type BarcodeScannerViewProps = {
   ref?: Ref<BarcodeScannerHandle>;
   onDetected: (barcode: ScannedBarcode) => void;
+  /**
+   * A code in view after the aiming time that is not yet a choice: the caller
+   * may start looking it up, so the answer is ready if the code is confirmed.
+   */
+  onSighted?: (code: string) => void;
   /** Always offered, so a denied camera never blocks basket entry. */
   onManualEntry: () => void;
   /** Stops scanning while the caller resolves a code or moves to another step. */
@@ -92,9 +98,16 @@ function isCameraAvailable(): boolean {
   );
 }
 
-export function BarcodeScannerView({
+/**
+ * The camera is memoized: the screen around it re-renders on every step of a
+ * reading, and the camera, whose barcode events share the JavaScript thread,
+ * should re-render only when one of its own props changes. Callers pass stable
+ * callbacks.
+ */
+export const BarcodeScannerView = memo(function BarcodeScannerView({
   ref,
   onDetected,
+  onSighted,
   onManualEntry,
   paused = false,
   busy = false,
@@ -148,7 +161,11 @@ export function BarcodeScannerView({
     const code = data.trim();
 
     if (!code || lastDetectionRef.current === code) return;
-    if (!gateRef.current.accept(code)) return;
+    if (!gateRef.current.accept(code)) {
+      if (!gateRef.current.aiming()) onSighted?.(code);
+
+      return;
+    }
 
     lastDetectionRef.current = code;
     onDetected({ data: code, type });
@@ -282,7 +299,7 @@ export function BarcodeScannerView({
       </Text>
     </ScannerFrame>
   );
-}
+});
 
 /** The dashed gold capture area the design frames every scanner state in. */
 function ScannerFrame({ children }: { children: React.ReactNode }) {

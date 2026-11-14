@@ -9,11 +9,16 @@ import {
 const mockCameraView = jest.fn();
 const mockUseCameraPermissions = jest.fn();
 const mockAccept = jest.fn(() => true);
+const mockAiming = jest.fn(() => false);
 
 // When a sighting counts has its own tests; here every sighting does, unless
 // a test says otherwise.
 jest.mock('@/utils/capture/barcodeGate', () => ({
-  createBarcodeGate: () => ({ arm: jest.fn(), accept: mockAccept }),
+  createBarcodeGate: () => ({
+    arm: jest.fn(),
+    accept: mockAccept,
+    aiming: mockAiming,
+  }),
 }));
 
 jest.mock('expo-camera', () => ({
@@ -179,6 +184,36 @@ describe('BarcodeScannerView', () => {
       onBarcodeScanned({ data: '7891234567895', type: 'ean13' });
 
       expect(onDetected).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports a code seen after aiming that is not yet a choice', async () => {
+      mockAccept.mockReturnValueOnce(false);
+      const onSighted = jest.fn();
+      const { onDetected } = await renderScanner({ onSighted });
+
+      const onBarcodeScanned = cameraProps().onBarcodeScanned as (result: {
+        data: string;
+        type: string;
+      }) => void;
+      onBarcodeScanned({ data: '7891234567895', type: 'ean13' });
+
+      expect(onSighted).toHaveBeenCalledWith('7891234567895');
+      expect(onDetected).not.toHaveBeenCalled();
+    });
+
+    it('reports nothing seen while the shopper is still aiming', async () => {
+      mockAccept.mockReturnValueOnce(false);
+      mockAiming.mockReturnValueOnce(true);
+      const onSighted = jest.fn();
+      await renderScanner({ onSighted });
+
+      const onBarcodeScanned = cameraProps().onBarcodeScanned as (result: {
+        data: string;
+        type: string;
+      }) => void;
+      onBarcodeScanned({ data: '7891234567895', type: 'ean13' });
+
+      expect(onSighted).not.toHaveBeenCalled();
     });
 
     it('reads the same code only once while the camera holds steady', async () => {

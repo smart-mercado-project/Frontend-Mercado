@@ -37,6 +37,11 @@ export function createBarcodeGate({
       candidate = null;
     },
 
+    /** Whether the shopper is still aiming, so no sighting counts yet. */
+    aiming(): boolean {
+      return now() - armedAt < aimMs;
+    },
+
     /** Whether this sighting completes a choice. */
     accept(code: string): boolean {
       const at = now();

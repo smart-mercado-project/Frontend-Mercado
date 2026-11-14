@@ -27,6 +27,18 @@ describe('createBarcodeGate', () => {
     expect(instance.accept('789')).toBe(false);
   });
 
+  it('says whether the shopper is still aiming', () => {
+    const { instance, at } = gate();
+
+    at(999);
+    expect(instance.aiming()).toBe(true);
+    at(1_000);
+    expect(instance.aiming()).toBe(false);
+
+    instance.arm();
+    expect(instance.aiming()).toBe(true);
+  });
+
   it('takes a code that stays in view', () => {
     const { instance, at } = gate();
 
