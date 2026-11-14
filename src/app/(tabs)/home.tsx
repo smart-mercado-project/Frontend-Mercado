@@ -5,7 +5,13 @@ import {
   useRouter,
   type Href,
 } from 'expo-router';
-import { useCallback, useRef, useState, type ComponentProps } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -28,6 +34,7 @@ import {
 } from '@/components/ui/shared';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
 import { useProfile } from '@/hooks/useProfile';
+import { updateProduceModel } from '@/services/device/produceModel';
 import {
   useActiveSession,
   useCancelSession,
@@ -404,6 +411,12 @@ export default function HomeScreen() {
   const [sheetKey, setSheetKey] = useState(0);
   const { refetch: refetchRecent } = recent;
 
+  // Home is the first screen after signing in: the produce model is checked
+  // here in the background too, so it is often ready before the first Ler.
+  useEffect(() => {
+    void updateProduceModel();
+  }, []);
+
   // Refetch when Home comes back into focus (for example after leaving the
   // basket), so the summary always shows current API values.
   const hasFocusedOnce = useRef(false);
@@ -491,10 +504,7 @@ export default function HomeScreen() {
           id: 'label',
           label: 'Ler etiqueta',
           icon: 'pricetag-outline',
-          onPress: go({
-            pathname: '/basket/add-item',
-            params: { mode: 'label' },
-          }),
+          onPress: go('/basket/add-item'),
         }
       : {
           id: 'cart',

@@ -27,7 +27,6 @@ import {
   draftFromHistoryEntry,
   draftFromSku,
   type BarcodeScannerHandle,
-  type CaptureMode,
   type CartItemDraft,
   type CartItemFormHandle,
   type LabelPhoto,
@@ -45,6 +44,7 @@ import {
 import { captureCopy } from '@/constants/captureCopy';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
+import { useProduceRecognitionSupport } from '@/hooks/useProduceRecognitionSupport';
 import {
   lookUpBarcode,
   searchSkus,
@@ -52,6 +52,12 @@ import {
 } from '@/services/domains/catalog';
 import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
 import type { LabelReading } from '@/services/domains/labelReading';
+import {
+  nameFromSlug,
+  produceUnitOf,
+  type ProduceGuess,
+  type ProduceUnit,
+} from '@/services/domains/produce';
 import {
   listMeasurementUnits,
   UNIT_CODES,
@@ -63,6 +69,7 @@ import {
   startSession,
   updateChecklistStatus,
   type AddCartItemInput,
+  type CaptureFeedback,
   type CartItem,
   type ChecklistItem,
   type ChecklistStatus,
@@ -75,6 +82,7 @@ import {
   priceSourceFor,
   type AddPath,
 } from '@/utils/capture/itemOrigin';
+import { decideRead, type ReadDecision } from '@/utils/capture/readDecision';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { toPriceField } from '@/utils/format/money';
 import { checklistItemForSku } from '@/utils/shopping/checklist';
@@ -90,7 +98,13 @@ import {
   type CartItemValues,
 } from '@/utils/validation/cartItem.schema';
 
-const { lookup: LOOKUP, label: LABEL, search: SEARCH, add: ADD } = captureCopy;
+const {
+  lookup: LOOKUP,
+  label: LABEL,
+  search: SEARCH,
+  add: ADD,
+  camera: CAMERA,
+} = captureCopy;
 
 /** How much of the screen's bottom the capture dock covers, above the inset. */
 const DOCK_ROOM = 84;
@@ -116,6 +130,24 @@ function draftFromReading(reading: LabelReading): CartItemDraft {
 
 /** A line waiting for its price; how it was filled in is decided on adding. */
 type PendingLine = Omit<AddCartItemInput, 'entryMethod' | 'priceSource'>;
+
+/**
+ * The produce item the product on screen is named after, and what the model
+ * answered when the identity came from the photo. Renaming the item in the
+ * form drops the item, not the model's answer: that is a rejected suggestion.
+ */
+type ProduceLine = { slug: string; name: string; feedback?: CaptureFeedback };
+
+/** Paths whose price, when read, came from a produce sign. */
+const SIGN_PATHS: readonly AddPath[] = ['produceSign', 'produceCamera'];
+
+function feedbackFor(guess: ProduceGuess): CaptureFeedback {
+  return {
+    modelVersion: guess.modelVersion,
+    suggestedLabel: guess.label,
+    confidence: Math.min(1, Math.max(0, guess.probability)).toFixed(4),
+  };
+}
 
 /** Scales the API stores: money with two decimals, amounts with six. */
 const MONEY_SCALE = 2;
@@ -175,6 +207,9 @@ export default function AddCartItemScreen() {
   const lookupAttempt = useRef(0);
 
   const support = useLabelReadingSupport();
+  const recognition = useProduceRecognitionSupport();
+  /** The produce item behind the product on screen, if any. */
+  const [produce, setProduce] = useState<ProduceLine | null>(null);
   /** The shelf-label reading behind the product on screen, if any. */
   const [reading, setReading] = useState<LabelReading | null>(null);
   /** What the code printed on that label said about the product on screen. */
@@ -188,11 +223,14 @@ export default function AddCartItemScreen() {
   const readPrices = reading?.prices.map((option) => option.amount) ?? [];
   const label = useLabelReading();
   const labelActive = label.state.status !== 'idle';
-  /** `mode=label` opens the screen framing a label, as Home's shortcut does. */
-  const { mode: openingMode, listItem } = useLocalSearchParams<{
-    mode?: string;
-    listItem?: string;
-  }>();
+  /**
+   * The label of a product on screen, or of an unknown code, is framed on
+   * purpose: the camera stops reading codes and the dock offers a way back.
+   */
+  const framing =
+    label.state.status !== 'idle' &&
+    Boolean(label.state.target.skuId || label.state.target.barcode);
+  const { listItem } = useLocalSearchParams<{ listItem?: string }>();
   /** The list the purchase started from, and what the cart holds of it. */
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
   const [listName, setListName] = useState<string>();
@@ -201,7 +239,6 @@ export default function AddCartItemScreen() {
   const [listTargetId, setListTargetId] = useState(listItem);
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [checklistError, setChecklistError] = useState<string>();
-  const openedInMode = useRef(false);
   const scannerRef = useRef<BarcodeScannerHandle>(null);
   /** The camera is taking the photo, before the reading starts. */
   const [shooting, setShooting] = useState(false);
@@ -241,16 +278,6 @@ export default function AddCartItemScreen() {
     };
   }, []);
 
-  // Once, on arrival: going back to barcodes afterwards is the shopper's call.
-  useEffect(() => {
-    if (openedInMode.current || openingMode !== 'label' || !support.available) {
-      return;
-    }
-
-    openedInMode.current = true;
-    label.start();
-  }, [label, openingMode, support.available]);
-
   /**
    * The quick path promises to keep reading, so it says what landed in the
    * cart and gets out of the way on its own. A trip of twenty items would
@@ -270,6 +297,7 @@ export default function AddCartItemScreen() {
     setQuickAddError(undefined);
     setReading(null);
     setProductCheck(undefined);
+    setProduce(null);
   };
 
   /** Offers the product for a price and a quantity, without leaving. */
@@ -283,6 +311,7 @@ export default function AddCartItemScreen() {
     setEntryPath(path);
     setReading(null);
     setProductCheck(undefined);
+    setProduce(null);
     setQuickQuantity(1);
     setManualOpen(false);
     setHistoryOpen(false);
@@ -305,6 +334,7 @@ export default function AddCartItemScreen() {
     setEntryPath(path);
     setReading(null);
     setProductCheck(undefined);
+    setProduce(null);
     setDraft(nextDraft);
     setSku(resolved);
     setScannedCode(code);
@@ -528,12 +558,14 @@ export default function AddCartItemScreen() {
     setFormPrice(nextDraft.priceAmount);
   };
 
-  /** Photographs the framed label and reads it. */
+  /** Photographs what the camera sees and reads it. */
   const shoot = async () => {
     const camera = scannerRef.current;
 
     if (!camera || shooting) return;
 
+    // A code still being looked up must not take the screen from the photo.
+    lookupAttempt.current++;
     setShooting(true);
 
     let photo: LabelPhoto;
@@ -541,7 +573,7 @@ export default function AddCartItemScreen() {
     try {
       photo = await camera.takeLabelPhoto();
     } catch {
-      setNotice(LABEL.unreadable);
+      setNotice(CAMERA.unreadable);
 
       return;
     } finally {
@@ -551,33 +583,113 @@ export default function AddCartItemScreen() {
     await readPhoto(photo);
   };
 
-  /** Barcodes as they come into view, or a label once photographed. */
-  const changeMode = (next: CaptureMode) => {
-    if (next === 'barcode') {
-      label.cancel();
+  /**
+   * Offers a fruit or vegetable for its weight or count. Its name comes from
+   * the sign or the produce list; its price, only from a sign in the photo.
+   */
+  const offerProduce = (
+    decision: Extract<ReadDecision, { kind: 'produce' }>,
+    sign: LabelReading | undefined,
+    guess: ProduceGuess | undefined,
+  ) => {
+    const { produce: choice, from } = decision;
+    const item = (slug: string | undefined) =>
+      recognition.produceItems.find((known) => known.slug === slug);
+    const name =
+      choice.name ?? item(choice.slug)?.name ?? nameFromSlug(choice.slug);
+    const unit: ProduceUnit =
+      choice.unit ?? produceUnitOf(item(choice.slug) ?? item(choice.species));
 
-      return;
-    }
-
-    closeQuickAdd();
-    // The unknown code on screen is what the label will fill.
-    readLabelFor({
-      barcode: manualOpen ? (scannedCode ?? undefined) : undefined,
+    offer(
+      { name, unit, origin: 'produce' },
+      {
+        produceSlug: choice.slug,
+        quantity: '1.000000',
+        unit,
+        priceAmount: choice.price ?? '0.00',
+      },
+      from === 'camera' ? 'produceCamera' : 'produceSign',
+    );
+    setProduce({
+      slug: choice.slug,
+      name,
+      feedback: from === 'camera' && guess ? feedbackFor(guess) : undefined,
     });
+    if (choice.price && sign) {
+      setReading(sign);
+      setReadingKey((key) => key + 1);
+    }
   };
 
-  /** Reads the photographed label and puts the result to use. */
+  /** Reads the photo and puts the result to use. */
   const readPhoto = async (photo: LabelPhoto) => {
     const outcome = await label.capture(photo);
 
     if (outcome.status === 'failed') {
-      setNotice(LABEL.unreadable);
+      setNotice(framing ? LABEL.unreadable : CAMERA.unreadable);
 
       return;
     }
     if (outcome.status !== 'done') return;
 
-    await applyReading(outcome.reading, outcome.target, outcome.printedCode);
+    const { reading: read, target, printedCode, guess } = outcome;
+    const decision = decideRead({
+      reading: read,
+      forProduct: Boolean(target.skuId),
+      catalogProduct: Boolean(printedCode?.sku),
+      guess,
+      notFoundLabel: recognition.notFoundLabel,
+      preselect: recognition.preselect,
+    });
+
+    switch (decision.kind) {
+      case 'label':
+        if (read) await applyReading(read, target, printedCode);
+        else setNotice(CAMERA.unreadable);
+
+        return;
+      case 'produce':
+        setNotice(null);
+        offerProduce(decision, read, guess);
+
+        return;
+      case 'signLine': {
+        const unit = decision.unit ?? UNIT_CODES.kilogram;
+
+        setNotice(null);
+        offer(
+          { name: decision.name, unit, origin: 'produce' },
+          {
+            name: decision.name,
+            quantity: '1.000000',
+            unit,
+            priceAmount: decision.price ?? '0.00',
+          },
+          'produceSign',
+        );
+        if (read) {
+          setReading(read);
+          setReadingKey((key) => key + 1);
+        }
+
+        return;
+      }
+      case 'signForm': {
+        const nextDraft: CartItemDraft = {
+          ...EMPTY_DRAFT,
+          unit: UNIT_CODES.kilogram,
+          priceAmount: decision.price ? toPriceField(decision.price) : '',
+        };
+
+        openDetails(nextDraft, null, null, 'produceSign');
+        if (read) setReading(read);
+        setFormPrice(nextDraft.priceAmount);
+
+        return;
+      }
+      case 'nothing':
+        setNotice(target.skuId ? LABEL.unreadable : CAMERA.unreadable);
+    }
   };
 
   /**
@@ -591,29 +703,32 @@ export default function AddCartItemScreen() {
     if (!quickAdd) return;
 
     const kept = reading;
+    const keptProduce = produce;
     const identity =
-      quickAdd.origin === 'history'
-        ? draftFromHistoryEntry({
-            name: quickAdd.name,
-            brand: quickAdd.brand,
-            variant: quickAdd.variant,
-            packageContent: quickAdd.packageContent,
-            lastPrice: {
-              amount: pending?.priceAmount ?? '0',
-              unit: quickAdd.unit,
-              observedAt: new Date().toISOString(),
-            },
-            skuId: pending?.skuId ?? null,
-            timesPurchased: 1,
-            lastPurchasedAt: new Date().toISOString(),
-          })
-        : draftFromSku({
-            id: pending?.skuId ?? 'sku',
-            name: quickAdd.name,
-            brand: quickAdd.brand,
-            variant: quickAdd.variant,
-            packageContent: quickAdd.packageContent,
-          });
+      quickAdd.origin === 'produce'
+        ? { ...EMPTY_DRAFT, name: quickAdd.name, unit: quickAdd.unit }
+        : quickAdd.origin === 'history'
+          ? draftFromHistoryEntry({
+              name: quickAdd.name,
+              brand: quickAdd.brand,
+              variant: quickAdd.variant,
+              packageContent: quickAdd.packageContent,
+              lastPrice: {
+                amount: pending?.priceAmount ?? '0',
+                unit: quickAdd.unit,
+                observedAt: new Date().toISOString(),
+              },
+              skuId: pending?.skuId ?? null,
+              timesPurchased: 1,
+              lastPurchasedAt: new Date().toISOString(),
+            })
+          : draftFromSku({
+              id: pending?.skuId ?? 'sku',
+              name: quickAdd.name,
+              brand: quickAdd.brand,
+              variant: quickAdd.variant,
+              packageContent: quickAdd.packageContent,
+            });
     const nextDraft: CartItemDraft = {
       ...identity,
       quantity: values.quantity,
@@ -639,6 +754,7 @@ export default function AddCartItemScreen() {
       setReading(kept);
       setFormPrice(nextDraft.priceAmount);
     }
+    setProduce(keptProduce);
   };
 
   /** Frames a label for the product on screen, or for a new one. */
@@ -727,8 +843,13 @@ export default function AddCartItemScreen() {
         priceAmount: toDecimalString(price, MONEY_SCALE),
         priceUnit: pending.unit,
         entryMethod: entryMethodFor(entryPath),
-        priceSource: priceSourceFor(values.priceAmount, readPrices),
+        priceSource: priceSourceFor(
+          values.priceAmount,
+          readPrices,
+          SIGN_PATHS.includes(entryPath) ? 'PRODUCE_SIGN' : 'SHELF_LABEL',
+        ),
         sessionListItemId: listItemFor(pending.skuId)?.id,
+        captureFeedback: produce?.feedback,
       });
 
       keepList(updated);
@@ -759,6 +880,14 @@ export default function AddCartItemScreen() {
     setErrorMessage(undefined);
 
     const skuId = sku && identityMatches(sku, values) ? sku.id : undefined;
+    // A renamed fruit no longer names the produce item: the line is the
+    // shopper's own. From a photo, it still says the suggestion was rejected.
+    const produceKept = produce && values.name.trim() === produce.name;
+    const entryMethod =
+      (sku && !skuId) ||
+      (produce && !produceKept && entryPath !== 'produceCamera')
+        ? 'MANUAL'
+        : entryMethodFor(entryPath);
 
     try {
       const updated = await addCartItem(await ensureSession(), {
@@ -778,14 +907,22 @@ export default function AddCartItemScreen() {
         priceUnit: values.unit,
         // A catalog product whose name or brand the shopper rewrote is sent as
         // a manual line, and its identity was typed.
-        entryMethod: sku && !skuId ? 'MANUAL' : entryMethodFor(entryPath),
-        priceSource: priceSourceFor(values.priceAmount, readPrices),
+        entryMethod,
+        priceSource: priceSourceFor(
+          values.priceAmount,
+          readPrices,
+          SIGN_PATHS.includes(entryPath) ? 'PRODUCE_SIGN' : 'SHELF_LABEL',
+        ),
+        produceSlug: produceKept ? produce.slug : undefined,
+        captureFeedback:
+          entryPath === 'produceCamera' ? produce?.feedback : undefined,
       });
 
       keepList(updated);
       setListTargetId(undefined);
       setDraft(EMPTY_DRAFT);
       setReading(null);
+      setProduce(null);
       setSku(null);
       setScannedCode(null);
       setNotice(null);
@@ -848,7 +985,7 @@ export default function AddCartItemScreen() {
               label.state.status === 'processing' ||
               label.state.status === 'reading'
             }
-            mode={labelActive ? 'label' : 'barcode'}
+            mode={framing ? 'label' : 'barcode'}
             onDetected={({ data }) => void lookUp(data)}
             onManualEntry={() => {
               setEntryPath('manual');
@@ -908,6 +1045,13 @@ export default function AddCartItemScreen() {
             {__DEV__ && !support.available ? (
               <Text style={styles.devHint}>
                 {`Leitura de etiqueta indisponível neste ambiente (${support.reason}).`}
+              </Text>
+            ) : null}
+            {__DEV__ && support.available && !recognition.ready ? (
+              <Text style={styles.devHint}>
+                {recognition.support.available
+                  ? 'Reconhecimento de hortifrúti: modelo ainda não carregado.'
+                  : `Reconhecimento de hortifrúti indisponível (${recognition.support.reason}).`}
               </Text>
             ) : null}
           </View>
@@ -1069,9 +1213,8 @@ export default function AddCartItemScreen() {
 
         {dockVisible ? (
           <CaptureDock
-            mode={labelActive ? 'label' : 'barcode'}
-            onModeChange={changeMode}
-            onShoot={() => void shoot()}
+            onCancel={framing ? label.cancel : undefined}
+            onRead={() => void shoot()}
             working={
               shooting ||
               label.state.status === 'processing' ||

@@ -54,6 +54,8 @@ export const colors = {
     inverseSubtle: 'rgba(250, 245, 232, 0.75)',
     /** Affordances that only hint, such as a row's chevron. */
     faint: 'rgba(36, 5, 27, 0.4)',
+    /** Example text in an empty field: lighter than a value typed in it. */
+    placeholder: 'rgba(36, 5, 27, 0.5)',
   },
   inverse: {
     card: '#3A0D2D',

@@ -12,6 +12,12 @@ jest.mock('@/services/domains/labelReading', () => ({
 jest.mock('@/services/domains/catalog', () => ({
   lookUpBarcode: jest.fn(),
 }));
+jest.mock('@/services/device/produceRecognizer', () => ({
+  recognizeProduce: jest.fn(),
+}));
+jest.mock('@/services/device/temporaryFiles', () => ({
+  deleteQuietly: jest.fn(),
+}));
 
 const photo = {
   photo: { uri: 'file:///photo.jpg', width: 3000, height: 4000 },
@@ -35,17 +41,25 @@ const lines = [
 
 const coffee = { id: 'sku-cafe', name: 'Café Pilão Tradicional' };
 
-async function setUp(barcode?: string) {
+const tomato = {
+  label: 'tomate',
+  probability: 0.87,
+  modelVersion: 'produce-v1',
+};
+
+async function setUp(barcode?: string, guess: typeof tomato | null = null) {
   const prepare = jest
     .fn()
     .mockResolvedValue(barcode ? { lines, barcode } : { lines });
   const read = jest.fn().mockResolvedValue(reading);
   const lookUp = jest.fn().mockResolvedValue(coffee);
+  const recognize = jest.fn().mockResolvedValue(guess);
+  const discard = jest.fn();
   const hook = await renderHook(() =>
-    useLabelReading({ prepare, read, lookUp }),
+    useLabelReading({ prepare, read, lookUp, recognize, discard }),
   );
 
-  return { prepare, read, lookUp, hook };
+  return { prepare, read, lookUp, recognize, discard, hook };
 }
 
 async function photograph(
@@ -90,7 +104,7 @@ describe('useLabelReading', () => {
     expect(hook.result.current.state.status).toBe('idle');
   });
 
-  it('sends no context when there is no scanned product', async () => {
+  it('lets the API tell the kind, without context, when there is no scanned product', async () => {
     const { read, hook } = await setUp();
 
     await act(async () => hook.result.current.start());
@@ -98,19 +112,20 @@ describe('useLabelReading', () => {
       await hook.result.current.capture(photo);
     });
 
+    expect(read.mock.calls[0][0].kind).toBe('AUTO');
     expect(read.mock.calls[0][0].context).toBeUndefined();
   });
 
-  it('takes no photo outside the framing step', async () => {
-    const { prepare, hook } = await setUp();
+  it('reads a photo taken without framing first, as whatever the camera sees', async () => {
+    const { read, hook } = await setUp();
     let outcome: LabelOutcome | undefined;
 
     await act(async () => {
       outcome = await hook.result.current.capture(photo);
     });
 
-    expect(outcome).toEqual({ status: 'cancelled' });
-    expect(prepare).not.toHaveBeenCalled();
+    expect(read.mock.calls[0][0].kind).toBe('AUTO');
+    expect(outcome).toEqual({ status: 'done', target: {}, reading });
   });
 
   it('keeps the camera framed after a failure, so the next photo retries', async () => {
@@ -239,6 +254,69 @@ describe('useLabelReading', () => {
 
       expect(outcome).toEqual({ status: 'cancelled' });
       expect(read).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('produce recognition', () => {
+    it('recognizes produce on the same photo, then deletes it', async () => {
+      const { prepare, recognize, discard, hook } = await setUp(
+        undefined,
+        tomato,
+      );
+      let outcome: LabelOutcome | undefined;
+
+      await act(async () => {
+        outcome = await hook.result.current.capture(photo);
+      });
+
+      expect(prepare).toHaveBeenCalledWith(photo, { keepPhoto: true });
+      expect(recognize).toHaveBeenCalledWith('file:///photo.jpg', {
+        uri: 'file:///photo.jpg',
+        width: 3000,
+        height: 4000,
+      });
+      expect(outcome).toEqual({
+        status: 'done',
+        target: {},
+        reading,
+        guess: tomato,
+      });
+      expect(discard).toHaveBeenCalledWith('file:///photo.jpg');
+    });
+
+    it('does not run the model on the label of a product on screen', async () => {
+      const { recognize, discard, hook } = await setUp(undefined, tomato);
+
+      const outcome = await photograph(hook, { skuId: 'sku-cafe' });
+
+      expect(recognize).not.toHaveBeenCalled();
+      expect(outcome).not.toHaveProperty('guess');
+      expect(discard).toHaveBeenCalledWith('file:///photo.jpg');
+    });
+
+    it('answers with the model alone when the text cannot be read', async () => {
+      const { prepare, hook } = await setUp(undefined, tomato);
+      let outcome: LabelOutcome | undefined;
+
+      prepare.mockRejectedValue(new Error('No text recognition'));
+      await act(async () => {
+        outcome = await hook.result.current.capture(photo);
+      });
+
+      expect(outcome).toEqual({ status: 'done', target: {}, guess: tomato });
+      expect(hook.result.current.state.status).toBe('idle');
+    });
+
+    it('goes on without a model that fails', async () => {
+      const { recognize, hook } = await setUp();
+      let outcome: LabelOutcome | undefined;
+
+      recognize.mockRejectedValue(new Error('Session failed'));
+      await act(async () => {
+        outcome = await hook.result.current.capture(photo);
+      });
+
+      expect(outcome).toEqual({ status: 'done', target: {}, reading });
     });
   });
 });

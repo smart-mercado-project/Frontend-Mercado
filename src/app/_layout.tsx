@@ -36,6 +36,7 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="basket" options={{ headerShown: false }} />
               <Stack.Screen name="history" options={{ headerShown: false }} />
+              <Stack.Screen name="legal" options={{ headerShown: false }} />
             </Stack>
           </SessionGate>
         </DevicePreview>

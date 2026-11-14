@@ -172,4 +172,67 @@ describe('QuickAddCard', () => {
 
     expect(onDetails).toHaveBeenCalledTimes(1);
   });
+
+  describe('produce', () => {
+    const tomato: QuickAddProduct = {
+      name: 'Tomate',
+      unit: 'KG',
+      origin: 'produce',
+    };
+    const pineapple: QuickAddProduct = {
+      name: 'Abacaxi',
+      unit: 'UNIT',
+      origin: 'produce',
+    };
+
+    it('asks for the weight of what is sold by the kilo', async () => {
+      const { onAdd } = await renderCard({ product: tomato });
+
+      expect(screen.getByLabelText('Preço por kg')).toBeTruthy();
+      expect(screen.queryByLabelText('Aumentar quantidade')).toBeNull();
+
+      await fireEvent.changeText(screen.getByLabelText('Preço por kg'), '6,99');
+      await add();
+
+      expect(onAdd).not.toHaveBeenCalled();
+      expect(screen.getByText('Informe o peso.')).toBeTruthy();
+
+      await fireEvent.changeText(screen.getByLabelText('Peso (kg)'), '1,25');
+      await add();
+
+      expect(onAdd).toHaveBeenCalledWith({
+        priceAmount: '6,99',
+        quantity: '1,25',
+      });
+      expect(screen.getByText(/8,74/)).toBeTruthy();
+    });
+
+    it('counts what is sold by the piece, priced per piece', async () => {
+      const { onAdd } = await renderCard({ product: pineapple });
+
+      await fireEvent.changeText(screen.getByLabelText('Preço por un'), '7,50');
+      await fireEvent.press(screen.getByLabelText('Aumentar quantidade'));
+      await add();
+
+      expect(screen.queryByLabelText('Peso (kg)')).toBeNull();
+      expect(onAdd).toHaveBeenCalledWith({
+        priceAmount: '7,50',
+        quantity: '2',
+      });
+    });
+
+    it('carries the weight to the form', async () => {
+      const { onDetails } = await renderCard({
+        product: tomato,
+        initialWeight: '0,8',
+      });
+
+      await fireEvent.press(screen.getByLabelText('Preencher mais detalhes'));
+
+      expect(onDetails).toHaveBeenCalledWith({
+        priceAmount: '',
+        quantity: '0,8',
+      });
+    });
+  });
 });

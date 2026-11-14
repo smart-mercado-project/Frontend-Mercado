@@ -9,6 +9,7 @@ import {
   SignUpSuccessStep,
   type SignUpAccessError,
 } from '@/components/ui/signup';
+import { LEGAL_VERSION } from '@/content/legal';
 import { useUpdateDefaultBudget } from '@/hooks/useProfile';
 import {
   resendVerificationCode,
@@ -75,6 +76,7 @@ export default function SignUpScreen() {
     email: '',
     password: '',
     confirmPassword: '',
+    acceptedTerms: false,
   });
   const [resendAvailableAt, setResendAvailableAt] = useState(0);
   const [codeIsSpent, setCodeIsSpent] = useState(false);
@@ -90,6 +92,7 @@ export default function SignUpScreen() {
       fullName: values.name,
       email: values.email,
       password: values.password,
+      acceptedTermsVersion: LEGAL_VERSION,
     });
     codeSentFor.current = JSON.stringify([
       values.name,

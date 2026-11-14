@@ -20,6 +20,11 @@ module.exports = defineConfig([
               message:
                 'Use src/services/device/textRecognition.ts, which checks that this build can read text.',
             },
+            {
+              name: 'onnxruntime-react-native',
+              message:
+                'Use src/services/device/produceRecognizer.ts, which checks that this build can run the model.',
+            },
           ],
         },
       ],

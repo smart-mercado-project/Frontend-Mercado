@@ -35,8 +35,11 @@ export type QuickAddProduct = {
   unit: string;
   /** Suggested price, from a previous purchase — never from the catalog. */
   suggestedPrice?: string;
-  /** Where this product came from, which decides the badge and the notice. */
-  origin: 'catalog' | 'history' | 'unknown';
+  /**
+   * Where this product came from, which decides the badge and the notice.
+   * `produce` is a fruit or vegetable read from a photo or a sign.
+   */
+  origin: 'catalog' | 'history' | 'unknown' | 'produce';
   /** Preserved from the scan when the catalog did not know the code. */
   barcode?: string;
 };
@@ -63,6 +66,8 @@ type QuickAddCardProps = {
   onReadLabel?: () => void;
   /** The quantity to start from, so reading a label again keeps it. */
   initialQuantity?: number;
+  /** The weight to start from, for a product sold by the kilo. */
+  initialWeight?: string;
   onQuantityChange?: (quantity: number) => void;
 };
 
@@ -89,9 +94,20 @@ export function QuickAddCard({
   listItemName,
   onReadLabel,
   initialQuantity = 1,
+  initialWeight = '',
   onQuantityChange,
 }: QuickAddCardProps) {
   const insets = useSafeAreaInsets();
+  // Sold by the kilo: the shopper types what the scale shows instead of
+  // counting, and the price is per kilo.
+  const byWeight = product.unit === 'KG';
+  const [weight, setWeight] = useState(initialWeight);
+  const [weightMissing, setWeightMissing] = useState(false);
+  const priceLabel = byWeight
+    ? captureCopy.card.pricePerKg
+    : product.origin === 'produce'
+      ? captureCopy.card.pricePerUnit
+      : 'Preço na prateleira';
   const readPrice = reading?.prices.find((option) => option.selected)?.amount;
   const [price, setPrice] = useState(
     readPrice ? toPriceField(readPrice) : (product.suggestedPrice ?? ''),
@@ -112,7 +128,14 @@ export function QuickAddCard({
   };
 
   const parsedPrice = parseDecimalInput(price);
-  const lineTotal = parsedPrice === null ? null : parsedPrice * quantity;
+  const parsedWeight = parseDecimalInput(weight);
+  const amount = byWeight ? parsedWeight : quantity;
+  const lineTotal =
+    parsedPrice === null || amount === null ? null : parsedPrice * amount;
+  const values = () => ({
+    priceAmount: price,
+    quantity: byWeight ? weight : String(quantity),
+  });
   const pack = describePackage(product.packageContent, units);
 
   const unitPrice =
@@ -198,10 +221,10 @@ export function QuickAddCard({
         <View style={styles.row}>
           <View style={styles.rowItem}>
             <EntryField
-              accessibilityLabel="Preço na prateleira"
+              accessibilityLabel={priceLabel}
               autoFocus
               keyboardType="decimal-pad"
-              label="Preço na prateleira *"
+              label={`${priceLabel} *`}
               onChangeText={setPrice}
               placeholder="0,00"
               prefix="R$"
@@ -209,36 +232,55 @@ export function QuickAddCard({
             />
           </View>
 
-          <View style={styles.stepper}>
-            <Text style={styles.stepperLabel}>Quantidade</Text>
-            <View style={styles.stepperRow}>
-              <Pressable
-                accessibilityLabel="Diminuir quantidade"
-                accessibilityRole="button"
-                onPress={() =>
-                  setQuantity((current) => Math.max(1, current - 1))
+          {byWeight ? (
+            <View style={styles.weight}>
+              <EntryField
+                accessibilityLabel="Peso (kg)"
+                errorMessage={
+                  weightMissing ? captureCopy.card.weightRequired : undefined
                 }
-                style={({ pressed }) => [
-                  styles.step,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.stepLabel}>−</Text>
-              </Pressable>
-              <Text style={styles.quantity}>{quantity}</Text>
-              <Pressable
-                accessibilityLabel="Aumentar quantidade"
-                accessibilityRole="button"
-                onPress={() => setQuantity((current) => current + 1)}
-                style={({ pressed }) => [
-                  styles.step,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.stepLabel}>+</Text>
-              </Pressable>
+                keyboardType="decimal-pad"
+                label="Peso (kg) *"
+                onChangeText={(next) => {
+                  setWeight(next);
+                  setWeightMissing(false);
+                }}
+                placeholder="0,000"
+                value={weight}
+              />
             </View>
-          </View>
+          ) : (
+            <View style={styles.stepper}>
+              <Text style={styles.stepperLabel}>Quantidade</Text>
+              <View style={styles.stepperRow}>
+                <Pressable
+                  accessibilityLabel="Diminuir quantidade"
+                  accessibilityRole="button"
+                  onPress={() =>
+                    setQuantity((current) => Math.max(1, current - 1))
+                  }
+                  style={({ pressed }) => [
+                    styles.step,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.stepLabel}>−</Text>
+                </Pressable>
+                <Text style={styles.quantity}>{quantity}</Text>
+                <Pressable
+                  accessibilityLabel="Aumentar quantidade"
+                  accessibilityRole="button"
+                  onPress={() => setQuantity((current) => current + 1)}
+                  style={({ pressed }) => [
+                    styles.step,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.stepLabel}>+</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
         </View>
 
         <View style={styles.foot}>
@@ -269,12 +311,15 @@ export function QuickAddCard({
             disabled: submitting || blocked,
           }}
           disabled={submitting || blocked}
-          onPress={() =>
-            onAdd({
-              priceAmount: price,
-              quantity: String(quantity),
-            })
-          }
+          onPress={() => {
+            if (byWeight && (parsedWeight === null || parsedWeight <= 0)) {
+              setWeightMissing(true);
+
+              return;
+            }
+
+            onAdd(values());
+          }}
           style={({ pressed }) => [
             styles.add,
             pressed && styles.pressed,
@@ -308,9 +353,7 @@ export function QuickAddCard({
           <Pressable
             accessibilityLabel="Preencher mais detalhes"
             accessibilityRole="button"
-            onPress={() =>
-              onDetails({ priceAmount: price, quantity: String(quantity) })
-            }
+            onPress={() => onDetails(values())}
           >
             <Text style={styles.link}>Preencher mais detalhes</Text>
           </Pressable>
@@ -413,6 +456,7 @@ const styles = StyleSheet.create({
   },
   row: { alignItems: 'flex-start', flexDirection: 'row', gap: spacing.md },
   rowItem: { flex: 1.3 },
+  weight: { flex: 1 },
   stepper: { flex: 1, gap: spacing.xs },
   stepperLabel: {
     color: colors.text.label,

@@ -5,6 +5,9 @@ import { requestErrorCode } from '@/utils/errors/requestErrorCode';
 
 export type LabelKind = 'SHELF_LABEL' | 'PRODUCE_SIGN';
 
+/** `AUTO` lets the API tell a shelf label from a produce sign; it answers which. */
+export type RequestedLabelKind = LabelKind | 'AUTO';
+
 /** A line's position and size in the pixels of the image that was read. */
 export type LabelBox = {
   left: number;
@@ -16,7 +19,7 @@ export type LabelBox = {
 export type LabelLine = { text: string; box: LabelBox };
 
 export type LabelReadingRequest = {
-  kind: LabelKind;
+  kind: RequestedLabelKind;
   lines: LabelLine[];
   /** The crop of the label, base64 JPEG; never the whole photo. */
   image?: { mediaType: 'image/jpeg'; data: string };
@@ -36,6 +39,8 @@ export type LabelWarning =
 
 export type LabelPrice = { amount: string; type: PriceType; selected: boolean };
 
+export type ProduceMatch = { slug: string; name: string; species: string };
+
 /**
  * What the API read on a label. `interpreter` is LOCAL only when the device
  * parsed the text itself because the API could not answer; the API never
@@ -54,6 +59,8 @@ export type LabelReading = {
     packageContent?: { quantity: string; unit: string };
   };
   gtin?: string;
+  /** The produce item a produce sign names, when the API recognized it. */
+  produceMatch?: ProduceMatch;
   priceConsistency: Check;
   productMatch?: Check;
   warnings: LabelWarning[];
@@ -109,8 +116,11 @@ export async function readLabel(
   options: { signal?: AbortSignal } = {},
 ): Promise<LabelReading> {
   const lines = prepareLines(request.lines);
+  // Without the API, the device reads what it can as a shelf label.
+  const localKind: LabelKind =
+    request.kind === 'AUTO' ? 'SHELF_LABEL' : request.kind;
 
-  if (lines.length === 0) return parseLabelLocally(request.kind, lines);
+  if (lines.length === 0) return parseLabelLocally(localKind, lines);
 
   const send = async (body: LabelReadingRequest) => {
     const { data } = await api.post<LabelReading>(
@@ -132,14 +142,14 @@ export async function readLabel(
         return await send({ ...request, lines, context: undefined });
       } catch (retryError) {
         if (canReadLocally(retryError)) {
-          return parseLabelLocally(request.kind, lines);
+          return parseLabelLocally(localKind, lines);
         }
 
         throw retryError;
       }
     }
 
-    if (canReadLocally(error)) return parseLabelLocally(request.kind, lines);
+    if (canReadLocally(error)) return parseLabelLocally(localKind, lines);
 
     throw error;
   }

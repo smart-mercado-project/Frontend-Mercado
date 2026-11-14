@@ -54,6 +54,10 @@ export const signUpAccessSchema = z
     email: emailSchema,
     password: passwordSchema,
     confirmPassword: z.string().min(1, { error: 'Confirme sua senha.' }),
+    /** No account exists without this, so the form refuses to submit. */
+    acceptedTerms: z.boolean().refine((accepted) => accepted, {
+      error: 'Aceite os termos de uso e a política de privacidade.',
+    }),
   })
   .refine((values) => values.password === values.confirmPassword, {
     error: 'As senhas precisam ser idênticas.',
