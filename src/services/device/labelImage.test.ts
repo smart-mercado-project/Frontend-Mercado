@@ -22,19 +22,29 @@ jest.mock('expo-file-system', () => ({
 }));
 
 /** Every manipulation and save, in order, with the URIs each one produced. */
-const mockCalls: { crop?: unknown; resize?: unknown; save?: unknown }[] = [];
+const mockCalls: {
+  source?: unknown;
+  crop?: unknown;
+  resize?: unknown;
+  save?: unknown;
+}[] = [];
+/** The native images released, by the order they were rendered in. */
+const mockReleased: string[] = [];
 let mockBase64ForSize: (side: number) => string = () => 'AAAA';
 
 jest.mock('expo-image-manipulator', () => ({
   SaveFormat: { JPEG: 'jpeg' },
   ImageManipulator: {
-    manipulate: jest.fn(() => {
-      const call: Record<string, unknown> = {};
+    manipulate: jest.fn((source: unknown) => {
+      const call: Record<string, unknown> = { source };
       mockCalls.push(call);
       const context = {
         crop: (rect: unknown) => ((call.crop = rect), context),
         resize: (size: unknown) => ((call.resize = size), context),
         renderAsync: async () => ({
+          ref: `rendered-${mockCalls.indexOf(call) + 1}`,
+          release: () =>
+            mockReleased.push(`rendered-${mockCalls.indexOf(call) + 1}`),
           saveAsync: async (options: { base64?: boolean }) => {
             call.save = options;
             const index = mockCalls.length;
@@ -68,6 +78,7 @@ const line = {
 
 beforeEach(() => {
   mockCalls.length = 0;
+  mockReleased.length = 0;
   mockBase64ForSize = () => 'AAAA';
   jest.clearAllMocks();
   mockRecognizeLines.mockResolvedValue([line]);
@@ -86,6 +97,31 @@ describe('prepareLabelImage', () => {
     });
     expect(mockRecognizeLines).toHaveBeenCalledWith('file:///tmp/1.jpg');
     expect(prepared.lines).toEqual([line]);
+  });
+
+  it('saves the crop it reads below full JPEG quality', async () => {
+    await prepareLabelImage(capture);
+
+    expect(mockCalls[0].save).toEqual({ format: 'jpeg', compress: 0.95 });
+  });
+
+  it('makes the copy from the crop in memory, while the text is read', async () => {
+    let finishReading: (value: (typeof line)[]) => void = () => {};
+
+    mockRecognizeLines.mockImplementation(
+      () => new Promise((resolve) => (finishReading = resolve)),
+    );
+
+    const preparing = prepareLabelImage(capture);
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The copy started before the text came back.
+    expect(mockCalls[1]?.source).toMatchObject({ ref: 'rendered-1' });
+
+    finishReading([line]);
+    await preparing;
+
+    expect(mockReleased).toEqual(['rendered-2', 'rendered-1']);
   });
 
   it('sends a copy at most 1024 px wide as JPEG', async () => {
@@ -108,13 +144,13 @@ describe('prepareLabelImage', () => {
     expect(prepared.lines).toEqual([line]);
   });
 
-  it('sends no image when the photo had no text', async () => {
+  it('sends no image when the photo had no text, and deletes the copy', async () => {
     mockRecognizeLines.mockResolvedValue([]);
 
     const prepared = await prepareLabelImage(capture);
 
     expect(prepared).toEqual({ lines: [] });
-    expect(mockCalls).toHaveLength(1);
+    expect(mockDelete).toHaveBeenCalledWith('file:///tmp/2.jpg');
   });
 
   it('reads the printed code from the same crop as the text', async () => {
@@ -143,6 +179,7 @@ describe('prepareLabelImage', () => {
 
     expect(mockDelete).toHaveBeenCalledWith('file:///photo.jpg');
     expect(mockDelete).toHaveBeenCalledWith('file:///tmp/1.jpg');
+    expect(mockDelete).toHaveBeenCalledWith('file:///tmp/2.jpg');
   });
 
   it('deletes everything after a successful reading too', async () => {
