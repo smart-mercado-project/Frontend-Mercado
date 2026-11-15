@@ -19,15 +19,8 @@ import {
 import { ChecklistSheet } from '@/components/ui/basket/ChecklistSheet';
 import { AdSlot } from '@/components/ui/ads';
 import { Skeleton } from '@/components/ui/shared';
-import { listMeasurementUnits } from '@/services/domains/referenceData';
 import type { MeasurementUnit } from '@/services/domains/referenceData';
 import {
-  getActiveSession,
-  removeCartItem,
-  startSession,
-  updateBudget,
-  updateCartItem,
-  updateChecklistStatus,
   type CartItem,
   type ChecklistItem,
   type ChecklistStatus,
@@ -41,6 +34,15 @@ import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { requestErrorCode } from '@/utils/errors/requestErrorCode';
 import { checklistProgress } from '@/utils/shopping/checklist';
 import { goBack } from '@/utils/navigation/goBack';
+import {
+  getActiveSession,
+  listMeasurementUnits,
+  removeCartItem,
+  startSession,
+  updateBudget,
+  updateCartItem,
+  updateChecklistStatus,
+} from '@/services/offline/shoppingRepository';
 
 export default function BasketScreen() {
   const router = useRouter();

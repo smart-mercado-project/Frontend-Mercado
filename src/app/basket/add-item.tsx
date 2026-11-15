@@ -69,10 +69,6 @@ import {
 } from '@/services/domains/referenceData';
 import { measurementUnitsQuery } from '@/services/domains/referenceQueries';
 import {
-  addCartItem,
-  getActiveSession,
-  startSession,
-  updateChecklistStatus,
   type AddCartItemInput,
   type CaptureFeedback,
   type CartItem,
@@ -107,6 +103,12 @@ import {
   isSupportedIdentifier,
   type CartItemValues,
 } from '@/utils/validation/cartItem.schema';
+import {
+  addCartItem,
+  getActiveSession,
+  startSession,
+  updateChecklistStatus,
+} from '@/services/offline/shoppingRepository';
 
 const {
   lookup: LOOKUP,

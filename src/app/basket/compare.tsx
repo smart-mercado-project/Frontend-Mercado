@@ -22,7 +22,6 @@ import {
   type ComparisonAlternative,
 } from '@/services/domains/comparison';
 import {
-  getActiveSession,
   type CartItem,
   type ShoppingSession,
 } from '@/services/domains/shopping';
@@ -32,6 +31,7 @@ import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { parseDecimalInput } from '@/utils/format/number';
 import { getUnitPrice, type UnitPrice } from '@/utils/pricing/unitPrice';
 import { goBack } from '@/utils/navigation/goBack';
+import { getActiveSession } from '@/services/offline/shoppingRepository';
 
 const BASKET_ID = 'basket';
 

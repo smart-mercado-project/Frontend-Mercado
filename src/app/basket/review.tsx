@@ -19,13 +19,8 @@ import {
   homeRecentPurchasesKey,
 } from '@/services/domains/homeQueries';
 import { invalidateHistory } from '@/services/domains/historyQueries';
+import { type MeasurementUnit } from '@/services/domains/referenceData';
 import {
-  listMeasurementUnits,
-  type MeasurementUnit,
-} from '@/services/domains/referenceData';
-import {
-  completeSession,
-  getActiveSession,
   type CartItem,
   type CompleteSessionConflict,
   type ShoppingSession,
@@ -43,6 +38,11 @@ import { requestErrorCode } from '@/utils/errors/requestErrorCode';
 import { formatCurrencyBRL, formatStoredDecimal } from '@/utils/format/number';
 import { goBack } from '@/utils/navigation/goBack';
 import { checklistProgress, leftOut } from '@/utils/shopping/checklist';
+import {
+  completeSession,
+  getActiveSession,
+  listMeasurementUnits,
+} from '@/services/offline/shoppingRepository';
 
 const CONFLICT_MESSAGES: Record<
   Exclude<CompleteSessionConflict, 'SHOPPING_SESSION_NOT_ACTIVE'>,
