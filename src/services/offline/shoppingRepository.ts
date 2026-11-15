@@ -16,7 +16,10 @@ import type { ShoppingList } from '@/services/domains/shoppingLists';
 import type { UnitFactorLookup } from '@/services/offline/cartMoney';
 import { classifyOutboxFailure } from '@/services/offline/outbox';
 import { isOfflineQueueEnabled } from '@/services/offline/offlineQueueFlag';
-import type { OfflineRuntime } from '@/services/offline/offlineRuntime';
+import type {
+  OfflineRuntime,
+  OfflineStatus,
+} from '@/services/offline/offlineRuntime';
 import type {
   OutboxOperation,
   OutboxOperationType,
@@ -60,6 +63,57 @@ async function newId(): Promise<string> {
   const crypto: typeof import('expo-crypto') = require('expo-crypto');
 
   return crypto.randomUUID();
+}
+
+/**
+ * Calls `listener` with the connection and the queue's state whenever either
+ * changes, starting with the current one. With the queue off it never calls,
+ * since there is nothing to report and no database to open.
+ */
+export function subscribeToOfflineStatus(
+  listener: (status: OfflineStatus) => void,
+): () => void {
+  if (!isOfflineQueueEnabled()) return () => undefined;
+
+  let unsubscribe: (() => void) | undefined;
+  let closed = false;
+
+  getOfflineRuntime()
+    .then((runtime) => {
+      if (closed) return;
+
+      unsubscribe = runtime.subscribe(listener);
+      listener(runtime.getStatus());
+    })
+    .catch(() => {
+      // No database: nothing to report, and the screens work from the API.
+    });
+
+  return () => {
+    closed = true;
+    unsubscribe?.();
+  };
+}
+
+/** Sends what is waiting now; the cart screen calls it when it opens. */
+export async function syncNow(): Promise<void> {
+  if (!isOfflineQueueEnabled()) return;
+
+  await (await getOfflineRuntime()).syncNow();
+}
+
+/** Puts every refused change back in line, in its original place. */
+export async function retryUnsynced(): Promise<void> {
+  if (!isOfflineQueueEnabled()) return;
+
+  const runtime = await getOfflineRuntime();
+  const refused = (await runtime.pendingOperations()).filter(
+    (operation) => operation.state === 'NOT_SYNCED',
+  );
+
+  for (const operation of refused) {
+    await runtime.outbox.retry(operation.opId);
+  }
 }
 
 /**

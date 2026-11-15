@@ -118,3 +118,33 @@ describe('CartItemCard', () => {
     expect(onRemove).not.toHaveBeenCalled();
   });
 });
+
+describe('CartItemCard sync marks', () => {
+  it('marks a line the server does not have yet', async () => {
+    await renderCard({ syncMark: 'pending' });
+
+    expect(screen.getByText('pendente')).toBeTruthy();
+  });
+
+  it('marks a line the server refused', async () => {
+    await renderCard({ syncMark: 'notSynced', fromList: true });
+
+    expect(screen.getByText('não sincronizado')).toBeTruthy();
+    expect(screen.getByText('da lista')).toBeTruthy();
+  });
+
+  it('shows no mark on a line the server has', async () => {
+    await renderCard();
+
+    expect(screen.queryByText('pendente')).toBeNull();
+    expect(screen.queryByText('não sincronizado')).toBeNull();
+  });
+
+  // A line the device could not price has no total yet, which is not zero.
+  it('says the total is still to come instead of showing zero', async () => {
+    await renderCard({ item: { ...item, lineTotal: '' } });
+
+    expect(screen.getByText('a calcular')).toBeTruthy();
+    expect(screen.queryByText(/R\$\s?0,00/)).toBeNull();
+  });
+});

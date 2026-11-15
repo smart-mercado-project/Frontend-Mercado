@@ -42,6 +42,7 @@ import {
   completeSession,
   getActiveSession,
   listMeasurementUnits,
+  PendingChangesError,
 } from '@/services/offline/shoppingRepository';
 
 const CONFLICT_MESSAGES: Record<
@@ -228,6 +229,14 @@ export default function ReviewScreen() {
       // Cancelled or finished elsewhere: there is nothing left to review.
       if (conflict === 'SHOPPING_SESSION_NOT_ACTIVE') {
         router.replace('/home');
+        return;
+      }
+
+      // The receipt would leave out changes still on their way to the server.
+      if (error instanceof PendingChangesError) {
+        setFinishError(
+          'Ainda há alterações sendo enviadas. Aguarde um momento e tente de novo.',
+        );
         return;
       }
 
