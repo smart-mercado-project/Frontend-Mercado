@@ -178,15 +178,19 @@ export function createOutbox(options: OutboxOptions) {
         continue;
       }
 
-      await store.remove(operation.opId);
-      result.delivered.push(operation.opId);
-
+      // The caller records the answer before the operation leaves the queue,
+      // so a reader always finds the change in one of the two: in the queue,
+      // or in the answer. Losing the app in between sends it once more, which
+      // the API takes as a replay.
       try {
         await onDelivered?.(operation, sent);
       } catch {
         // The server already has it. Failing here would stall the queue, and
         // a second send is not what the caller wants either.
       }
+
+      await store.remove(operation.opId);
+      result.delivered.push(operation.opId);
 
       await notify();
     }

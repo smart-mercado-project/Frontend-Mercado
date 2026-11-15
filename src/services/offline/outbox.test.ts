@@ -147,7 +147,9 @@ describe('flush', () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 
-  it('removes an operation before telling the caller it was delivered', async () => {
+  // A reader must find a delivered change in the queue or in the answer the
+  // caller records, never in neither.
+  it('keeps an operation queued until the caller has recorded its answer', async () => {
     const { store, onDelivered, outbox } = setup([operation('op-1')]);
     let leftInStore: OutboxOperation[] | undefined;
 
@@ -157,7 +159,8 @@ describe('flush', () => {
 
     await outbox.flush();
 
-    expect(leftInStore).toEqual([]);
+    expect(leftInStore?.map(({ opId }) => opId)).toEqual(['op-1']);
+    expect(await store.list()).toEqual([]);
   });
 
   it('keeps flushing when onDelivered throws', async () => {
