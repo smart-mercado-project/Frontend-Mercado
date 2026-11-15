@@ -110,6 +110,8 @@ export type ShoppingSession = {
 };
 
 export type AddCartItemInput = {
+  /** Made on the device; the idempotency key the API accepts from Backend-Mercado #41. */
+  id?: string;
   /** Set when the catalog resolved the presentation. */
   skuId?: string;
   /** Preserved from the scan even when the catalog did not know the code. */
@@ -189,6 +191,8 @@ export async function getActiveSession(): Promise<ShoppingSession | null> {
 }
 
 export type StartSessionInput = {
+  /** Made on the device; the idempotency key the API accepts from Backend-Mercado #41. */
+  id?: string;
   budgetAmount?: string;
   /** Copies the list into the trip's checklist, which the API snapshots. */
   shoppingListId?: string;
