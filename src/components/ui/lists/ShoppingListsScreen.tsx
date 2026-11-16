@@ -14,7 +14,6 @@ import {
   useSaveShoppingList,
   useShoppingLists,
 } from '@/hooks/useShoppingLists';
-import { startSession } from '@/services/domains/shopping';
 import type { ShoppingList } from '@/services/domains/shoppingLists';
 import { colors } from '@/theme/colors';
 import {
@@ -25,6 +24,7 @@ import {
   typography,
 } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
+import { startSession } from '@/services/offline/shoppingRepository';
 
 export function ShoppingListsScreen() {
   const router = useRouter();

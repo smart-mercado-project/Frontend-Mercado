@@ -11,6 +11,10 @@ import { Alert } from 'react-native';
 import ProfileScreen from '@/app/(tabs)/settings';
 import { useProfile, useUpdateDefaultBudget } from '@/hooks/useProfile';
 import { logout } from '@/services/domains/auth/auth.service';
+import {
+  clearShopperData,
+  countUnsentChanges,
+} from '@/services/offline/shoppingRepository';
 import type { Profile } from '@/services/domains/profile';
 
 const mockPush = jest.fn();
@@ -34,6 +38,13 @@ jest.mock('@/services/domains/auth/auth.service', () => ({
   logout: jest.fn(),
 }));
 
+jest.mock('@/services/offline/shoppingRepository', () => ({
+  clearShopperData: jest.fn(async () => undefined),
+  countUnsentChanges: jest.fn(async () => 0),
+}));
+
+const mockClearShopperData = jest.mocked(clearShopperData);
+const mockCountUnsentChanges = jest.mocked(countUnsentChanges);
 const mockUseProfile = jest.mocked(useProfile);
 const mockUseUpdate = jest.mocked(useUpdateDefaultBudget);
 const mockLogout = jest.mocked(logout);
@@ -167,6 +178,48 @@ describe('ProfileScreen', () => {
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/login'));
     expect(mockLogout).toHaveBeenCalled();
     expect(clear).toHaveBeenCalled();
+    alert.mockRestore();
+  });
+
+  it('leaves nothing of the shopper on the device after signing out', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockCountUnsentChanges.mockResolvedValue(0);
+    mockClearShopperData.mockResolvedValue(undefined);
+    await renderScreen();
+
+    await fireEvent.press(screen.getByLabelText('Sair da conta'));
+    expect(mockClearShopperData).not.toHaveBeenCalled();
+
+    confirmAlert(alert);
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/login'));
+    expect(mockClearShopperData).toHaveBeenCalledTimes(1);
+    alert.mockRestore();
+  });
+
+  it.each([
+    [
+      1,
+      'Uma alteração da sua compra ainda não foi enviada. Se você sair agora, ela será perdida.',
+    ],
+    [
+      3,
+      '3 alterações da sua compra ainda não foram enviadas. Se você sair agora, elas serão perdidas.',
+    ],
+  ])('warns that %p unsent changes would be lost', async (count, message) => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockCountUnsentChanges.mockResolvedValue(count);
+    await renderScreen();
+
+    await fireEvent.press(screen.getByLabelText('Sair da conta'));
+
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith(
+        'Sair da conta?',
+        message,
+        expect.any(Array),
+      ),
+    );
     alert.mockRestore();
   });
 

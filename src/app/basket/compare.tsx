@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { getActiveSession } from '@/services/domains/shopping';
+import { getActiveSession } from '@/services/offline/shoppingRepository';
 import { colors } from '@/theme/colors';
 import { startFromCartLine } from '@/utils/compare/compareCartLine';
 

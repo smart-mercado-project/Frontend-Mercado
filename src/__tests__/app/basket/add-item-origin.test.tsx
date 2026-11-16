@@ -644,3 +644,50 @@ describe('AddCartItemScreen adding from the quick card', () => {
     expect(mockAddCartItem.mock.calls[0][0]).toBe('session-elsewhere');
   });
 });
+
+describe('AddCartItemScreen without a connection', () => {
+  const offline = () =>
+    new AxiosError('offline', 'ERR_NETWORK', { headers: new AxiosHeaders() });
+
+  async function searchFor(term: string) {
+    await fireEvent.changeText(
+      screen.getByLabelText('Nome ou código de barras'),
+      term,
+    );
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
+  }
+
+  // A search that failed found nothing out, so the shopper is told why and
+  // can still add the line by its name.
+  it('says a search needs the connection, and keeps adding the term in reach', async () => {
+    mockSearchSkus.mockRejectedValue(offline());
+
+    await renderScreen();
+    await searchFor('café');
+
+    expect(
+      await screen.findByText(
+        'Sem conexão com o servidor. Verifique sua internet e tente novamente.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText('Nenhum produto encontrado')).toBeNull();
+    expect(screen.getByText('Adicionar "café"')).toBeTruthy();
+  });
+
+  it('says a code could not be looked up because of the connection', async () => {
+    mockLookUpBarcode.mockRejectedValue(offline());
+
+    await renderScreen();
+    await searchFor('7896089012019');
+
+    expect(
+      await screen.findByText(
+        'Sem conexão: não deu para buscar este produto. Preencha os dados para continuar.',
+      ),
+    ).toBeTruthy();
+  });
+});

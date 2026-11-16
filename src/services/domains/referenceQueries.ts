@@ -1,4 +1,4 @@
-import { listMeasurementUnits } from '@/services/domains/referenceData';
+import { listMeasurementUnits } from '@/services/offline/shoppingRepository';
 
 /**
  * The measurement units as a cached query. They change only with a release of
