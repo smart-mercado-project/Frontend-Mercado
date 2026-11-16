@@ -11,6 +11,7 @@ export function useItemHistory(query: string, enabled: boolean) {
   return {
     items: result.data ?? [],
     isLoading: result.isLoading,
+    isSuccess: result.isSuccess,
     isError: result.isError,
     error: result.error,
     refetch: result.refetch,

@@ -157,17 +157,12 @@ describe('ProfileScreen', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/home');
   });
 
-  it('keeps the history card for the screen still to come', async () => {
+  it('opens the purchase history', async () => {
     await renderScreen();
 
-    const history = screen.getByLabelText('Histórico de Compras');
+    await fireEvent.press(screen.getByLabelText('Histórico de Compras'));
 
-    expect(history.props.accessibilityState).toMatchObject({ disabled: true });
-
-    await fireEvent.press(history);
-
-    expect(mockPush).not.toHaveBeenCalled();
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockPush).toHaveBeenCalledWith('/history');
   });
 
   it('signs out only after the shopper confirms, and forgets the account', async () => {

@@ -172,10 +172,10 @@ export default function ProfileScreen() {
                 onPress={() => router.push('/lists')}
                 title="Minhas Listas"
               />
-              {/* Holds the place of the purchase history screen (#50). */}
               <ProfileLink
                 description="Recibos anteriores e totais apurados"
                 icon="receipt-outline"
+                onPress={() => router.push('/history')}
                 title="Histórico de Compras"
               />
             </View>

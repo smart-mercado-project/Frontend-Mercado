@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -19,6 +20,9 @@ import { listMeasurementUnits } from '@/services/domains/referenceData';
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({}),
   useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
+  // Focused while mounted: leaving the screen is unmounting it.
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    jest.requireActual('react').useEffect(effect, [effect]),
 }));
 
 jest.mock('@/services/domains/itemHistory', () => ({
@@ -171,7 +175,7 @@ describe('AddCartItemScreen product history', () => {
       await screen.findByText('Café torrado e moído entrou no carrinho'),
     ).toBeTruthy();
     expect(screen.getByLabelText('Ver carrinho')).toBeTruthy();
-    expect(screen.queryByText('Ou continue adicionando produtos:')).toBeNull();
+    expect(screen.queryByText('Item adicionado')).toBeNull();
   });
 
   it('refuses to add without a price, keeping what was typed', async () => {
@@ -192,5 +196,27 @@ describe('AddCartItemScreen product history', () => {
 
     expect(mockAddCartItem).not.toHaveBeenCalled();
     expect(screen.getByText(/Confirme o preço da prateleira/)).toBeTruthy();
+  });
+
+  it('leaves Do histórico out when nothing was bought before', async () => {
+    mockListItemHistory.mockResolvedValue([]);
+
+    await render(<AddCartItemScreen />, { wrapper: createWrapper() });
+
+    await waitFor(() =>
+      expect(screen.queryByLabelText('Do histórico')).toBeNull(),
+    );
+    expect(screen.getByLabelText('Adicionar manualmente')).toBeTruthy();
+  });
+
+  it('keeps Do histórico while the history fails to load', async () => {
+    mockListItemHistory.mockRejectedValue(new Error('offline'));
+
+    await render(<AddCartItemScreen />, { wrapper: createWrapper() });
+
+    await waitFor(() => expect(mockListItemHistory).toHaveBeenCalled());
+    // Lets the rejection land before looking.
+    await act(async () => {});
+    expect(screen.getByLabelText('Do histórico')).toBeTruthy();
   });
 });

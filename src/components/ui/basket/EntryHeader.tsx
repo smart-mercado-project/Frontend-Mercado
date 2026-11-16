@@ -10,8 +10,9 @@ import { radii, spacing, typography } from '@/theme/tokens';
 
 type EntryHeaderProps = {
   title?: string;
-  /** Names the active mode, such as 'leitura por câmera'. */
-  subtitle: string;
+  /** Names the active mode, such as 'leitura por câmera'; a screen whose
+   * layout already says it goes without. */
+  subtitle?: string;
   /** Where the arrow leads, for whoever hears the screen instead of seeing it. */
   backLabel?: string;
   onBack: () => void;
@@ -94,7 +95,7 @@ export function EntryHeader({
           <Text accessibilityRole="header" style={styles.title}>
             {title}
           </Text>
-          <Text style={styles.subtitle}>{subtitle}</Text>
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
       </View>
       <BrandMark />

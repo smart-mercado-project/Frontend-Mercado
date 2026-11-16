@@ -20,6 +20,9 @@ import { listMeasurementUnits } from '@/services/domains/referenceData';
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({}),
   useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
+  // Focused while mounted: leaving the screen is unmounting it.
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    jest.requireActual('react').useEffect(effect, [effect]),
 }));
 
 // The camera hands over a photo when the screen's Ler asks, as the real view does.
@@ -28,7 +31,13 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
   const { Text } = jest.requireActual('react-native');
 
   return {
-    BarcodeScannerView: ({ ref }: { ref?: unknown }) => {
+    BarcodeScannerView: ({
+      ref,
+      message,
+    }: {
+      ref?: unknown;
+      message?: string | null;
+    }) => {
       useImperativeHandle(ref, () => ({
         // Produce and signs carry no product code.
         listenForCode: async () => undefined,
@@ -39,7 +48,12 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
         }),
       }));
 
-      return <Text>camera</Text>;
+      return (
+        <>
+          <Text>camera</Text>
+          {message ? <Text>{message}</Text> : null}
+        </>
+      );
     },
   };
 });

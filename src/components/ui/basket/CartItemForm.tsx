@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useImperativeHandle, type Ref } from 'react';
+import { useImperativeHandle, type ReactNode, type Ref } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -12,6 +12,7 @@ import type { CatalogSku } from '@/services/domains/catalog';
 import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
 import {
   UNIT_CODES,
+  type MeasurementDimension,
   type MeasurementUnit,
 } from '@/services/domains/referenceData';
 import type { CartItem } from '@/services/domains/shopping';
@@ -28,12 +29,22 @@ import {
   formatStoredDecimal,
   parseDecimalInput,
 } from '@/utils/format/number';
+import { joinPt } from '@/utils/format/list';
 import { getUnitPrice } from '@/utils/pricing/unitPrice';
 import {
   cartItemSchema,
   type CartItemInput,
   type CartItemValues,
 } from '@/utils/validation/cartItem.schema';
+
+/** Dimensions a package's contents can be given in, as the server compares them. */
+const CONTENT_DIMENSIONS = new Set<MeasurementDimension>([
+  'MASS',
+  'VOLUME',
+  'COUNT',
+  'LENGTH',
+  'WASH',
+]);
 
 /** Every field as the form holds it, which is all text plus the unit codes. */
 export type CartItemDraft = CartItemInput;
@@ -116,6 +127,8 @@ type CartItemFormProps = {
   onSubmit: (values: CartItemValues) => void;
   /** Follows the price field, for a caller that shows what it matches. */
   onPriceChange?: (price: string) => void;
+  /** Shown above the button, such as the list item the line is bought for. */
+  beforeSubmit?: ReactNode;
   ref?: Ref<CartItemFormHandle>;
 };
 
@@ -128,16 +141,23 @@ export function CartItemForm({
   showSummary = true,
   onSubmit,
   onPriceChange,
+  beforeSubmit,
   ref,
 }: CartItemFormProps) {
   const {
     control,
     handleSubmit,
+    setFocus,
     setValue,
     formState: { errors },
   } = useForm<CartItemInput, unknown, CartItemValues>({
     defaultValues: draft,
-    mode: 'onBlur',
+    // Nothing is called wrong while it is still being typed: the first
+    // submit says everything that is missing at once, puts the cursor on the
+    // first of it, and from then on each field clears as it is fixed.
+    mode: 'onSubmit',
+    reValidateMode: 'onChange',
+    shouldFocusError: true,
     resolver: zodResolver(cartItemSchema),
   });
 
@@ -158,10 +178,17 @@ export function CartItemForm({
     },
   }));
 
-  const [packageQuantityText, packageUnit, quantityText, priceText] = useWatch({
-    control,
-    name: ['packageQuantity', 'packageUnit', 'quantity', 'priceAmount'],
-  });
+  const [nameText, packageQuantityText, packageUnit, quantityText, priceText] =
+    useWatch({
+      control,
+      name: [
+        'name',
+        'packageQuantity',
+        'packageUnit',
+        'quantity',
+        'priceAmount',
+      ],
+    });
 
   const price = parseDecimalInput(priceText);
   const packageQuantity = parseDecimalInput(packageQuantityText);
@@ -186,13 +213,37 @@ export function CartItemForm({
   const lineTotal =
     price === null || quantity === null ? null : price * quantity;
 
-  // Package contents only compare within mass and volume; a count has no rate.
-  const contentUnits = units.filter(
-    (unit) => unit.dimension === 'MASS' || unit.dimension === 'VOLUME',
+  /**
+   * What the button still waits for, said on the button itself: a blocked
+   * submit that did not say why was one of the things shoppers stumbled on.
+   * Only emptiness counts here; whether a value is valid is the submit's job.
+   */
+  const hasContent = Boolean(packageQuantityText?.trim());
+  const missing = [
+    !nameText?.trim() && 'nome',
+    hasContent && !packageUnit && 'unidade',
+    !hasContent && Boolean(packageUnit) && 'conteúdo',
+    !quantityText?.trim() && 'quantidade',
+    !priceText?.trim() && 'preço',
+  ].filter((word): word is string => Boolean(word));
+  const missingLabel = missing.length > 0 ? `Falta ${joinPt(missing)}` : null;
+
+  // Contents are what a price is compared by: a weight, a volume, a count, a
+  // length or a number of washes. A package or a serving says nothing of it.
+  const contentUnits = units.filter((unit) =>
+    CONTENT_DIMENSIONS.has(unit.dimension),
   );
   const quantityUnits = units.filter(
     (unit) => unit.dimension !== 'LENGTH' && unit.dimension !== 'SERVING',
   );
+
+  // "Next" on the keyboard walks the form without closing it. The quantity is
+  // almost always 1, so the contents lead straight to the price.
+  const next = (field: keyof CartItemInput) => ({
+    onSubmitEditing: () => setFocus(field),
+    returnKeyType: 'next' as const,
+    submitBehavior: 'submit' as const,
+  });
 
   return (
     <View style={styles.container}>
@@ -202,7 +253,7 @@ export function CartItemForm({
         <Controller
           control={control}
           name="name"
-          render={({ field: { onBlur, onChange, value } }) => (
+          render={({ field: { onBlur, onChange, ref: inputRef, value } }) => (
             <EntryField
               autoCapitalize="sentences"
               errorMessage={errors.name?.message}
@@ -210,8 +261,9 @@ export function CartItemForm({
               onBlur={onBlur}
               onChangeText={onChange}
               placeholder="Ex.: Arroz branco"
-              returnKeyType="next"
+              ref={inputRef}
               value={value}
+              {...next('brand')}
             />
           )}
         />
@@ -220,7 +272,7 @@ export function CartItemForm({
           <Controller
             control={control}
             name="brand"
-            render={({ field: { onBlur, onChange, value } }) => (
+            render={({ field: { onBlur, onChange, ref: inputRef, value } }) => (
               <EntryField
                 containerStyle={styles.rowItem}
                 errorMessage={errors.brand?.message}
@@ -228,17 +280,18 @@ export function CartItemForm({
                 onBlur={onBlur}
                 onChangeText={onChange}
                 placeholder="Opcional"
-                returnKeyType="next"
+                ref={inputRef}
                 size="small"
                 tone="muted"
                 value={value}
+                {...next('variant')}
               />
             )}
           />
           <Controller
             control={control}
             name="variant"
-            render={({ field: { onBlur, onChange, value } }) => (
+            render={({ field: { onBlur, onChange, ref: inputRef, value } }) => (
               <EntryField
                 containerStyle={styles.rowItem}
                 errorMessage={errors.variant?.message}
@@ -246,10 +299,11 @@ export function CartItemForm({
                 onBlur={onBlur}
                 onChangeText={onChange}
                 placeholder="Opcional"
-                returnKeyType="next"
+                ref={inputRef}
                 size="small"
                 tone="muted"
                 value={value}
+                {...next('packageQuantity')}
               />
             )}
           />
@@ -261,72 +315,81 @@ export function CartItemForm({
           O conteúdo da embalagem é o que permite comparar tamanhos diferentes.
         </Text>
 
-        <View style={styles.row}>
-          <View style={styles.rowItem}>
-            <View style={styles.pair}>
-              <Controller
-                control={control}
-                name="packageQuantity"
-                render={({ field: { onBlur, onChange, value } }) => (
-                  <EntryField
-                    containerStyle={styles.pairValue}
-                    errorMessage={errors.packageQuantity?.message}
-                    keyboardType="decimal-pad"
-                    label="Conteúdo"
-                    onBlur={onBlur}
-                    onChangeText={onChange}
-                    placeholder="Ex.: 500"
-                    value={value}
-                  />
-                )}
+        {/* One row per pair: side by side, four labels did not fit a phone. */}
+        <View style={styles.pair}>
+          <Controller
+            control={control}
+            name="packageQuantity"
+            render={({ field: { onBlur, onChange, ref: inputRef, value } }) => (
+              <EntryField
+                containerStyle={styles.pairValue}
+                errorMessage={errors.packageQuantity?.message}
+                keyboardType="decimal-pad"
+                label="Conteúdo"
+                onBlur={onBlur}
+                onChangeText={onChange}
+                placeholder="Ex.: 500"
+                ref={inputRef}
+                value={value}
+                {...next('priceAmount')}
               />
-              <Controller
-                control={control}
-                name="packageUnit"
-                render={({ field: { onChange, value } }) => (
-                  <UnitPicker
-                    label="Unidade do conteúdo"
-                    onChange={onChange}
-                    units={contentUnits}
-                    value={value}
-                  />
-                )}
-              />
-            </View>
-          </View>
+            )}
+          />
+          <Controller
+            control={control}
+            name="packageUnit"
+            render={({ field: { onChange, ref: pickerRef, value } }) => (
+              <View style={styles.pairUnit}>
+                <UnitPicker
+                  errorMessage={errors.packageUnit?.message}
+                  label="Unidade do conteúdo"
+                  onChange={onChange}
+                  ref={pickerRef}
+                  title="Unidade"
+                  units={contentUnits}
+                  value={value}
+                />
+              </View>
+            )}
+          />
+        </View>
 
-          <View style={styles.rowItem}>
-            <View style={styles.pair}>
-              <Controller
-                control={control}
-                name="quantity"
-                render={({ field: { onBlur, onChange, value } }) => (
-                  <EntryField
-                    containerStyle={styles.pairValue}
-                    errorMessage={errors.quantity?.message}
-                    keyboardType="decimal-pad"
-                    label="Quantidade *"
-                    onBlur={onBlur}
-                    onChangeText={onChange}
-                    placeholder="1"
-                    value={value}
-                  />
-                )}
+        <View style={styles.pair}>
+          <Controller
+            control={control}
+            name="quantity"
+            render={({ field: { onBlur, onChange, ref: inputRef, value } }) => (
+              <EntryField
+                containerStyle={styles.pairValue}
+                errorMessage={errors.quantity?.message}
+                keyboardType="decimal-pad"
+                label="Quantidade *"
+                onBlur={onBlur}
+                onChangeText={onChange}
+                placeholder="1"
+                ref={inputRef}
+                value={value}
+                {...next('priceAmount')}
               />
-              <Controller
-                control={control}
-                name="unit"
-                render={({ field: { onChange, value } }) => (
-                  <UnitPicker
-                    label="Unidade da quantidade"
-                    onChange={onChange}
-                    units={quantityUnits}
-                    value={value}
-                  />
-                )}
-              />
-            </View>
-          </View>
+            )}
+          />
+          <Controller
+            control={control}
+            name="unit"
+            render={({ field: { onChange, ref: pickerRef, value } }) => (
+              <View style={styles.pairUnit}>
+                <UnitPicker
+                  errorMessage={errors.unit?.message}
+                  label="Unidade da quantidade"
+                  onChange={onChange}
+                  ref={pickerRef}
+                  title="Unidade"
+                  units={quantityUnits}
+                  value={value}
+                />
+              </View>
+            )}
+          />
         </View>
       </View>
 
@@ -334,7 +397,7 @@ export function CartItemForm({
         <Controller
           control={control}
           name="priceAmount"
-          render={({ field: { onBlur, onChange, value } }) => (
+          render={({ field: { onBlur, onChange, ref: inputRef, value } }) => (
             <EntryField
               errorMessage={errors.priceAmount?.message}
               keyboardType="decimal-pad"
@@ -346,6 +409,7 @@ export function CartItemForm({
               }}
               placeholder="0,00"
               prefix="R$"
+              ref={inputRef}
               returnKeyType="done"
               size="large"
               value={value}
@@ -360,7 +424,10 @@ export function CartItemForm({
         />
       </View>
 
+      {beforeSubmit}
+
       <Pressable
+        accessibilityHint={missingLabel ?? undefined}
         accessibilityLabel={submitLabel}
         accessibilityRole="button"
         accessibilityState={{ busy: submitting, disabled: submitting }}
@@ -373,11 +440,16 @@ export function CartItemForm({
         ]}
       >
         <PlusIcon />
-        <Text style={styles.primaryActionLabel}>
-          {lineTotal === null
-            ? submitLabel
-            : `${submitLabel} (${formatCurrencyBRL(lineTotal)})`}
-        </Text>
+        <View style={styles.primaryActionText}>
+          <Text style={styles.primaryActionLabel}>
+            {lineTotal === null || missingLabel
+              ? submitLabel
+              : `${submitLabel} (${formatCurrencyBRL(lineTotal)})`}
+          </Text>
+          {missingLabel ? (
+            <Text style={styles.primaryActionMissing}>{missingLabel}</Text>
+          ) : null}
+        </View>
       </Pressable>
     </View>
   );
@@ -402,8 +474,11 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', gap: spacing.md },
   rowItem: { flex: 1 },
-  pair: { alignItems: 'flex-end', flexDirection: 'row', gap: spacing.xs },
+  // Each side keeps its own label and error, so an error under one never
+  // pushes the other out of line.
+  pair: { alignItems: 'flex-start', flexDirection: 'row', gap: spacing.sm },
   pairValue: { flex: 1 },
+  pairUnit: { width: 128 },
   primaryAction: {
     alignItems: 'center',
     backgroundColor: colors.brand.primary,
@@ -413,7 +488,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 52,
     paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
   },
+  primaryActionText: { alignItems: 'center', flexShrink: 1 },
   primaryActionLabel: {
     color: colors.text.inverse,
     flexShrink: 1,
@@ -421,6 +498,12 @@ const styles = StyleSheet.create({
     fontSize: typography.size.bodySmall,
     fontWeight: typography.weight.heavy,
     letterSpacing: typography.letterSpacing.loose,
+  },
+  primaryActionMissing: {
+    color: colors.text.inverse,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.micro,
+    opacity: 0.8,
   },
   pressed: { opacity: 0.85 },
   disabled: { opacity: 0.5 },

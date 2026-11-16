@@ -7,6 +7,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import type { PropsWithChildren } from 'react';
+import { ScrollView } from 'react-native';
 
 import AddCartItemScreen from '@/app/basket/add-item';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
@@ -14,6 +15,7 @@ import { prepareLabelImage } from '@/services/device/labelImage';
 import { lookUpBarcode, searchSkus } from '@/services/domains/catalog';
 import { readLabel, type LabelReading } from '@/services/domains/labelReading';
 import { addCartItem, getActiveSession } from '@/services/domains/shopping';
+import { listItemHistory } from '@/services/domains/itemHistory';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 
 const mockSearchParams = jest.fn(
@@ -23,6 +25,9 @@ const mockSearchParams = jest.fn(
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockSearchParams(),
   useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
+  // Focused while mounted: leaving the screen is unmounting it.
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    jest.requireActual('react').useEffect(effect, [effect]),
 }));
 
 // The camera itself has its own tests; here it only needs to hand over the
@@ -36,7 +41,15 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
   const { Text } = jest.requireActual('react-native');
 
   return {
-    BarcodeScannerView: ({ ref, mode }: { ref?: unknown; mode?: string }) => {
+    BarcodeScannerView: ({
+      ref,
+      mode,
+      message,
+    }: {
+      ref?: unknown;
+      mode?: string;
+      message?: string | null;
+    }) => {
       useImperativeHandle(ref, () => ({
         takeLabelPhoto: async () => {
           if (mockPhotoFails) throw new Error('No photo');
@@ -56,7 +69,13 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
         },
       }));
 
-      return <Text>{mode === 'label' ? 'camera de etiqueta' : 'camera'}</Text>;
+      // The camera says what the last tap on Ler found wrong over itself.
+      return (
+        <>
+          <Text>{mode === 'label' ? 'camera de etiqueta' : 'camera'}</Text>
+          {message ? <Text>{message}</Text> : null}
+        </>
+      );
     },
   };
 });
@@ -195,6 +214,15 @@ beforeEach(() => {
   } as unknown as Awaited<ReturnType<typeof addCartItem>>);
 });
 
+describe('AddCartItemScreen ways in', () => {
+  it('leaves Da minha lista out of a purchase with no list', async () => {
+    await renderScreen();
+
+    await screen.findByLabelText('Adicionar manualmente');
+    expect(screen.queryByLabelText('Da minha lista')).toBeNull();
+  });
+});
+
 describe('AddCartItemScreen without label reading (Expo Go, web)', () => {
   it('reads only codes with Ler and keeps every other way in', async () => {
     mockSupport.mockReturnValue({ available: false, reason: 'expo-go' });
@@ -208,8 +236,7 @@ describe('AddCartItemScreen without label reading (Expo Go, web)', () => {
     expect(mockLookUpBarcode).toHaveBeenCalledWith('7896089012019');
     expect(mockPrepare).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Nome ou código de barras')).toBeTruthy();
-    expect(screen.getByLabelText('Do histórico')).toBeTruthy();
-    expect(screen.getByLabelText('Sem código de barras')).toBeTruthy();
+    expect(screen.getByLabelText('Adicionar manualmente')).toBeTruthy();
     expect(
       screen.getByText(/indisponível neste ambiente \(expo-go\)/),
     ).toBeTruthy();
@@ -387,7 +414,11 @@ describe('AddCartItemScreen reading a shelf label', () => {
       screen.getByLabelText('Nome ou código de barras'),
       'açúcar',
     );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
     await fireEvent.press(
       await screen.findByLabelText('Adicionar Açúcar refinado'),
     );
@@ -600,6 +631,24 @@ describe('AddCartItemScreen reading a shelf label', () => {
       name: 'Biscoito Amanteigado Triplo',
       entryMethod: 'SHELF_LABEL',
     });
+  });
+
+  it('scrolls back to the camera when the label is to be read', async () => {
+    const scrollTo = jest.mocked(
+      (ScrollView as unknown as { prototype: { scrollTo: jest.Mock } })
+        .prototype.scrollTo,
+    );
+
+    mockLookUpBarcode.mockResolvedValue(null);
+
+    await renderScreen();
+    await scanCode();
+    // The unknown code opened the form, scrolled up over the camera.
+    await screen.findByLabelText('Ler a etiqueta');
+    scrollTo.mockClear();
+    await fireEvent.press(screen.getByLabelText('Ler a etiqueta'));
+
+    expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: true });
   });
 });
 
@@ -856,11 +905,19 @@ describe('AddCartItemScreen with the list the purchase started from', () => {
     await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
   }
 
+  it('offers Da minha lista with a list behind the purchase', async () => {
+    await renderScreen();
+
+    expect(await screen.findByLabelText('Da minha lista')).toBeTruthy();
+  });
+
   it('joins a scanned product to the item it is planned as, unasked', async () => {
     await renderScreen();
     await scanCode();
 
-    expect(await screen.findByText('Da sua lista: Café torrado')).toBeTruthy();
+    expect(
+      await screen.findByLabelText('Para a lista: Café torrado'),
+    ).toBeTruthy();
 
     await fireEvent.changeText(
       screen.getByLabelText('Preço na prateleira'),
@@ -871,43 +928,119 @@ describe('AddCartItemScreen with the list the purchase started from', () => {
     expect((await addedLine()).sessionListItemId).toBe('plan-coffee');
   });
 
-  it('buys for the item the checklist opened the screen with', async () => {
+  it('opens with the item the checklist was tapped for, ready for its price', async () => {
     mockSearchParams.mockReturnValue({ listItem: 'plan-soap' });
 
     await renderScreen();
 
-    expect(await screen.findByText(/Sabão em pó/)).toBeTruthy();
+    // Planned by the kilo, with no package: the card asks for the weight.
+    expect(await screen.findByLabelText('Peso (kg)')).toBeTruthy();
+    expect(screen.getByLabelText('Para a lista: Sabão em pó')).toBeTruthy();
+  });
 
+  it('keeps the item the checklist was tapped for when another product is read', async () => {
+    mockSearchParams.mockReturnValue({ listItem: 'plan-soap' });
+    mockLookUpBarcode.mockResolvedValue({ ...coffee, id: 'sku-other' });
+
+    await renderScreen();
+    await screen.findByLabelText('Para a lista: Sabão em pó');
+    // The card waits for its price; reading another product means leaving it.
+    await fireEvent.press(screen.getByLabelText('Cancelar'));
     await addScannedCoffee();
 
     expect((await addedLine()).sessionListItemId).toBe('plan-soap');
   });
 
-  it('picks the item from the list with "Da minha lista"', async () => {
-    mockLookUpBarcode.mockResolvedValue({ ...coffee, id: 'sku-other' });
+  it('adds a planned item with what the list planned, and its last price', async () => {
+    jest.mocked(listItemHistory).mockImplementation(async ({ q } = {}) =>
+      q === 'Café torrado'
+        ? [
+            {
+              skuId: 'sku-cafe',
+              name: 'Café torrado',
+              lastPrice: {
+                amount: '12.50',
+                unit: 'PACKAGE',
+                observedAt: '2026-11-01T10:00:00.000Z',
+              },
+              timesPurchased: 3,
+              lastPurchasedAt: '2026-11-01T10:00:00.000Z',
+            },
+          ]
+        : [],
+    );
 
     await renderScreen();
     await fireEvent.press(await screen.findByLabelText('Da minha lista'));
-    await fireEvent.press(screen.getByLabelText('Adicionar Sabão em pó'));
+    await fireEvent.press(screen.getByLabelText('Adicionar Café torrado'));
 
+    // The last price paid comes as a suggestion to confirm.
     expect(
-      screen.getByLabelText('Não adicionar para Sabão em pó'),
-    ).toBeTruthy();
+      (await screen.findByLabelText('Preço na prateleira')).props.value,
+    ).toBe('12,50');
+    expect(screen.getByText('Comprado antes')).toBeTruthy();
+    expect(screen.getByLabelText('Para a lista: Café torrado')).toBeTruthy();
 
-    await addScannedCoffee();
+    await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
 
-    expect((await addedLine()).sessionListItemId).toBe('plan-soap');
+    expect(await addedLine()).toMatchObject({
+      skuId: 'sku-cafe',
+      priceAmount: '12.50',
+      sessionListItemId: 'plan-coffee',
+      entryMethod: 'CATALOG_SEARCH',
+    });
   });
 
-  it('lets go of the chosen item, and the product joins the cart alone', async () => {
+  it('ties a product typed in to the planned item chosen in the form', async () => {
+    await renderScreen();
+    await fireEvent.press(
+      await screen.findByLabelText('Adicionar manualmente'),
+    );
+    await fireEvent.changeText(
+      await screen.findByLabelText('Nome do produto *'),
+      'Sabão líquido',
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText('Preço por embalagem (R$) *'),
+      '19,90',
+    );
+    await fireEvent.press(screen.getByLabelText('Item da lista: nenhum'));
+    await fireEvent.press(screen.getByLabelText('Sabão em pó'));
+    await fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
+
+    expect(await addedLine()).toMatchObject({
+      name: 'Sabão líquido',
+      sessionListItemId: 'plan-soap',
+    });
+  });
+
+  it('says what tapping a planned item does', async () => {
+    await renderScreen();
+    await fireEvent.press(await screen.findByLabelText('Da minha lista'));
+
+    expect(screen.getAllByText('Adicionar').length).toBeGreaterThan(0);
+  });
+
+  it('lets the shopper say a product is for no planned item', async () => {
     mockSearchParams.mockReturnValue({ listItem: 'plan-soap' });
     mockLookUpBarcode.mockResolvedValue({ ...coffee, id: 'sku-other' });
 
     await renderScreen();
+    await screen.findByLabelText('Para a lista: Sabão em pó');
+    await fireEvent.press(screen.getByLabelText('Cancelar'));
+    await scanCode();
     await fireEvent.press(
-      await screen.findByLabelText('Não adicionar para Sabão em pó'),
+      await screen.findByLabelText('Para a lista: Sabão em pó'),
     );
-    await addScannedCoffee();
+    await fireEvent.press(screen.getByLabelText('Nenhum'));
+
+    expect(screen.getByLabelText('Item da lista: nenhum')).toBeTruthy();
+
+    await fireEvent.changeText(
+      screen.getByLabelText('Preço na prateleira'),
+      '13,90',
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
 
     expect((await addedLine()).sessionListItemId).toBeUndefined();
   });

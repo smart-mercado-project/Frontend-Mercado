@@ -8,6 +8,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import type { PropsWithChildren } from 'react';
+import { ScrollView } from 'react-native';
 
 import AddCartItemScreen from '@/app/basket/add-item';
 import { lookUpBarcode, searchSkus } from '@/services/domains/catalog';
@@ -22,6 +23,9 @@ import { listMeasurementUnits } from '@/services/domains/referenceData';
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({}),
   useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
+  // Focused while mounted: leaving the screen is unmounting it.
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    jest.requireActual('react').useEffect(effect, [effect]),
 }));
 
 const mockCameraView = jest.fn();
@@ -205,7 +209,11 @@ describe('AddCartItemScreen records how each line was entered', () => {
       screen.getByLabelText('Nome ou código de barras'),
       '7896089012019',
     );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
     await confirmQuickAdd();
 
     expect((await addedLine()).entryMethod).toBe('BARCODE');
@@ -219,7 +227,11 @@ describe('AddCartItemScreen records how each line was entered', () => {
       screen.getByLabelText('Nome ou código de barras'),
       'café',
     );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
     await fireEvent.press(
       await screen.findByLabelText('Adicionar Café torrado e moído'),
     );
@@ -261,7 +273,7 @@ describe('AddCartItemScreen records how each line was entered', () => {
 
   it('a product typed from scratch is MANUAL', async () => {
     await renderScreen();
-    await fireEvent.press(screen.getByLabelText('Sem código de barras'));
+    await fireEvent.press(screen.getByLabelText('Adicionar manualmente'));
     await fillManualForm();
 
     expect(await addedLine()).toMatchObject({
@@ -291,7 +303,11 @@ describe('AddCartItemScreen records how each line was entered', () => {
       screen.getByLabelText('Nome ou código de barras'),
       'café',
     );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
     await fireEvent.press(
       await screen.findByLabelText('Adicionar Café torrado e moído'),
     );
@@ -313,7 +329,11 @@ describe('AddCartItemScreen records how each line was entered', () => {
       screen.getByLabelText('Nome ou código de barras'),
       'café',
     );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
     await fireEvent.press(
       await screen.findByLabelText('Adicionar Café torrado e moído'),
     );
@@ -338,7 +358,11 @@ describe('AddCartItemScreen records how each line was entered', () => {
       screen.getByLabelText('Nome ou código de barras'),
       'café',
     );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
     await fireEvent.press(
       await screen.findByLabelText('Adicionar Café torrado e moído'),
     );
@@ -357,6 +381,171 @@ describe('AddCartItemScreen records how each line was entered', () => {
 
     expect(line.skuId).toBeUndefined();
     expect(line.entryMethod).toBe('MANUAL');
+  });
+});
+
+describe('AddCartItemScreen card of ways in', () => {
+  async function search(term: string) {
+    const field = screen.getByLabelText('Nome ou código de barras');
+
+    await fireEvent.changeText(field, term);
+    await fireEvent(field, 'submitEditing');
+  }
+
+  it('turns a search with no result into the form, named as searched', async () => {
+    mockSearchSkus.mockResolvedValue([]);
+
+    await renderScreen();
+    await search('feijão');
+
+    expect(
+      await screen.findByText('Nada encontrado para "feijão"'),
+    ).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Adicionar "feijão"'));
+
+    expect(
+      (await screen.findByLabelText('Nome do produto *')).props.value,
+    ).toBe('feijão');
+
+    await fireEvent.changeText(
+      screen.getByLabelText('Preço por embalagem (R$) *'),
+      '8,90',
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
+
+    expect(await addedLine()).toMatchObject({
+      name: 'feijão',
+      entryMethod: 'MANUAL',
+    });
+  });
+
+  it('offers to add the term after the results too', async () => {
+    mockSearchSkus.mockResolvedValue([coffee]);
+
+    await renderScreen();
+    await search('café');
+
+    expect(
+      await screen.findByLabelText('Adicionar Café torrado e moído'),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Adicionar "café"')).toBeTruthy();
+  });
+
+  it('goes back from the form to the results it came from', async () => {
+    mockSearchSkus.mockResolvedValue([coffee]);
+
+    await renderScreen();
+    await search('café');
+    await fireEvent.press(await screen.findByLabelText('Adicionar "café"'));
+    await fireEvent.press(screen.getByLabelText('Voltar. Sem código'));
+
+    expect(
+      screen.getByLabelText('Adicionar Café torrado e moído'),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Nome ou código de barras').props.value).toBe(
+      'café',
+    );
+  });
+
+  it('goes back to the ways in once the search is emptied', async () => {
+    mockSearchSkus.mockResolvedValue([coffee]);
+
+    await renderScreen();
+    await search('café');
+    await screen.findByLabelText('Adicionar Café torrado e moído');
+    await fireEvent.press(screen.getByLabelText('Limpar busca'));
+
+    expect(
+      screen.queryByLabelText('Adicionar Café torrado e moído'),
+    ).toBeNull();
+    expect(screen.getByLabelText('Adicionar manualmente')).toBeTruthy();
+  });
+
+  it('never shows the code of a product it does not know', async () => {
+    mockLookUpBarcode.mockResolvedValue(null);
+
+    await renderScreen();
+    await scan('7896089012019');
+
+    expect(await screen.findByLabelText('Voltar. Sem código')).toBeTruthy();
+    expect(screen.queryByText(/7896089012019/)).toBeNull();
+  });
+});
+
+describe('AddCartItemScreen scrolling', () => {
+  const scrollTo = () =>
+    jest.mocked(
+      (ScrollView as unknown as { prototype: { scrollTo: jest.Mock } })
+        .prototype.scrollTo,
+    );
+
+  async function layOut() {
+    await fireEvent(screen.getByTestId('camera-band'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 360 } },
+    });
+    await fireEvent(screen.getByTestId('entry-card'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 360, width: 360, height: 400 } },
+    });
+  }
+
+  async function scrollBy(y: number) {
+    await fireEvent.scroll(screen.getByTestId('add-item-scroll'), {
+      nativeEvent: { contentOffset: { x: 0, y } },
+    });
+  }
+
+  beforeEach(() => scrollTo().mockClear());
+
+  it('scrolls the form into sight as it opens', async () => {
+    await renderScreen();
+    await layOut();
+    await fireEvent.press(screen.getByLabelText('Adicionar manualmente'));
+
+    await waitFor(() =>
+      expect(scrollTo()).toHaveBeenCalledWith({ y: 360, animated: true }),
+    );
+  });
+
+  it('keeps Ler in reach while the form is open', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Adicionar manualmente'));
+
+    expect(await screen.findByLabelText('Nome do produto *')).toBeTruthy();
+    expect(screen.getByLabelText('Ler')).toBeTruthy();
+  });
+
+  it('turns Ler into a way back to the camera once it scrolls away', async () => {
+    await renderScreen();
+    await layOut();
+    await scrollBy(200);
+
+    await fireEvent.press(screen.getByLabelText('Mostrar a câmera'));
+
+    expect(scrollTo()).toHaveBeenCalledWith({ y: 0, animated: true });
+    // Nothing was read: the tap only brought the camera back.
+    expect(mockLookUpBarcode).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Ler')).toBeNull();
+
+    await scrollBy(0);
+
+    expect(screen.getByLabelText('Ler')).toBeTruthy();
+  });
+
+  it('keeps Ler while most of the camera is in sight', async () => {
+    await renderScreen();
+    await layOut();
+    await scrollBy(120);
+
+    expect(screen.getByLabelText('Ler')).toBeTruthy();
+  });
+
+  it('scrolls the search up when it takes the cursor', async () => {
+    await renderScreen();
+    await layOut();
+    await fireEvent(screen.getByLabelText('Nome ou código de barras'), 'focus');
+
+    expect(scrollTo()).toHaveBeenCalledWith({ y: 360, animated: true });
   });
 });
 
@@ -460,32 +649,40 @@ describe('AddCartItemScreen without a connection', () => {
   const offline = () =>
     new AxiosError('offline', 'ERR_NETWORK', { headers: new AxiosHeaders() });
 
-  // A search that failed found nothing out: saying "none found" would send
-  // the shopper away from a product the catalog may well have.
-  it('does not call a failed search an empty one, and keeps typing it in', async () => {
+  async function searchFor(term: string) {
+    await fireEvent.changeText(
+      screen.getByLabelText('Nome ou código de barras'),
+      term,
+    );
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
+  }
+
+  // A search that failed found nothing out, so the shopper is told why and
+  // can still add the line by its name.
+  it('says a search needs the connection, and keeps adding the term in reach', async () => {
     mockSearchSkus.mockRejectedValue(offline());
 
     await renderScreen();
-    await fireEvent.changeText(
-      screen.getByLabelText('Nome ou código de barras'),
-      'café',
-    );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    await searchFor('café');
 
-    expect(await screen.findByText('Busca indisponível agora')).toBeTruthy();
+    expect(
+      await screen.findByText(
+        'Sem conexão com o servidor. Verifique sua internet e tente novamente.',
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText('Nenhum produto encontrado')).toBeNull();
-    expect(screen.getByLabelText('Preencher manualmente')).toBeTruthy();
+    expect(screen.getByText('Adicionar "café"')).toBeTruthy();
   });
 
   it('says a code could not be looked up because of the connection', async () => {
     mockLookUpBarcode.mockRejectedValue(offline());
 
     await renderScreen();
-    await fireEvent.changeText(
-      screen.getByLabelText('Nome ou código de barras'),
-      '7896089012019',
-    );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    await searchFor('7896089012019');
 
     expect(
       await screen.findByText(

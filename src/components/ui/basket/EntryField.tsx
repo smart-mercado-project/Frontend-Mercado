@@ -1,3 +1,4 @@
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import {
   StyleSheet,
   Text,
@@ -24,7 +25,37 @@ type EntryFieldProps = Omit<TextInputProps, 'style'> & {
   errorMessage?: string;
   helperText?: string;
   containerStyle?: StyleProp<ViewStyle>;
+  /** The input itself, for a form that moves the cursor between fields. */
+  ref?: Ref<ComponentRef<typeof TextInput>>;
 };
+
+type FieldTone = NonNullable<EntryFieldProps['tone']>;
+
+/**
+ * The label over an entry field, shared with the controls that sit beside the
+ * fields (the unit picker), so a row of them reads as one form.
+ */
+export function FieldLabel({
+  tone = 'primary',
+  children,
+}: {
+  tone?: FieldTone;
+  children: ReactNode;
+}) {
+  return (
+    <Text
+      style={
+        tone === 'muted'
+          ? styles.labelMuted
+          : tone === 'inverse'
+            ? styles.labelInverse
+            : styles.labelPrimary
+      }
+    >
+      {children}
+    </Text>
+  );
+}
 
 /**
  * Field styling owned by the item entry screens: a canvas-filled input on a
@@ -48,17 +79,7 @@ export function EntryField({
 
   return (
     <View style={[styles.container, containerStyle]}>
-      <Text
-        style={
-          tone === 'muted'
-            ? styles.labelMuted
-            : tone === 'inverse'
-              ? styles.labelInverse
-              : styles.labelPrimary
-        }
-      >
-        {label}
-      </Text>
+      <FieldLabel tone={tone}>{label}</FieldLabel>
 
       <View style={styles.inputRow}>
         {prefix ? <Text style={styles.prefix}>{prefix}</Text> : null}

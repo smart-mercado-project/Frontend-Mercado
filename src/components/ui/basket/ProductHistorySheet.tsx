@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 
 import { EntryField } from '@/components/ui/basket/EntryField';
 import { BottomSheet, EmptyState } from '@/components/ui/shared';
+import { captureCopy } from '@/constants/captureCopy';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useItemHistory } from '@/hooks/useItemHistory';
 import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
@@ -49,7 +50,7 @@ export function ProductHistorySheet({
           onPress={onManualEntry}
           style={({ pressed }) => [styles.manual, pressed && styles.pressed]}
         >
-          <Text style={styles.manualLabel}>Preencher manualmente</Text>
+          <Text style={styles.manualLabel}>{captureCopy.entry.manual}</Text>
         </Pressable>
       }
       onClose={onClose}

@@ -235,4 +235,22 @@ describe('QuickAddCard', () => {
       });
     });
   });
+
+  it('puts the product in a comparison with the price as it stands', async () => {
+    const onCompare = jest.fn();
+
+    await renderCard({ onCompare });
+    await fireEvent.changeText(price(), '13,90');
+    await fireEvent.press(screen.getByLabelText('Comparar'));
+
+    expect(onCompare).toHaveBeenCalledWith(
+      expect.objectContaining({ priceAmount: '13,90' }),
+    );
+  });
+
+  it('offers no comparison where none is wired', async () => {
+    await renderCard();
+
+    expect(screen.queryByLabelText('Comparar')).toBeNull();
+  });
 });

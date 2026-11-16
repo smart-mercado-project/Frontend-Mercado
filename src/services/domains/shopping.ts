@@ -240,6 +240,24 @@ export async function addCartItem(
   return data;
 }
 
+/**
+ * Replaces a line with the product the shopper chose in a comparison. The
+ * replacement is a line like any other (catalog, barcode or typed); the API
+ * keeps the original as replaced and answers with the whole session.
+ */
+export async function substituteCartItem(
+  sessionId: string,
+  itemId: string,
+  replacement: AddCartItemInput,
+): Promise<ShoppingSession> {
+  const { data } = await api.post<ShoppingSession>(
+    `/api/shopping-sessions/${sessionId}/cart-items/${itemId}/substitutions`,
+    { replacement },
+  );
+
+  return data;
+}
+
 export async function updateCartItem(
   sessionId: string,
   itemId: string,

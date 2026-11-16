@@ -111,7 +111,7 @@ describe('BarcodeScannerView', () => {
     it('still offers manual entry', async () => {
       const { onManualEntry } = await renderScanner();
 
-      await fireEvent.press(screen.getByText('Preencher manualmente'));
+      await fireEvent.press(screen.getByText('Adicionar manualmente'));
 
       expect(onManualEntry).toHaveBeenCalledTimes(1);
     });
@@ -137,7 +137,7 @@ describe('BarcodeScannerView', () => {
     it('does not block basket entry', async () => {
       const { onManualEntry } = await renderScanner();
 
-      await fireEvent.press(screen.getByText('Preencher manualmente'));
+      await fireEvent.press(screen.getByText('Adicionar manualmente'));
 
       expect(onManualEntry).toHaveBeenCalledTimes(1);
     });
@@ -255,6 +255,21 @@ describe('BarcodeScannerView', () => {
       await layOut();
 
       expect(screen.getByText('Lendo...')).toBeTruthy();
+    });
+
+    it('says over the picture what the last tap found wrong', async () => {
+      await renderScanner({ message: 'Nenhum código de barras no quadro.' });
+
+      expect(
+        screen.getByText('Nenhum código de barras no quadro.'),
+      ).toBeTruthy();
+    });
+
+    it('lets the reading take the place of the last message', async () => {
+      await renderScanner({ busy: true, message: 'Não foi possível ler.' });
+
+      expect(screen.getByText('Lendo...')).toBeTruthy();
+      expect(screen.queryByText('Não foi possível ler.')).toBeNull();
     });
   });
 });

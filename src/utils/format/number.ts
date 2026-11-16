@@ -40,6 +40,14 @@ export function formatCurrencyBRL(value: number): string {
   }).format(value);
 }
 
+/**
+ * A price per comparison unit, always with cents: 'R$ 5,18 por kg',
+ * 'R$ 0,67 por lavagem'. Ranking uses the full value; only the reading rounds.
+ */
+export function formatUnitRate(amount: number, unitSymbol: string): string {
+  return `${formatCurrencyBRL(amount)} por ${unitSymbol}`;
+}
+
 /** Formats a quantity without trailing zeros, so '2' reads better than '2,000'. */
 export function formatQuantity(value: number): string {
   return new Intl.NumberFormat('pt-BR', {
