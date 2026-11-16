@@ -164,21 +164,27 @@ export function ChecklistSheet({
                       : `${bought.count} ${bought.count === 1 ? 'item' : 'itens'}`
                   }`}
                 </Text>
-                {skipped ? null : (
-                  <Text style={styles.action}>{actionLabel}</Text>
+                {/* Side by side, well apart: one adds, the other drops the
+                    item, and a thumb must not hit one for the other. */}
+                {skipped && !canSkip ? null : (
+                  <View style={styles.actions}>
+                    {skipped ? null : (
+                      <Text style={styles.action}>{actionLabel}</Text>
+                    )}
+                    {canSkip ? (
+                      <Pressable
+                        accessibilityLabel={`Não vou levar ${item.name}`}
+                        accessibilityRole="button"
+                        disabled={saving}
+                        // Reaches up and down, not sideways toward Adicionar.
+                        hitSlop={{ top: 8, bottom: 8, left: 0, right: 8 }}
+                        onPress={() => onSetStatus(item, 'SKIPPED')}
+                      >
+                        <Text style={styles.skipLabel}>Não vou levar</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
                 )}
-                {canSkip ? (
-                  <Pressable
-                    accessibilityLabel={`Não vou levar ${item.name}`}
-                    accessibilityRole="button"
-                    disabled={saving}
-                    hitSlop={8}
-                    onPress={() => onSetStatus(item, 'SKIPPED')}
-                    style={styles.skip}
-                  >
-                    <Text style={styles.skipLabel}>Não vou levar</Text>
-                  </Pressable>
-                ) : null}
               </Pressable>
 
               <Text
@@ -244,7 +250,12 @@ const styles = StyleSheet.create({
     fontSize: typography.size.caption,
     lineHeight: typography.lineHeight.caption,
   },
-  skip: { alignSelf: 'flex-start', paddingTop: spacing.xs },
+  actions: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing['2xl'],
+    paddingTop: spacing.xs,
+  },
   // Says what tapping the item does, which a name alone does not.
   action: {
     color: colors.brand.secondary,
