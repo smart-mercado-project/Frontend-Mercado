@@ -7,6 +7,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import ChevronIcon from '@assets/svg/basket/chevron-right.svg';
+
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 
@@ -26,6 +28,17 @@ type CaptureDockProps = {
    * that product without reading it.
    */
   onCancel?: () => void;
+  /**
+   * The camera has scrolled out of sight. Ler would read what nobody is
+   * framing, so the button takes the shopper back to the camera instead.
+   */
+  cameraAway?: boolean;
+  onShowCamera?: () => void;
+  /**
+   * While comparing: takes the cheapest product ("Levar o 1"), beside Ler, so
+   * reading the next one and deciding stay one thumb apart.
+   */
+  take?: { label: string; onPress: () => void };
 };
 
 /**
@@ -42,6 +55,9 @@ export function CaptureDock({
   onRead,
   working = false,
   onCancel,
+  cameraAway = false,
+  onShowCamera,
+  take,
 }: CaptureDockProps) {
   const insets = useSafeAreaInsets();
 
@@ -50,7 +66,7 @@ export function CaptureDock({
       style={[styles.dock, { paddingBottom: spacing.md + insets.bottom }]}
       testID="capture-dock"
     >
-      {onCancel ? (
+      {onCancel && !cameraAway ? (
         <Pressable
           accessibilityLabel="Cancelar"
           accessibilityRole="button"
@@ -67,25 +83,62 @@ export function CaptureDock({
         </Pressable>
       ) : null}
 
-      <Pressable
-        accessibilityLabel="Ler"
-        accessibilityRole="button"
-        accessibilityState={{ busy: working, disabled: working }}
-        disabled={working}
-        onPress={onRead}
-        style={({ pressed }) => [
-          styles.button,
-          styles.shutter,
-          working && styles.disabled,
-          pressed && styles.pressed,
-        ]}
-      >
-        {working ? (
-          <ActivityIndicator color={colors.text.primary} />
-        ) : (
-          <Text style={styles.shutterLabel}>Ler</Text>
-        )}
-      </Pressable>
+      {cameraAway ? (
+        <Pressable
+          accessibilityLabel="Mostrar a câmera"
+          accessibilityRole="button"
+          onPress={onShowCamera}
+          style={({ pressed }) => [
+            styles.button,
+            styles.shutter,
+            pressed && styles.pressed,
+          ]}
+        >
+          <View style={styles.away}>
+            <View style={styles.upChevron}>
+              <ChevronIcon height={16} width={16} />
+            </View>
+            <Text style={styles.shutterLabel}>Câmera</Text>
+          </View>
+        </Pressable>
+      ) : (
+        <Pressable
+          accessibilityLabel="Ler"
+          accessibilityRole="button"
+          accessibilityState={{ busy: working, disabled: working }}
+          disabled={working}
+          onPress={onRead}
+          style={({ pressed }) => [
+            styles.button,
+            styles.shutter,
+            working && styles.disabled,
+            pressed && styles.pressed,
+          ]}
+        >
+          {working ? (
+            <ActivityIndicator color={colors.text.primary} />
+          ) : (
+            <Text style={styles.shutterLabel}>Ler</Text>
+          )}
+        </Pressable>
+      )}
+
+      {take ? (
+        <Pressable
+          accessibilityLabel={take.label}
+          accessibilityRole="button"
+          disabled={working}
+          onPress={take.onPress}
+          style={({ pressed }) => [
+            styles.button,
+            styles.take,
+            working && styles.disabled,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={styles.takeLabel}>{take.label}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -128,6 +181,18 @@ const styles = StyleSheet.create({
     fontSize: typography.size.body,
     fontWeight: typography.weight.heavy,
   },
+  away: { alignItems: 'center', flexDirection: 'row', gap: spacing.xs },
+  take: {
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.surface.raised,
+  },
+  takeLabel: {
+    color: colors.brand.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.body,
+    fontWeight: typography.weight.heavy,
+  },
+  upChevron: { transform: [{ rotate: '-90deg' }] },
   disabled: { opacity: 0.6 },
   pressed: { opacity: 0.7 },
 });

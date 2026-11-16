@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import ScaleIcon from '@assets/svg/basket/scale-small.svg';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
-import { formatCurrencyBRL } from '@/utils/format/number';
+import { formatCurrencyBRL, formatUnitRate } from '@/utils/format/number';
 import type { UnitPrice } from '@/utils/pricing/unitPrice';
 
 type UnitPricePanelProps = {
@@ -35,7 +35,7 @@ export function UnitPricePanel({
           <Text style={styles.comparisonValue}>
             {unitPrice === null
               ? missingLabel
-              : `${formatCurrencyBRL(unitPrice.amount)} por ${unitPrice.unitSymbol}`}
+              : formatUnitRate(unitPrice.amount, unitPrice.unitSymbol)}
           </Text>
         </View>
       </View>

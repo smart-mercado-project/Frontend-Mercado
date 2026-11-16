@@ -47,4 +47,39 @@ describe('CaptureDock', () => {
       paddingBottom: 12 + 24,
     });
   });
+
+  it('takes the shopper back to the camera instead of reading blind', async () => {
+    const onRead = jest.fn();
+    const onShowCamera = jest.fn();
+
+    await render(
+      <CaptureDock
+        cameraAway
+        onCancel={jest.fn()}
+        onRead={onRead}
+        onShowCamera={onShowCamera}
+      />,
+    );
+    await fireEvent.press(screen.getByLabelText('Mostrar a câmera'));
+
+    expect(onShowCamera).toHaveBeenCalledTimes(1);
+    expect(onRead).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Ler')).toBeNull();
+    expect(screen.queryByLabelText('Cancelar')).toBeNull();
+  });
+
+  it('takes the cheapest beside Ler while comparing', async () => {
+    const onTake = jest.fn();
+
+    await render(
+      <CaptureDock
+        onRead={jest.fn()}
+        take={{ label: 'Levar o 1', onPress: onTake }}
+      />,
+    );
+    await fireEvent.press(screen.getByLabelText('Levar o 1'));
+
+    expect(onTake).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText('Ler')).toBeTruthy();
+  });
 });

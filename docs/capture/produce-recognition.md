@@ -126,7 +126,7 @@ goes with it: the server records a rejected suggestion. The server stores the fe
 ONNX Runtime installs itself as soon as it is imported, which fails without its native module, so
 `produceRecognizer.ts` requires it only after this check and is the only file allowed to (an ESLint
 rule enforces it). When it is off, **Ler** still reads codes, labels and signs. In development, a
-line under the add screen's chips says why recognition is off or that the model is not loaded yet.
+line under the add screen's search field says why recognition is off or that the model is not loaded yet.
 
 ONNX Runtime is a native dependency: it needs a new development build
 ([Android development](../development/android.md)) and adds to the APK size.

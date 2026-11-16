@@ -8,6 +8,7 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import BasketScreen from '@/app/basket/index';
+import { comparisonStore } from '@/stores/comparisonStore';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 import {
   getActiveSession,
@@ -265,6 +266,26 @@ describe('BasketScreen with the list the purchase started from', () => {
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/basket/add-item',
       params: { listItem: 'soap' },
+    });
+  });
+
+  describe('comparing a line', () => {
+    beforeEach(() => mockPush.mockClear());
+    afterEach(() => comparisonStore.clear());
+
+    it('opens the comparison in the add screen, with the line first', async () => {
+      mockGetActiveSession.mockResolvedValue(session);
+
+      await render(<BasketScreen />);
+      await fireEvent.press(
+        await screen.findByLabelText('Comparar Café torrado e moído'),
+      );
+
+      expect(mockPush).toHaveBeenCalledWith('/basket/add-item');
+      expect(comparisonStore.get()).toMatchObject({
+        replacingItemId: 'item-1',
+        entries: [expect.objectContaining({ inCart: true })],
+      });
     });
   });
 });

@@ -29,8 +29,10 @@ type ChecklistSheetProps = {
   savingId?: string;
   errorMessage?: string;
   onSetStatus: (item: ChecklistItem, status: ChecklistStatus) => void;
-  /** Opens the add screen to buy this item. */
+  /** Adds this item with what the list planned for it. */
   onAddFor: (item: ChecklistItem) => void;
+  /** What tapping an item does: 'Adicionar', or 'Comparar' while comparing. */
+  actionLabel?: string;
   onClose: () => void;
 };
 
@@ -79,6 +81,7 @@ export function ChecklistSheet({
   errorMessage,
   onSetStatus,
   onAddFor,
+  actionLabel = 'Adicionar',
   onClose,
 }: ChecklistSheetProps) {
   const progress = checklistProgress({ checklist, items: cart });
@@ -138,8 +141,8 @@ export function ChecklistSheet({
               </Pressable>
 
               <Pressable
-                accessibilityHint="Abre a câmera para adicionar este item"
-                accessibilityLabel={`Adicionar ${item.name}`}
+                accessibilityHint="Com o que a lista planejou; falta só o preço"
+                accessibilityLabel={`${actionLabel} ${item.name}`}
                 accessibilityRole="button"
                 disabled={skipped}
                 onPress={() => onAddFor(item)}
@@ -161,18 +164,27 @@ export function ChecklistSheet({
                       : `${bought.count} ${bought.count === 1 ? 'item' : 'itens'}`
                   }`}
                 </Text>
-                {canSkip ? (
-                  <Pressable
-                    accessibilityLabel={`Não vou levar ${item.name}`}
-                    accessibilityRole="button"
-                    disabled={saving}
-                    hitSlop={8}
-                    onPress={() => onSetStatus(item, 'SKIPPED')}
-                    style={styles.skip}
-                  >
-                    <Text style={styles.skipLabel}>Não vou levar</Text>
-                  </Pressable>
-                ) : null}
+                {/* Side by side, well apart: one adds, the other drops the
+                    item, and a thumb must not hit one for the other. */}
+                {skipped && !canSkip ? null : (
+                  <View style={styles.actions}>
+                    {skipped ? null : (
+                      <Text style={styles.action}>{actionLabel}</Text>
+                    )}
+                    {canSkip ? (
+                      <Pressable
+                        accessibilityLabel={`Não vou levar ${item.name}`}
+                        accessibilityRole="button"
+                        disabled={saving}
+                        // Reaches up and down, not sideways toward Adicionar.
+                        hitSlop={{ top: 8, bottom: 8, left: 0, right: 8 }}
+                        onPress={() => onSetStatus(item, 'SKIPPED')}
+                      >
+                        <Text style={styles.skipLabel}>Não vou levar</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                )}
               </Pressable>
 
               <Text
@@ -238,7 +250,19 @@ const styles = StyleSheet.create({
     fontSize: typography.size.caption,
     lineHeight: typography.lineHeight.caption,
   },
-  skip: { alignSelf: 'flex-start', paddingTop: spacing.xs },
+  actions: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing['2xl'],
+    paddingTop: spacing.xs,
+  },
+  // Says what tapping the item does, which a name alone does not.
+  action: {
+    color: colors.brand.secondary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.heavy,
+  },
   skipLabel: {
     color: colors.text.label,
     fontFamily: typography.family.body,

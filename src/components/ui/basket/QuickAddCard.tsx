@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { captureCopy } from '@/constants/captureCopy';
 
 import BoxIcon from '@assets/svg/basket/coffee.svg';
 import PlusIcon from '@assets/svg/basket/plus.svg';
+import ScaleIcon from '@assets/svg/basket/scale-small.svg';
 import { EntryField } from '@/components/ui/basket/EntryField';
 import { LabelReadingPanel } from '@/components/ui/basket/LabelReadingPanel';
 import type { LabelReading } from '@/services/domains/labelReading';
@@ -53,6 +54,8 @@ type QuickAddCardProps = {
   /** Opens the full form with the price and quantity as they stand. */
   onDetails: (values: { priceAmount: string; quantity: string }) => void;
   onAdd: (values: { priceAmount: string; quantity: string }) => void;
+  /** Puts this product in a comparison, with the price as it stands. */
+  onCompare?: (values: { priceAmount: string; quantity: string }) => void;
   /** A shelf-label reading for this product; it fills the price. */
   reading?: LabelReading | null;
   /**
@@ -61,7 +64,8 @@ type QuickAddCardProps = {
    */
   productCheck?: 'same' | 'other';
   /** The item of the purchase's list this product joins, if any. */
-  listItemName?: string;
+  /** The field that ties the product to an item of the purchase's list. */
+  listLink?: ReactNode;
   /** Offered only where the device can read a label. */
   onReadLabel?: () => void;
   /** The quantity to start from, so reading a label again keeps it. */
@@ -88,10 +92,11 @@ export function QuickAddCard({
   errorMessage,
   onCancel,
   onDetails,
+  onCompare,
   onAdd,
   reading = null,
   productCheck,
-  listItemName,
+  listLink,
   onReadLabel,
   initialQuantity = 1,
   initialWeight = '',
@@ -185,11 +190,6 @@ export function QuickAddCard({
             {identity ? (
               <Text numberOfLines={1} style={styles.identity}>
                 {identity}
-              </Text>
-            ) : null}
-            {listItemName ? (
-              <Text numberOfLines={1} style={styles.listItem}>
-                Da sua lista: {listItemName}
               </Text>
             ) : null}
           </View>
@@ -317,34 +317,55 @@ export function QuickAddCard({
           </Text>
         ) : null}
 
-        <Pressable
-          accessibilityLabel="Adicionar e continuar lendo"
-          accessibilityRole="button"
-          accessibilityState={{
-            busy: submitting,
-            disabled: submitting || blocked,
-          }}
-          disabled={submitting || blocked}
-          onPress={() => {
-            if (byWeight && (parsedWeight === null || parsedWeight <= 0)) {
-              setWeightMissing(true);
+        {listLink}
 
-              return;
-            }
+        <View style={styles.actions}>
+          {onCompare ? (
+            <Pressable
+              accessibilityLabel={captureCopy.compare.enter}
+              accessibilityRole="button"
+              disabled={submitting}
+              onPress={() => onCompare(values())}
+              style={({ pressed }) => [
+                styles.compare,
+                pressed && styles.pressed,
+              ]}
+            >
+              <ScaleIcon />
+              <Text style={styles.compareLabel}>
+                {captureCopy.compare.enter}
+              </Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityLabel="Adicionar e continuar lendo"
+            accessibilityRole="button"
+            accessibilityState={{
+              busy: submitting,
+              disabled: submitting || blocked,
+            }}
+            disabled={submitting || blocked}
+            onPress={() => {
+              if (byWeight && (parsedWeight === null || parsedWeight <= 0)) {
+                setWeightMissing(true);
 
-            onAdd(values());
-          }}
-          style={({ pressed }) => [
-            styles.add,
-            pressed && styles.pressed,
-            (submitting || blocked) && styles.disabled,
-          ]}
-        >
-          <PlusIcon />
-          <Text style={styles.addLabel}>
-            {submitting ? 'Adicionando...' : 'Adicionar e continuar lendo'}
-          </Text>
-        </Pressable>
+                return;
+              }
+
+              onAdd(values());
+            }}
+            style={({ pressed }) => [
+              styles.add,
+              pressed && styles.pressed,
+              (submitting || blocked) && styles.disabled,
+            ]}
+          >
+            <PlusIcon />
+            <Text style={styles.addLabel}>
+              {submitting ? 'Adicionando...' : 'Adicionar e continuar lendo'}
+            </Text>
+          </Pressable>
+        </View>
 
         <View style={styles.links}>
           {onReadLabel ? (
@@ -419,12 +440,6 @@ const styles = StyleSheet.create({
     fontFamily: typography.family.display,
     fontSize: typography.size.bodySmall,
     fontWeight: typography.weight.heavy,
-  },
-  listItem: {
-    color: colors.brand.secondary,
-    fontFamily: typography.family.body,
-    fontSize: typography.size.caption,
-    fontWeight: typography.weight.bold,
   },
   identity: {
     color: colors.text.subtle,
@@ -542,8 +557,28 @@ const styles = StyleSheet.create({
     fontSize: typography.size.caption,
     lineHeight: typography.lineHeight.meta,
   },
+  // Comparing sits beside adding, lighter, so the main move stays the main one.
+  actions: { flexDirection: 'row', gap: spacing.sm },
+  compare: {
+    alignItems: 'center',
+    borderColor: colors.border.field,
+    borderRadius: radii.lg,
+    borderWidth: borderWidths.thin,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    justifyContent: 'center',
+    minHeight: 52,
+    paddingHorizontal: spacing.md,
+  },
+  compareLabel: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.bodySmall,
+    fontWeight: typography.weight.heavy,
+  },
   add: {
     alignItems: 'center',
+    flex: 1,
     backgroundColor: colors.gold.action,
     borderRadius: radii.lg,
     flexDirection: 'row',

@@ -180,13 +180,28 @@ export const cartItemSchema = z
       scale: MONEY_SCALE,
     }),
   })
-  // Quantity and unit form one content; neither stands alone.
-  .refine(
-    (values) => Boolean(values.packageQuantity) === Boolean(values.packageUnit),
-    {
-      error: 'Informe o conteúdo e a unidade juntos.',
-      path: ['packageQuantity'],
+  // Quantity and unit form one content; neither stands alone. The error goes
+  // on the half that is missing, and runs even when other fields failed, so
+  // one submit names everything left to fill in. Only truthiness is read, so
+  // a quantity that failed to parse still counts as given.
+  .superRefine(
+    (values, ctx) => {
+      if (values.packageQuantity && !values.packageUnit) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Escolha a unidade.',
+          path: ['packageUnit'],
+        });
+      }
+      if (!values.packageQuantity && values.packageUnit) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Informe o conteúdo.',
+          path: ['packageQuantity'],
+        });
+      }
     },
+    { when: () => true },
   );
 
 export type ProductSearchValues = z.output<typeof productSearchSchema>;

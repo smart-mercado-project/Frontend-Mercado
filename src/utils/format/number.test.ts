@@ -2,6 +2,7 @@ import {
   formatCurrencyBRL,
   formatQuantity,
   formatStoredDecimal,
+  formatUnitRate,
   parseDecimalInput,
 } from '@/utils/format/number';
 
@@ -47,6 +48,16 @@ describe('parseDecimalInput', () => {
     ['R$', null],
   ])('returns null for %p', (text, expected) => {
     expect(parseDecimalInput(text)).toBe(expected);
+  });
+});
+
+describe('formatUnitRate', () => {
+  it.each([
+    [5.18, 'kg', 'R$ 5,18 por kg'],
+    [0.6725, 'lavagem', 'R$ 0,67 por lavagem'],
+    [1.2, 'un', 'R$ 1,20 por un'],
+  ])('reads %p per %s as "%s", always with cents', (amount, symbol, text) => {
+    expect(formatUnitRate(amount, symbol).replace(NBSP, ' ')).toBe(text);
   });
 });
 

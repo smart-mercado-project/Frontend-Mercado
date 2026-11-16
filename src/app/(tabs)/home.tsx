@@ -323,20 +323,28 @@ function QuickActions({ actions }: { actions: QuickAction[] }) {
 
 /**
  * The last purchases as the API recorded them. Tapping a purchase opens its
- * receipt in the history screen.
+ * receipt in the history screen; the small link beside the title opens the
+ * history itself, which a purchase in progress otherwise hides from Home.
  */
 function RecentPurchases({
   purchases,
   onOpenPurchase,
+  onOpenHistory,
 }: {
   purchases: PurchaseResponse[];
   onOpenPurchase: (purchaseId: string) => void;
+  onOpenHistory: () => void;
 }) {
   if (purchases.length === 0) return null;
 
   return (
     <View style={styles.section}>
-      <SectionHeader title="Compras recentes" />
+      <SectionHeader
+        actionLabel="Ver histórico"
+        actionSize="small"
+        onAction={onOpenHistory}
+        title="Compras recentes"
+      />
       {purchases.map((purchase) => {
         const remaining =
           purchase.remainingAmount === null
@@ -587,6 +595,7 @@ export default function HomeScreen() {
           />
         )}
         <RecentPurchases
+          onOpenHistory={() => router.push('/history')}
           purchases={recent.data ?? []}
           onOpenPurchase={(purchaseId) =>
             router.push({

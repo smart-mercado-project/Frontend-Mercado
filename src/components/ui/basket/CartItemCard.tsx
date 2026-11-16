@@ -10,7 +10,11 @@ import type { MeasurementUnit } from '@/services/domains/referenceData';
 import type { CartItem } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
-import { formatCurrencyBRL, formatStoredDecimal } from '@/utils/format/number';
+import {
+  formatCurrencyBRL,
+  formatStoredDecimal,
+  formatUnitRate,
+} from '@/utils/format/number';
 
 type CartItemCardProps = {
   item: CartItem;
@@ -30,6 +34,11 @@ type CartItemCardProps = {
  * The API stores a unit as its code, so 'PACKAGE' only becomes 'pacote' by
  * looking it up; without the reference list the code is all there is to show.
  */
+/** The symbol a unit is shown by ('un', 'lavagem'), not its stored code. */
+function symbolOf(code: string, units: MeasurementUnit[]): string {
+  return units.find((unit) => unit.code === code)?.symbol ?? code.toLowerCase();
+}
+
 function describe(item: CartItem, units: MeasurementUnit[]): string {
   const symbolOf = (code: string) =>
     units.find((unit) => unit.code === code)?.symbol ?? code.toLowerCase();
@@ -65,8 +74,10 @@ export function CartItemCard({
           <Text style={styles.details}>{describe(item, units)}</Text>
           {item.comparablePrice ? (
             <Text style={styles.comparable}>
-              {formatCurrencyBRL(Number(item.comparablePrice.amount))} por{' '}
-              {item.comparablePrice.unit.toLowerCase()}
+              {formatUnitRate(
+                Number(item.comparablePrice.amount),
+                symbolOf(item.comparablePrice.unit, units),
+              )}
             </Text>
           ) : null}
         </View>
