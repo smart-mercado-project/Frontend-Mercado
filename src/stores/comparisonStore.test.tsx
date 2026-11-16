@@ -11,7 +11,7 @@ describe('comparisonStore', () => {
     await act(() =>
       comparisonStore.dispatch({ type: 'start', sessionId: 'session-1' }),
     );
-    first.unmount();
+    await first.unmount();
 
     const second = await renderHook(() => useComparison());
 

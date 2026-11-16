@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -22,6 +22,7 @@ import HistoryIcon from '@assets/svg/basket/history.svg';
 import ListTodoIcon from '@assets/svg/basket/list-todo.svg';
 import PenLineIcon from '@assets/svg/basket/pen-line.svg';
 import PlusIcon from '@assets/svg/basket/plus-on-light.svg';
+import ScaleIcon from '@assets/svg/basket/scale-small.svg';
 import {
   BarcodeScannerView,
   CaptureDock,
@@ -41,6 +42,7 @@ import {
   type ScannedBarcode,
 } from '@/components/ui/basket';
 import { ChecklistSheet } from '@/components/ui/basket/ChecklistSheet';
+import { ComparisonList } from '@/components/ui/basket/ComparisonList';
 import { EntryOptionRow } from '@/components/ui/basket/EntryOptionRow';
 import { EntrySearchField } from '@/components/ui/basket/EntrySearchField';
 import { LabelPrompt } from '@/components/ui/basket/LabelPrompt';
@@ -81,6 +83,7 @@ import {
   addCartItem,
   getActiveSession,
   startSession,
+  substituteCartItem,
   updateChecklistStatus,
   type AddCartItemInput,
   type CaptureFeedback,
@@ -105,6 +108,9 @@ import { classifyRequestError } from '@/utils/errors/classifyRequestError';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { toPriceField } from '@/utils/format/money';
 import { checklistItemForSku } from '@/utils/shopping/checklist';
+import { comparisonStore, useComparison } from '@/stores/comparisonStore';
+import { lineForEntry, packageKey } from '@/utils/compare/entries';
+import { rankEntries, type CompareEntry } from '@/utils/compare/ranking';
 import { describePackage } from '@/utils/format/measurement';
 import {
   formatStoredDecimal,
@@ -124,6 +130,7 @@ const {
   add: ADD,
   camera: CAMERA,
   entry: ENTRY,
+  compare: COMPARE,
 } = captureCopy;
 
 /** How much of the screen's bottom the capture dock covers, above the inset. */
@@ -293,7 +300,9 @@ export default function AddCartItemScreen() {
   const [listName, setListName] = useState<string>();
   const [cartLines, setCartLines] = useState<CartItem[]>([]);
   /** The planned item the next product is bought for, chosen by the shopper. */
-  const [listTargetId, setListTargetId] = useState(listItem);
+  const [listTargetId, setListTargetId] = useState(
+    () => listItem ?? comparisonStore.get()?.listItemId,
+  );
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [checklistError, setChecklistError] = useState<string>();
   const scannerRef = useRef<BarcodeScannerHandle>(null);
@@ -303,6 +312,30 @@ export default function AddCartItemScreen() {
   const insets = useSafeAreaInsets();
   // The same query the history sheet opens with, so both share one cache.
   const history = useItemHistory('', true);
+
+  /**
+   * A comparison in progress, kept outside the screen so it survives going to
+   * the cart and back. While it runs, whatever the camera, the search or a
+   * sign brings up goes into it instead of onto the quick-add card.
+   */
+  const comparison = useComparison();
+  const comparing = comparison !== null;
+  const comparingRef = useRef(comparing);
+  comparingRef.current = comparing;
+  const ranking = useMemo(
+    () => rankEntries(comparison?.entries ?? []),
+    [comparison],
+  );
+  /** The product open for editing in the comparison, one at a time. */
+  const [openEntryId, setOpenEntryId] = useState<string | null>(null);
+  /** The search, opened from inside the comparison to put a product in. */
+  const [compareSearch, setCompareSearch] = useState(false);
+  /**
+   * The product the card would show, put in the comparison while its price
+   * may still be on its way: a label read with the same tap lands later, and
+   * fills this one until the shopper edits it or reads the next.
+   */
+  const live = useRef<{ id: string; product: QuickAddProduct } | null>(null);
 
   // The whole screen scrolls, camera included; only the dock stays put.
   const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
@@ -578,7 +611,48 @@ export default function AddCartItemScreen() {
     }
   };
 
-  const selectHistoryEntry = (entry: ItemHistoryEntry) =>
+  const selectHistoryEntry = (entry: ItemHistoryEntry) => {
+    // In a comparison the last price is only a suggestion, dated, to be
+    // confirmed at the shelf.
+    if (comparingRef.current) {
+      const contents = {
+        packageQuantity: formatStoredDecimal(entry.packageContent?.quantity),
+        packageUnit: entry.packageContent?.unit ?? '',
+      };
+
+      comparisonStore.dispatch({
+        type: 'add',
+        entry: {
+          id: comparisonStore.nextId(),
+          skuId: entry.skuId ?? undefined,
+          name: entry.name,
+          brand: entry.brand,
+          variant: entry.variant,
+          price: toPriceField(entry.lastPrice.amount),
+          ...contents,
+          priceUnit:
+            !contents.packageUnit && entry.lastPrice.unit !== UNIT_CODES.package
+              ? entry.lastPrice.unit
+              : undefined,
+          catalogPackage: entry.skuId ? packageKey(contents) : undefined,
+          priceHint: {
+            observedAt: entry.lastPrice.observedAt,
+            daysAgo: Math.max(
+              0,
+              Math.floor(
+                (Date.now() - new Date(entry.lastPrice.observedAt).getTime()) /
+                  86_400_000,
+              ),
+            ),
+          },
+          origin: 'history',
+        },
+      });
+      setHistoryOpen(false);
+
+      return;
+    }
+
     offer(
       {
         name: entry.name,
@@ -603,6 +677,7 @@ export default function AddCartItemScreen() {
       },
       'history',
     );
+  };
 
   /**
    * Puts a label reading where it belongs. With a scanned product it fills the
@@ -1310,17 +1385,242 @@ export default function AddCartItemScreen() {
     }
   };
 
+  /** A product the quick-add card would show, as a product to compare. */
+  const entryFromCard = (
+    product: QuickAddProduct,
+    payload: PendingLine,
+    path: AddPath,
+    price: string,
+  ): CompareEntry => {
+    const contents = {
+      packageQuantity: formatStoredDecimal(product.packageContent?.quantity),
+      packageUnit: product.packageContent?.unit ?? '',
+    };
+    const read = reading?.prices.find((option) => option.selected)?.amount;
+
+    return {
+      id: comparisonStore.nextId(),
+      skuId: payload.skuId,
+      barcode: payload.skuId ? undefined : product.barcode,
+      produceSlug: payload.produceSlug,
+      name: product.name,
+      brand: product.brand,
+      variant: product.variant,
+      price,
+      ...contents,
+      // Produce is priced by the kilo or by the piece: the price is the rate.
+      priceUnit: product.origin === 'produce' ? payload.unit : undefined,
+      readAmount: read,
+      catalogPackage: payload.skuId ? packageKey(contents) : undefined,
+      origin: path,
+    };
+  };
+
+  // While comparing, a product brought up goes into the comparison and the
+  // card stays out of sight; its state keeps receiving the label's price.
+  useEffect(() => {
+    if (!comparingRef.current || !quickAdd || !pending) return;
+
+    const price =
+      Number(pending.priceAmount) > 0
+        ? toPriceField(pending.priceAmount)
+        : (quickAdd.suggestedPrice ?? '');
+    const entry = entryFromCard(quickAdd, pending, entryPath, price);
+
+    comparisonStore.dispatch({ type: 'add', entry });
+    live.current = { id: entry.id, product: quickAdd };
+    setCompareSearch(false);
+    clearSearch();
+    // Runs once per product brought up: a new product is a new card.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quickAdd]);
+
+  // The label read with the same tap, landing after the product.
+  useEffect(() => {
+    const current = live.current;
+
+    if (!comparingRef.current || !current || !reading) return;
+    if (quickAdd !== current.product) return;
+    // A label that names another product says nothing of this one's price.
+    if (productCheck === 'other') return;
+
+    const amount = reading.prices.find((option) => option.selected)?.amount;
+
+    if (!amount) return;
+
+    comparisonStore.dispatch({
+      type: 'update',
+      id: current.id,
+      patch: { price: toPriceField(amount), readAmount: amount },
+      fromReading: true,
+    });
+  }, [productCheck, quickAdd, reading]);
+
+  // While comparing, the form is never shown: what would fill it becomes a
+  // product of the comparison, opened for whatever it still lacks.
+  useEffect(() => {
+    if (formOpens === 0 || !comparingRef.current) return;
+
+    const contents = {
+      packageQuantity: draft.packageQuantity,
+      packageUnit: draft.packageUnit,
+    };
+    const read = SIGN_PATHS.includes(entryPath) || entryPath === 'shelfLabel';
+    const entry: CompareEntry = {
+      id: comparisonStore.nextId(),
+      skuId: sku?.id,
+      barcode: sku ? undefined : (scannedCode ?? undefined),
+      name: draft.name,
+      brand: draft.brand || undefined,
+      variant: draft.variant || undefined,
+      price: draft.priceAmount,
+      ...contents,
+      priceUnit:
+        !draft.packageUnit && draft.unit !== UNIT_CODES.package
+          ? draft.unit
+          : undefined,
+      readAmount: read && draft.priceAmount ? draft.priceAmount : undefined,
+      catalogPackage: sku ? packageKey(contents) : undefined,
+      origin: entryPath,
+    };
+
+    comparisonStore.dispatch({ type: 'add', entry });
+    live.current = null;
+    setOpenEntryId(entry.id);
+    setManualOpen(false);
+    setNotice(null);
+    setCompareSearch(false);
+    clearSearch();
+    // Runs once per opening, with the draft that opening set.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formOpens]);
+
+  // A comparison belongs to one purchase; another one means starting over.
+  useEffect(() => {
+    if (
+      comparison?.sessionId &&
+      sessionId &&
+      comparison.sessionId !== sessionId
+    ) {
+      comparisonStore.clear();
+    }
+  }, [comparison?.sessionId, sessionId]);
+
+  /** Starts comparing from the product on the card, as it stands. */
+  const compareFromCard = (values: { priceAmount: string }) => {
+    if (!quickAdd || !pending) return;
+
+    const entry = entryFromCard(
+      quickAdd,
+      pending,
+      entryPath,
+      values.priceAmount,
+    );
+
+    comparisonStore.dispatch({ type: 'start', sessionId, entries: [entry] });
+    closeQuickAdd();
+    live.current = null;
+    scrollToCamera();
+  };
+
+  /** Starts comparing with nothing in yet: the next product read goes in. */
+  const startComparing = () => {
+    comparisonStore.dispatch({ type: 'start', sessionId, entries: [] });
+    setOpenEntryId(null);
+    scrollToCamera();
+  };
+
+  /** Ends the comparison, settled one way or another. */
+  const finishComparing = () => {
+    comparisonStore.clear();
+    closeQuickAdd();
+    live.current = null;
+    setOpenEntryId(null);
+    setCompareSearch(false);
+    setListTargetId(undefined);
+  };
+
+  /**
+   * Takes one product: a new line, or, when the comparison started from a
+   * cart line, the swap of that line, keeping how much of it was bought.
+   */
+  const takeEntry = async (entry: CompareEntry) => {
+    if (!comparison) return;
+
+    const replacingId = comparison.replacingItemId;
+
+    // Keeping the line already in the cart changes nothing.
+    if (replacingId && entry.inCart) {
+      finishComparing();
+      goBack('/basket');
+
+      return;
+    }
+
+    const replacing = replacingId
+      ? cartLines.find((line) => line.id === replacingId)
+      : undefined;
+
+    if (replacingId && !replacing) {
+      setErrorMessage('Este item não está mais na compra. Volte ao carrinho.');
+
+      return;
+    }
+
+    const line = lineForEntry(entry, {
+      replacing,
+      listItemId: comparison.listItemId ?? listItemFor(entry.skuId)?.id,
+    });
+
+    if (!line) {
+      setOpenEntryId(entry.id);
+
+      return;
+    }
+
+    setBusy(true);
+    setErrorMessage(undefined);
+
+    try {
+      const target = await ensureSession();
+      const updated = replacing
+        ? await substituteCartItem(target, replacing.id, line)
+        : await addCartItem(target, line);
+
+      keepList(updated);
+      finishComparing();
+      if (replacing) {
+        goBack('/basket');
+      } else {
+        setConfirmation(entry.name);
+        scrollToCamera();
+      }
+    } catch (error) {
+      setErrorMessage(
+        describeRequestError(error, {
+          fallback: ADD.failed,
+          httpStatusMessages: { 400: ADD.rejected, 409: ADD.changed },
+        }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   /** What the card shows: one thing at a time, under one header. */
-  const cardView: 'form' | 'searching' | 'results' | 'empty' | 'options' =
-    manualOpen
-      ? 'form'
-      : searching
-        ? 'searching'
-        : results.length > 0
-          ? 'results'
-          : searched
-            ? 'empty'
-            : 'options';
+  const cardView:
+    'comparison' | 'form' | 'searching' | 'results' | 'empty' | 'options' =
+    comparing && !compareSearch
+      ? 'comparison'
+      : manualOpen && !comparing
+        ? 'form'
+        : searching
+          ? 'searching'
+          : results.length > 0
+            ? 'results'
+            : searched
+              ? 'empty'
+              : 'options';
   // A way in shows only when it leads somewhere. The history row goes only
   // once the history came back empty: loading, or failing, it stays, and its
   // sheet says the rest.
@@ -1339,9 +1639,11 @@ export default function AddCartItemScreen() {
   // The form no longer hides it: Ler stays in reach while the form is filled.
   const dockVisible =
     !keyboardVisible &&
-    (labelActive || quickAdd === null) &&
+    (labelActive || quickAdd === null || comparing) &&
     !historyOpen &&
     addedLabel === null;
+  // The cheapest is one thumb away from Ler while comparing.
+  const cheapest = ranking.ranked[0]?.entry;
 
   return (
     <SafeAreaView edges={[]} style={styles.screen}>
@@ -1414,15 +1716,39 @@ export default function AddCartItemScreen() {
               </View>
               <Text style={styles.formTitle}>{formTitle}</Text>
             </Pressable>
-          ) : (
-            <EntrySearchField
-              onChangeText={changeQuery}
-              onClear={clearSearch}
-              // Up to the top, so the results have room above the keyboard.
-              onFocus={scrollToCard}
-              onSubmit={() => void runSearch()}
-              value={query}
-            />
+          ) : cardView === 'comparison' ? null : (
+            <>
+              {comparing ? (
+                <Pressable
+                  accessibilityLabel={`${ENTRY.back}. ${COMPARE.title(comparison.entries.length)}`}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setCompareSearch(false);
+                    clearSearch();
+                  }}
+                  style={({ pressed }) => [
+                    styles.formHeader,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <View style={styles.backChevron}>
+                    <ChevronIcon height={18} width={18} />
+                  </View>
+                  <Text style={styles.formTitle}>
+                    {COMPARE.title(comparison.entries.length)}
+                  </Text>
+                </Pressable>
+              ) : null}
+              <EntrySearchField
+                autoFocus={comparing}
+                onChangeText={changeQuery}
+                onClear={clearSearch}
+                // Up to the top, so the results have room above the keyboard.
+                onFocus={scrollToCard}
+                onSubmit={() => void runSearch()}
+                value={query}
+              />
+            </>
           )}
 
           {listTargetId &&
@@ -1454,7 +1780,33 @@ export default function AddCartItemScreen() {
             </Text>
           ) : null}
 
-          {cardView === 'form' ? (
+          {cardView === 'comparison' && comparison ? (
+            <ComparisonList
+              busy={busy}
+              count={comparison.entries.length}
+              onChange={(id, patch) =>
+                comparisonStore.dispatch({ type: 'update', id, patch })
+              }
+              onExit={finishComparing}
+              onHistory={showHistory ? () => setHistoryOpen(true) : undefined}
+              onList={showList ? () => setChecklistOpen(true) : undefined}
+              onRemove={(id) => {
+                if (live.current?.id === id) live.current = null;
+                comparisonStore.dispatch({ type: 'remove', id });
+              }}
+              onSearch={() => {
+                setCompareSearch(true);
+                scrollToCard();
+              }}
+              onTake={(entry) => void takeEntry(entry)}
+              onToggle={(id) =>
+                setOpenEntryId((current) => (current === id ? null : id))
+              }
+              openId={openEntryId}
+              ranking={ranking}
+              units={units}
+            />
+          ) : cardView === 'form' ? (
             <>
               {notice === LOOKUP.notFound ? (
                 <LabelPrompt
@@ -1521,7 +1873,7 @@ export default function AddCartItemScreen() {
                 title={ENTRY.addTerm(searchedTerm)}
               />
             </View>
-          ) : (
+          ) : comparing ? null : (
             <View>
               <EntryOptionRow
                 icon={<PenLineIcon />}
@@ -1544,6 +1896,12 @@ export default function AddCartItemScreen() {
                   title={ENTRY.list}
                 />
               ) : null}
+              <EntryOptionRow
+                divider
+                icon={<ScaleIcon />}
+                onPress={startComparing}
+                title={COMPARE.row}
+              />
             </View>
           )}
         </View>
@@ -1583,6 +1941,14 @@ export default function AddCartItemScreen() {
             onCancel={framing ? label.cancel : undefined}
             onShowCamera={scrollToCamera}
             onRead={() => void shoot()}
+            take={
+              comparing && cheapest && !compareSearch
+                ? {
+                    label: COMPARE.take(1),
+                    onPress: () => void takeEntry(cheapest),
+                  }
+                : undefined
+            }
             working={
               shooting ||
               label.state.status === 'processing' ||
@@ -1592,7 +1958,7 @@ export default function AddCartItemScreen() {
         ) : null}
       </View>
 
-      {quickAdd && !labelActive ? (
+      {quickAdd && !labelActive && !comparing ? (
         <QuickAddCard
           errorMessage={quickAddError}
           initialQuantity={quickQuantity}
@@ -1608,6 +1974,7 @@ export default function AddCartItemScreen() {
           onAdd={(values) => void addQuickly(values)}
           onCancel={closeQuickAdd}
           onQuantityChange={setQuickQuantity}
+          onCompare={compareFromCard}
           onDetails={openQuickAddDetails}
           product={quickAdd}
           submitting={busy}
@@ -1622,6 +1989,13 @@ export default function AddCartItemScreen() {
         listName={listName}
         onAddFor={(item) => {
           setListTargetId(item.id);
+          // In a comparison, the product taken counts for this planned item.
+          if (comparingRef.current) {
+            comparisonStore.dispatch({
+              type: 'setListItem',
+              listItemId: item.id,
+            });
+          }
           setChecklistOpen(false);
         }}
         onClose={() => setChecklistOpen(false)}

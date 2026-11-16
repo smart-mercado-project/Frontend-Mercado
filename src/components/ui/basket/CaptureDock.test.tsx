@@ -67,4 +67,19 @@ describe('CaptureDock', () => {
     expect(screen.queryByLabelText('Ler')).toBeNull();
     expect(screen.queryByLabelText('Cancelar')).toBeNull();
   });
+
+  it('takes the cheapest beside Ler while comparing', async () => {
+    const onTake = jest.fn();
+
+    await render(
+      <CaptureDock
+        onRead={jest.fn()}
+        take={{ label: 'Levar o 1', onPress: onTake }}
+      />,
+    );
+    await fireEvent.press(screen.getByLabelText('Levar o 1'));
+
+    expect(onTake).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText('Ler')).toBeTruthy();
+  });
 });

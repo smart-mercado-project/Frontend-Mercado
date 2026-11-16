@@ -1,0 +1,431 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
+import type { PropsWithChildren } from 'react';
+
+import AddCartItemScreen from '@/app/basket/add-item';
+import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
+import { prepareLabelImage } from '@/services/device/labelImage';
+import { lookUpBarcode } from '@/services/domains/catalog';
+import { listItemHistory } from '@/services/domains/itemHistory';
+import { readLabel, type LabelReading } from '@/services/domains/labelReading';
+import { listMeasurementUnits } from '@/services/domains/referenceData';
+import {
+  addCartItem,
+  getActiveSession,
+  substituteCartItem,
+  type CartItem,
+} from '@/services/domains/shopping';
+import { comparisonStore } from '@/stores/comparisonStore';
+import { entryFromCartItem } from '@/utils/compare/entries';
+
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({}),
+  useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
+}));
+
+jest.mock('@/utils/navigation/goBack', () => ({ goBack: jest.fn() }));
+
+// The camera hands over the code a tap on Ler finds (`mockNextCode`) and a
+// photo, the way the real view does.
+let mockNextCode: string | undefined;
+let mockPhotoFails = false;
+
+jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
+  const { useImperativeHandle } = jest.requireActual('react');
+  const { Text } = jest.requireActual('react-native');
+
+  return {
+    BarcodeScannerView: ({ ref }: { ref?: unknown }) => {
+      useImperativeHandle(ref, () => ({
+        takeLabelPhoto: async () => {
+          if (mockPhotoFails) throw new Error('No photo');
+
+          return {
+            photo: { source: 'file:///photo.jpg', width: 3000, height: 4000 },
+            frame: { x: 60, y: 50, width: 180, height: 150 },
+            preview: { width: 300, height: 250 },
+          };
+        },
+        listenForCode: async () => {
+          const data = mockNextCode;
+
+          mockNextCode = undefined;
+
+          return data ? { data, type: 'ean13' } : undefined;
+        },
+      }));
+
+      return <Text>camera</Text>;
+    },
+  };
+});
+
+jest.mock('@/hooks/useLabelReadingSupport', () => ({
+  useLabelReadingSupport: jest.fn(),
+}));
+jest.mock('@/services/device/labelImage', () => ({
+  prepareLabelImage: jest.fn(),
+}));
+jest.mock('@/services/domains/labelReading', () => ({
+  readLabel: jest.fn(),
+}));
+jest.mock('@/services/domains/itemHistory', () => ({
+  listItemHistory: jest.fn(),
+}));
+jest.mock('@/services/domains/referenceData', () => ({
+  listMeasurementUnits: jest.fn(),
+  UNIT_CODES: {
+    gram: 'G',
+    kilogram: 'KG',
+    millilitre: 'ML',
+    litre: 'L',
+    unit: 'UNIT',
+    package: 'PACKAGE',
+  },
+}));
+jest.mock('@/services/domains/catalog', () => ({
+  lookUpBarcode: jest.fn(),
+  searchSkus: jest.fn(),
+}));
+jest.mock('@/services/domains/shopping', () => ({
+  addCartItem: jest.fn(),
+  getActiveSession: jest.fn(),
+  startSession: jest.fn(),
+  substituteCartItem: jest.fn(),
+}));
+
+const mockSupport = jest.mocked(useLabelReadingSupport);
+const mockPrepare = jest.mocked(prepareLabelImage);
+const mockReadLabel = jest.mocked(readLabel);
+const mockLookUpBarcode = jest.mocked(lookUpBarcode);
+const mockListItemHistory = jest.mocked(listItemHistory);
+const mockAddCartItem = jest.mocked(addCartItem);
+const mockSubstitute = jest.mocked(substituteCartItem);
+const mockGetActiveSession = jest.mocked(getActiveSession);
+const mockListMeasurementUnits = jest.mocked(listMeasurementUnits);
+
+const small = {
+  id: 'sku-500g',
+  name: 'Café 500 g',
+  packageContent: { quantity: '500', unit: 'G' },
+};
+const large = {
+  id: 'sku-1kg',
+  name: 'Café 1 kg',
+  packageContent: { quantity: '1', unit: 'KG' },
+};
+
+const priced = (amount: string): LabelReading => ({
+  kind: 'SHELF_LABEL',
+  interpreter: 'LLM',
+  interpreterVersion: 'llm-label-1@gemini/model',
+  confidence: 'HIGH',
+  prices: [{ amount, type: 'REGULAR', selected: true }],
+  priceConsistency: 'MATCHES',
+  warnings: [],
+});
+
+const cartLine: CartItem = {
+  id: 'line-1',
+  skuId: 'sku-500g',
+  name: 'Café 500 g',
+  packageContent: { quantity: '500.000000', unit: 'G' },
+  quantity: '2.000000',
+  unit: 'PACKAGE',
+  priceAmount: '13.90',
+  priceUnit: 'PACKAGE',
+  lineTotal: '27.80',
+  addedAt: '2026-11-15T10:00:00Z',
+  updatedAt: '2026-11-15T10:00:00Z',
+};
+
+function createWrapper() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { gcTime: Infinity, retry: false } },
+  });
+
+  return function Wrapper({ children }: PropsWithChildren) {
+    return (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+  };
+}
+
+async function renderScreen() {
+  const view = await render(<AddCartItemScreen />, {
+    wrapper: createWrapper(),
+  });
+
+  await waitFor(() => expect(mockGetActiveSession).toHaveBeenCalled());
+
+  return view;
+}
+
+/** A tap on Ler on a package whose shelf label reads `price`. */
+async function read(code: string, price?: string) {
+  mockNextCode = code;
+  mockPhotoFails = price === undefined;
+  if (price) mockReadLabel.mockResolvedValueOnce(priced(price));
+  await fireEvent.press(await screen.findByLabelText('Ler'));
+  mockPhotoFails = false;
+}
+
+/** The ranked rows, in order, by what they say first. */
+const rankedNames = () =>
+  screen
+    .getAllByLabelText(/^\dº, /)
+    .map((row) => String(row.props.accessibilityLabel).split(', ')[1]);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  comparisonStore.clear();
+  mockNextCode = undefined;
+  mockPhotoFails = false;
+  mockSupport.mockReturnValue({ available: true });
+  mockPrepare.mockResolvedValue({
+    lines: [{ text: 'R$', box: { left: 0, top: 0, width: 100, height: 40 } }],
+  });
+  mockListItemHistory.mockResolvedValue([]);
+  mockListMeasurementUnits.mockResolvedValue([
+    { code: 'G', symbol: 'g', dimension: 'MASS' },
+    { code: 'KG', symbol: 'kg', dimension: 'MASS' },
+    { code: 'PACKAGE', symbol: 'pacote', dimension: 'PACKAGE_COUNT' },
+  ]);
+  mockLookUpBarcode.mockImplementation(async (code) =>
+    code === '1000' ? large : code === '500' ? small : null,
+  );
+  mockGetActiveSession.mockResolvedValue({
+    id: 'session-1',
+    items: [cartLine],
+  } as unknown as Awaited<ReturnType<typeof getActiveSession>>);
+  mockAddCartItem.mockResolvedValue({
+    id: 'session-1',
+    items: [],
+  } as unknown as Awaited<ReturnType<typeof addCartItem>>);
+  mockSubstitute.mockResolvedValue({
+    id: 'session-1',
+    items: [],
+  } as unknown as Awaited<ReturnType<typeof substituteCartItem>>);
+});
+
+afterAll(() => comparisonStore.clear());
+
+describe('AddCartItemScreen comparing products', () => {
+  it('starts empty from the card, waiting for the first product', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+
+    expect(screen.getByText('Comparando 0')).toBeTruthy();
+    expect(screen.getByText('Leia o primeiro produto.')).toBeTruthy();
+  });
+
+  it('puts what Ler reads in the list, cheapest by measure first', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+
+    await read('500', '13.90');
+    await read('1000', '24.90');
+
+    await waitFor(() =>
+      expect(rankedNames()).toEqual(['Café 1 kg', 'Café 500 g']),
+    );
+    expect(screen.getByText('Comparando 2')).toBeTruthy();
+    expect(screen.getByText('+12%')).toBeTruthy();
+    // The card a read brings up stays out of sight while comparing.
+    expect(screen.queryByLabelText('Adicionar e continuar lendo')).toBeNull();
+  });
+
+  it('waits for a price the label did not give', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+    await read('500');
+
+    expect(await screen.findByText('Falta o preço')).toBeTruthy();
+  });
+
+  it('starts from the product on the card, with its price', async () => {
+    await renderScreen();
+    await read('500');
+    await fireEvent.changeText(
+      await screen.findByLabelText('Preço na prateleira'),
+      '13,90',
+    );
+    await fireEvent.press(screen.getByLabelText('Comparar'));
+
+    expect(screen.getByText('Comparando 1')).toBeTruthy();
+    expect(rankedNames()).toEqual(['Café 500 g']);
+    expect(screen.queryByLabelText('Adicionar e continuar lendo')).toBeNull();
+  });
+
+  it('re-ranks as a price is corrected', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+    await read('500', '13.90');
+    await read('1000', '24.90');
+    await waitFor(() => expect(rankedNames()[0]).toBe('Café 1 kg'));
+
+    await fireEvent.press(screen.getAllByLabelText(/^\dº, Café 500 g/)[0]);
+    await fireEvent.changeText(
+      screen.getByLabelText('Preço — Café 500 g'),
+      '9,90',
+    );
+
+    expect(rankedNames()).toEqual(['Café 500 g', 'Café 1 kg']);
+  });
+
+  it('takes the cheapest as a new line and ends the comparison', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+    await read('500', '13.90');
+    await read('1000', '24.90');
+    await waitFor(() => expect(rankedNames()[0]).toBe('Café 1 kg'));
+
+    await fireEvent.press(screen.getByLabelText('Levar o 1'));
+
+    await waitFor(() => expect(mockAddCartItem).toHaveBeenCalledTimes(1));
+    expect(mockAddCartItem.mock.calls[0][1]).toMatchObject({
+      skuId: 'sku-1kg',
+      quantity: '1.000000',
+      unit: 'PACKAGE',
+      priceAmount: '24.90',
+      entryMethod: 'BARCODE',
+      priceSource: 'SHELF_LABEL',
+    });
+    expect(
+      await screen.findByText('Café 1 kg entrou no carrinho'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/^Comparando/)).toBeNull();
+    expect(comparisonStore.get()).toBeNull();
+  });
+
+  it('leaves without taking anything', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+    await read('500', '13.90');
+    await fireEvent.press(screen.getByLabelText('Sair'));
+
+    expect(screen.queryByText(/^Comparando/)).toBeNull();
+    expect(mockAddCartItem).not.toHaveBeenCalled();
+  });
+
+  it('asks for the name of a code nobody knows, and never shows the code', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+    await read('7891234567895');
+
+    expect(await screen.findByText('Falta o nome')).toBeTruthy();
+    expect(screen.getByText('Produto sem nome')).toBeTruthy();
+    expect(screen.getByLabelText('Nome do produto')).toBeTruthy();
+    expect(screen.queryByText(/7891234567895/)).toBeNull();
+  });
+
+  it('is still there after leaving the screen and coming back', async () => {
+    const first = await renderScreen();
+
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+    await read('500', '13.90');
+    await waitFor(() => expect(rankedNames()).toEqual(['Café 500 g']));
+    await first.unmount();
+
+    await renderScreen();
+
+    expect(screen.getByText('Comparando 1')).toBeTruthy();
+    expect(rankedNames()).toEqual(['Café 500 g']);
+  });
+
+  it('swaps the cart line it was opened for, keeping the amount', async () => {
+    comparisonStore.dispatch({
+      type: 'start',
+      sessionId: 'session-1',
+      replacingItemId: 'line-1',
+      entries: [entryFromCartItem(cartLine, 'in-cart')],
+    });
+
+    await renderScreen();
+    expect(screen.getByText('No carrinho')).toBeTruthy();
+
+    await read('1000', '24.90');
+    await waitFor(() => expect(rankedNames()[0]).toBe('Café 1 kg'));
+    await fireEvent.press(screen.getByLabelText('Levar o 1'));
+
+    await waitFor(() => expect(mockSubstitute).toHaveBeenCalledTimes(1));
+    expect(mockSubstitute).toHaveBeenCalledWith(
+      'session-1',
+      'line-1',
+      expect.objectContaining({
+        skuId: 'sku-1kg',
+        quantity: '2.000000',
+        priceAmount: '24.90',
+      }),
+    );
+    expect(mockAddCartItem).not.toHaveBeenCalled();
+  });
+
+  it('pulls a product from history only when chosen, as a suggestion', async () => {
+    mockListItemHistory.mockResolvedValue([
+      {
+        skuId: 'sku-500g',
+        name: 'Café 500 g',
+        packageContent: { quantity: '500', unit: 'G' },
+        lastPrice: {
+          amount: '12.50',
+          unit: 'PACKAGE',
+          observedAt: new Date().toISOString(),
+        },
+        timesPurchased: 1,
+        lastPurchasedAt: new Date().toISOString(),
+      },
+    ]);
+
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+
+    expect(screen.queryAllByLabelText(/^\dº, /)).toHaveLength(0);
+
+    await fireEvent.press(await screen.findByLabelText('Do histórico'));
+    await fireEvent.press(
+      await screen.findByLabelText('Selecionar Café 500 g'),
+    );
+
+    expect(rankedNames()).toEqual(['Café 500 g']);
+    expect(screen.getByText('visto hoje, confira')).toBeTruthy();
+  });
+
+  it('counts the product taken for the planned item it was linked to', async () => {
+    mockGetActiveSession.mockResolvedValue({
+      id: 'session-1',
+      items: [],
+      checklist: [
+        {
+          id: 'plan-coffee',
+          name: 'Café',
+          plannedQuantity: '1.000000',
+          plannedUnit: 'PACKAGE',
+          status: 'PENDING',
+          activeCartItemIds: [],
+        },
+      ],
+    } as unknown as Awaited<ReturnType<typeof getActiveSession>>);
+
+    await renderScreen();
+    await fireEvent.press(await screen.findByLabelText('Comparar produtos'));
+    await fireEvent.press(await screen.findByLabelText('Da minha lista'));
+    await fireEvent.press(screen.getByLabelText('Adicionar Café'));
+
+    expect(screen.getByLabelText('Não adicionar para Café')).toBeTruthy();
+
+    await read('1000', '24.90');
+    await waitFor(() => expect(rankedNames()).toEqual(['Café 1 kg']));
+    await fireEvent.press(screen.getByLabelText('Levar o 1'));
+
+    await waitFor(() => expect(mockAddCartItem).toHaveBeenCalledTimes(1));
+    expect(mockAddCartItem.mock.calls[0][1].sessionListItemId).toBe(
+      'plan-coffee',
+    );
+  });
+});

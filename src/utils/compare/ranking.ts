@@ -29,8 +29,13 @@ export type CompareEntry = {
   priceUnit?: string;
   /** The price a label or sign said, as the API sends it ('13.90'). */
   readAmount?: string;
+  /**
+   * The catalog's contents when the product came from it (see `packageKey`),
+   * to tell a correction made at the shelf.
+   */
+  catalogPackage?: string;
   /** The price came from history: a suggestion, until it is confirmed. */
-  priceHint?: { observedAt: string };
+  priceHint?: { observedAt: string; daysAgo: number };
   origin: AddPath;
   /** The cart line the comparison was opened for. */
   inCart?: boolean;

@@ -35,6 +35,33 @@ export const captureCopy = {
     unreadable: 'Não foi possível ler. Aproxime a câmera e tente novamente.',
   },
 
+  /** Comparing products side by side, inside the add screen. */
+  compare: {
+    enter: 'Comparar',
+    row: 'Comparar produtos',
+    title: (count: number) => `Comparando ${count}`,
+    exit: 'Sair',
+    empty: 'Leia o primeiro produto.',
+    take: (rank: number) => `Levar o ${rank}`,
+    takeThis: 'Levar este',
+    remove: 'Tirar da lista',
+    search: 'Buscar ou digitar',
+    missing: {
+      name: 'Falta o nome',
+      price: 'Falta o preço',
+      content: 'Falta o conteúdo',
+    },
+    otherMeasure: 'Use a mesma medida para comparar.',
+    seen: (days: number) =>
+      days <= 0
+        ? 'visto hoje, confira'
+        : days === 1
+          ? 'visto ontem, confira'
+          : `visto há ${days} dias, confira`,
+    inCart: 'No carrinho',
+    unnamed: 'Produto sem nome',
+  },
+
   lookup: {
     notFound: 'Não encontramos este produto.',
     readLabel: 'Ler a etiqueta',

@@ -13,6 +13,8 @@ type EntrySearchFieldProps = {
   onSubmit: () => void;
   onClear: () => void;
   onFocus?: () => void;
+  /** Takes the cursor on mount, for a search the shopper just asked for. */
+  autoFocus?: boolean;
 };
 
 /**
@@ -26,6 +28,7 @@ export function EntrySearchField({
   onSubmit,
   onClear,
   onFocus,
+  autoFocus = false,
 }: EntrySearchFieldProps) {
   return (
     <View style={styles.field}>
@@ -40,6 +43,7 @@ export function EntrySearchField({
       <TextInput
         accessibilityLabel={captureCopy.entry.search}
         autoCapitalize="none"
+        autoFocus={autoFocus}
         autoCorrect={false}
         onChangeText={onChangeText}
         onFocus={onFocus}

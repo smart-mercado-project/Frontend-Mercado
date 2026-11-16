@@ -34,6 +34,11 @@ type CaptureDockProps = {
    */
   cameraAway?: boolean;
   onShowCamera?: () => void;
+  /**
+   * While comparing: takes the cheapest product ("Levar o 1"), beside Ler, so
+   * reading the next one and deciding stay one thumb apart.
+   */
+  take?: { label: string; onPress: () => void };
 };
 
 /**
@@ -52,6 +57,7 @@ export function CaptureDock({
   onCancel,
   cameraAway = false,
   onShowCamera,
+  take,
 }: CaptureDockProps) {
   const insets = useSafeAreaInsets();
 
@@ -116,6 +122,23 @@ export function CaptureDock({
           )}
         </Pressable>
       )}
+
+      {take ? (
+        <Pressable
+          accessibilityLabel={take.label}
+          accessibilityRole="button"
+          disabled={working}
+          onPress={take.onPress}
+          style={({ pressed }) => [
+            styles.button,
+            styles.take,
+            working && styles.disabled,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={styles.takeLabel}>{take.label}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -159,6 +182,16 @@ const styles = StyleSheet.create({
     fontWeight: typography.weight.heavy,
   },
   away: { alignItems: 'center', flexDirection: 'row', gap: spacing.xs },
+  take: {
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.surface.raised,
+  },
+  takeLabel: {
+    color: colors.brand.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.body,
+    fontWeight: typography.weight.heavy,
+  },
   upChevron: { transform: [{ rotate: '-90deg' }] },
   disabled: { opacity: 0.6 },
   pressed: { opacity: 0.7 },
