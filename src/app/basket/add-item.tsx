@@ -74,6 +74,7 @@ import {
   type ProduceUnit,
 } from '@/services/domains/produce';
 import { homeActiveSessionKey } from '@/services/domains/homeQueries';
+import { recordPriceObservations } from '@/services/domains/priceObservations';
 import {
   UNIT_CODES,
   type MeasurementUnit,
@@ -109,7 +110,11 @@ import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { toPriceField } from '@/utils/format/money';
 import { checklistItemForSku } from '@/utils/shopping/checklist';
 import { comparisonStore, useComparison } from '@/stores/comparisonStore';
-import { lineForEntry, packageKey } from '@/utils/compare/entries';
+import {
+  lineForEntry,
+  observationsFor,
+  packageKey,
+} from '@/utils/compare/entries';
 import { rankEntries, type CompareEntry } from '@/utils/compare/ranking';
 import { describePackage } from '@/utils/format/measurement';
 import {
@@ -1530,8 +1535,15 @@ export default function AddCartItemScreen() {
     scrollToCamera();
   };
 
-  /** Ends the comparison, settled one way or another. */
+  /**
+   * Ends the comparison, settled one way or another. The prices seen are kept
+   * for the next one, the products not taken included; that is a help for next
+   * time, not part of this decision, so a failure says nothing.
+   */
   const finishComparing = () => {
+    const seen = observationsFor(comparisonStore.get()?.entries ?? []);
+
+    void recordPriceObservations(seen).catch(() => undefined);
     comparisonStore.clear();
     closeQuickAdd();
     live.current = null;

@@ -1,4 +1,5 @@
 import { UNIT_CODES } from '@/services/domains/referenceData';
+import type { PriceObservationInput } from '@/services/domains/priceObservations';
 import type { AddCartItemInput, CartItem } from '@/services/domains/shopping';
 import {
   entryMethodFor,
@@ -114,4 +115,35 @@ export function lineForEntry(
     ),
     sessionListItemId: replacing ? undefined : listItemId,
   };
+}
+
+/** How many observations the API takes at once. */
+const OBSERVATION_LIMIT = 20;
+
+/**
+ * The prices worth keeping from a comparison: catalog products with a price
+ * seen at the shelf. Not the cart line, which is kept when the purchase ends;
+ * not a suggestion from history nobody confirmed; not a product whose contents
+ * were corrected, since its price is not the catalog product's.
+ */
+export function observationsFor(
+  entries: readonly CompareEntry[],
+): PriceObservationInput[] {
+  return entries
+    .flatMap((entry) => {
+      const price = parseDecimalInput(entry.price);
+
+      if (!entry.skuId || entry.inCart || entry.priceHint) return [];
+      if (price === null || price <= 0) return [];
+      if (packageKey(entry) !== entry.catalogPackage) return [];
+
+      return [
+        {
+          skuId: entry.skuId,
+          amount: toDecimalString(price, MONEY_SCALE),
+          unit: entry.priceUnit,
+        },
+      ];
+    })
+    .slice(0, OBSERVATION_LIMIT);
 }

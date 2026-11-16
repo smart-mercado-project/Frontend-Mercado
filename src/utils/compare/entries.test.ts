@@ -2,6 +2,7 @@ import type { CartItem } from '@/services/domains/shopping';
 import {
   entryFromCartItem,
   lineForEntry,
+  observationsFor,
   packageKey,
 } from '@/utils/compare/entries';
 import type { CompareEntry } from '@/utils/compare/ranking';
@@ -142,5 +143,32 @@ describe('lineForEntry', () => {
 
   it('sends nothing without a price', () => {
     expect(lineForEntry({ ...catalogRice, price: '' })).toBeNull();
+  });
+});
+
+describe('observationsFor', () => {
+  it('keeps the prices seen of catalog products, taken or not', () => {
+    expect(
+      observationsFor([
+        catalogRice,
+        { ...catalogRice, id: 'e2', skuId: 'sku-camil', price: '5,99' },
+      ]),
+    ).toEqual([
+      { skuId: 'sku-tio-joao', amount: '25.90', unit: undefined },
+      { skuId: 'sku-camil', amount: '5.99', unit: undefined },
+    ]);
+  });
+
+  it.each([
+    ['the cart line', { inCart: true }],
+    ['a product with no SKU', { skuId: undefined }],
+    ['a price not given', { price: '' }],
+    [
+      'a history price nobody confirmed',
+      { priceHint: { observedAt: '', daysAgo: 3 } },
+    ],
+    ['contents corrected at the shelf', { packageQuantity: '4' }],
+  ])('leaves out %s', (_name, overrides) => {
+    expect(observationsFor([{ ...catalogRice, ...overrides }])).toEqual([]);
   });
 });

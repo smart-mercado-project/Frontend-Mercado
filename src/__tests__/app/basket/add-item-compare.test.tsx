@@ -13,6 +13,7 @@ import { prepareLabelImage } from '@/services/device/labelImage';
 import { lookUpBarcode } from '@/services/domains/catalog';
 import { listItemHistory } from '@/services/domains/itemHistory';
 import { readLabel, type LabelReading } from '@/services/domains/labelReading';
+import { recordPriceObservations } from '@/services/domains/priceObservations';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 import {
   addCartItem,
@@ -88,6 +89,9 @@ jest.mock('@/services/domains/referenceData', () => ({
     package: 'PACKAGE',
   },
 }));
+jest.mock('@/services/domains/priceObservations', () => ({
+  recordPriceObservations: jest.fn(),
+}));
 jest.mock('@/services/domains/catalog', () => ({
   lookUpBarcode: jest.fn(),
   searchSkus: jest.fn(),
@@ -108,6 +112,7 @@ const mockAddCartItem = jest.mocked(addCartItem);
 const mockSubstitute = jest.mocked(substituteCartItem);
 const mockGetActiveSession = jest.mocked(getActiveSession);
 const mockListMeasurementUnits = jest.mocked(listMeasurementUnits);
+const mockRecordObservations = jest.mocked(recordPriceObservations);
 
 const small = {
   id: 'sku-500g',
@@ -191,6 +196,7 @@ beforeEach(() => {
     lines: [{ text: 'R$', box: { left: 0, top: 0, width: 100, height: 40 } }],
   });
   mockListItemHistory.mockResolvedValue([]);
+  mockRecordObservations.mockResolvedValue();
   mockListMeasurementUnits.mockResolvedValue([
     { code: 'G', symbol: 'g', dimension: 'MASS' },
     { code: 'KG', symbol: 'kg', dimension: 'MASS' },
@@ -301,6 +307,10 @@ describe('AddCartItemScreen comparing products', () => {
     ).toBeTruthy();
     expect(screen.queryByText(/^Comparando/)).toBeNull();
     expect(comparisonStore.get()).toBeNull();
+    expect(mockRecordObservations).toHaveBeenCalledWith([
+      { skuId: 'sku-500g', amount: '13.90', unit: undefined },
+      { skuId: 'sku-1kg', amount: '24.90', unit: undefined },
+    ]);
   });
 
   it('leaves without taking anything', async () => {
@@ -311,6 +321,10 @@ describe('AddCartItemScreen comparing products', () => {
 
     expect(screen.queryByText(/^Comparando/)).toBeNull();
     expect(mockAddCartItem).not.toHaveBeenCalled();
+    // The prices seen are kept for next time, even with nothing taken.
+    expect(mockRecordObservations).toHaveBeenCalledWith([
+      { skuId: 'sku-500g', amount: '13.90', unit: undefined },
+    ]);
   });
 
   it('asks for the name of a code nobody knows, and never shows the code', async () => {
@@ -427,5 +441,17 @@ describe('AddCartItemScreen comparing products', () => {
     expect(mockAddCartItem.mock.calls[0][1].sessionListItemId).toBe(
       'plan-coffee',
     );
+  });
+
+  it('leaves without a word when keeping the prices fails', async () => {
+    mockRecordObservations.mockRejectedValue(new Error('offline'));
+
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+    await read('500', '13.90');
+    await fireEvent.press(screen.getByLabelText('Sair'));
+
+    expect(screen.queryByText(/^Comparando/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
