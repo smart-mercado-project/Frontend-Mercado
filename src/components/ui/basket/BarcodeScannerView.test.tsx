@@ -111,7 +111,7 @@ describe('BarcodeScannerView', () => {
     it('still offers manual entry', async () => {
       const { onManualEntry } = await renderScanner();
 
-      await fireEvent.press(screen.getByText('Preencher manualmente'));
+      await fireEvent.press(screen.getByText('Adicionar sem código'));
 
       expect(onManualEntry).toHaveBeenCalledTimes(1);
     });
@@ -137,7 +137,7 @@ describe('BarcodeScannerView', () => {
     it('does not block basket entry', async () => {
       const { onManualEntry } = await renderScanner();
 
-      await fireEvent.press(screen.getByText('Preencher manualmente'));
+      await fireEvent.press(screen.getByText('Adicionar sem código'));
 
       expect(onManualEntry).toHaveBeenCalledTimes(1);
     });

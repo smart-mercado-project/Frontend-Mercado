@@ -209,7 +209,7 @@ describe('AddCartItemScreen without label reading (Expo Go, web)', () => {
     expect(mockPrepare).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Nome ou código de barras')).toBeTruthy();
     expect(screen.getByLabelText('Do histórico')).toBeTruthy();
-    expect(screen.getByLabelText('Sem código de barras')).toBeTruthy();
+    expect(screen.getByLabelText('Adicionar sem código')).toBeTruthy();
     expect(
       screen.getByText(/indisponível neste ambiente \(expo-go\)/),
     ).toBeTruthy();

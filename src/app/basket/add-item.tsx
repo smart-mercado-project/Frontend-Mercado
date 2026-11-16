@@ -1245,10 +1245,7 @@ export default function AddCartItemScreen() {
 
   return (
     <SafeAreaView edges={[]} style={styles.screen}>
-      <EntryHeader
-        onBack={() => goBack('/basket')}
-        subtitle={captureCopy.header.subtitle}
-      />
+      <EntryHeader onBack={() => goBack('/basket')} />
 
       <KeyboardAwareScrollView
         bottomOffset={spacing['2xl']}
@@ -1303,7 +1300,7 @@ export default function AddCartItemScreen() {
 
             <View style={styles.chips}>
               <Chip
-                label="Sem código de barras"
+                label={captureCopy.entry.manual}
                 onPress={() => openDetails(EMPTY_DRAFT, null, null, 'manual')}
                 selected={manualOpen}
               />

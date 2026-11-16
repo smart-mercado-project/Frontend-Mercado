@@ -10,7 +10,22 @@
  * asks to "tente novamente", never "Não deu para..." or "tente de novo".
  */
 export const captureCopy = {
-  header: { subtitle: 'escaneie, busque ou digite' },
+  /**
+   * The ways into the cart other than the camera. Each has one name, the same
+   * on every screen that offers it.
+   */
+  entry: {
+    search: 'Nome ou código de barras',
+    clear: 'Limpar busca',
+    manual: 'Adicionar sem código',
+    history: 'Do histórico',
+    list: 'Da minha lista',
+    addTerm: (term: string) => `Adicionar "${term}"`,
+    noResults: (term: string) => `Nada encontrado para "${term}"`,
+    manualTitle: 'Sem código',
+    detailsTitle: 'Mais detalhes',
+    back: 'Voltar',
+  },
 
   camera: {
     labelHint: 'Enquadre a etiqueta no quadro, com o preço.',

@@ -261,7 +261,7 @@ describe('AddCartItemScreen records how each line was entered', () => {
 
   it('a product typed from scratch is MANUAL', async () => {
     await renderScreen();
-    await fireEvent.press(screen.getByLabelText('Sem código de barras'));
+    await fireEvent.press(screen.getByLabelText('Adicionar sem código'));
     await fillManualForm();
 
     expect(await addedLine()).toMatchObject({

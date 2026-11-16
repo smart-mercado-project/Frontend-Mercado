@@ -4,6 +4,7 @@ import BarcodeIcon from '@assets/svg/basket/barcode.svg';
 import ChevronRightIcon from '@assets/svg/basket/chevron-right.svg';
 import KeyboardIcon from '@assets/svg/basket/keyboard.svg';
 import { BottomSheet } from '@/components/ui/shared';
+import { captureCopy } from '@/constants/captureCopy';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 
@@ -61,13 +62,13 @@ export function ItemAddedSheet({
         </Pressable>
 
         <Pressable
-          accessibilityLabel="Preencher outro produto manualmente"
+          accessibilityLabel="Adicionar outro produto sem código"
           accessibilityRole="button"
           onPress={onFillAnother}
           style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
         >
           <KeyboardIcon />
-          <Text style={styles.secondaryLabel}>Preencher manualmente</Text>
+          <Text style={styles.secondaryLabel}>{captureCopy.entry.manual}</Text>
         </Pressable>
       </View>
     </BottomSheet>
