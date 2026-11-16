@@ -2,7 +2,9 @@ import { AxiosError } from 'axios';
 import { randomUUID } from 'expo-crypto';
 import { AppState } from 'react-native';
 
+import * as shopping from '@/services/domains/shopping';
 import type { ShoppingSession } from '@/services/domains/shopping';
+import { calculateCart } from '@/services/offline/cartMoney';
 import {
   createConnectivityMonitor,
   type ConnectivityState,
@@ -36,6 +38,21 @@ export type OfflineStatus = {
   syncing: boolean;
   /** Epoch ms of the last operation the server accepted since sign-in. */
   lastSyncedAt?: number;
+  /** The last comparison of the server's total with the device's, after a sync. */
+  totalsCheck?: TotalsCheck;
+};
+
+/**
+ * After the queue drains, the server's cart is read again and its total is
+ * worked out on the device from the same lines. `unchecked` is a cart with a
+ * line the device cannot price (a unit conversion only the server can make).
+ */
+export type TotalsCheck = {
+  result: 'match' | 'mismatch' | 'unchecked';
+  serverTotal: string;
+  deviceTotal?: string;
+  /** Epoch ms. */
+  at: number;
 };
 
 export type OfflineRuntimeDeps = {
@@ -47,7 +64,24 @@ export type OfflineRuntimeDeps = {
   send?: (operation: OutboxOperation) => Promise<ShoppingSession | null>;
   setInterval?: typeof setInterval;
   clearInterval?: typeof clearInterval;
+  /** Reads the server's open trip after a sync; defaults to the API's. */
+  getServerSession?: () => Promise<ShoppingSession | null>;
+  /** Where the totals comparison is written; defaults to the device log. */
+  logTotalsCheck?: (check: TotalsCheck) => void;
 };
+
+/**
+ * One line, `[offline-totals] {...}`, read with `adb logcat -s ReactNativeJS`
+ * during the airplane-mode check. Totals and the outcome only.
+ */
+function logTotalsCheckToDevice(check: TotalsCheck): void {
+  if (process.env.NODE_ENV === 'test') return;
+
+  const line = `[offline-totals] ${JSON.stringify(check)}`;
+
+  if (check.result === 'mismatch') console.warn(line);
+  else console.info(line);
+}
 
 function subscribeToAppStateChanges(
   listener: (active: boolean) => void,
@@ -86,6 +120,8 @@ export function createOfflineRuntime(deps: OfflineRuntimeDeps) {
     deps.subscribeToAppState ?? subscribeToAppStateChanges;
   const startTimer = deps.setInterval ?? setInterval;
   const stopTimer = deps.clearInterval ?? clearInterval;
+  const getServerSession = deps.getServerSession ?? shopping.getActiveSession;
+  const logTotalsCheck = deps.logTotalsCheck ?? logTotalsCheckToDevice;
 
   const store = createSqliteOutboxStore(db);
   const snapshots = createLocalSnapshots(db, now);
@@ -107,6 +143,9 @@ export function createOfflineRuntime(deps: OfflineRuntimeDeps) {
   let started = false;
   let timer: ReturnType<typeof setInterval> | null = null;
   let lastSyncedAt: number | undefined;
+  let totalsCheck: TotalsCheck | undefined;
+  // Set by a delivery, cleared by the check that follows the queue draining.
+  let deliveredSinceCheck = false;
   let outboxStatus: OutboxStatus = {
     pending: 0,
     notSynced: 0,
@@ -140,6 +179,7 @@ export function createOfflineRuntime(deps: OfflineRuntimeDeps) {
     sessionWrites += 1;
     await snapshots.save('activeSession', delivery.session);
     lastSyncedAt = now();
+    deliveredSinceCheck = true;
   }
 
   /** Taken before the first await of a read or a change, see `saveSnapshot`. */
@@ -204,6 +244,7 @@ export function createOfflineRuntime(deps: OfflineRuntimeDeps) {
     };
 
     if (lastSyncedAt !== undefined) status.lastSyncedAt = lastSyncedAt;
+    if (totalsCheck !== undefined) status.totalsCheck = totalsCheck;
 
     return status;
   }
@@ -237,10 +278,51 @@ export function createOfflineRuntime(deps: OfflineRuntimeDeps) {
 
   // Registered for the runtime's whole life: the outbox is its own, and the
   // cached status must stay current for `getStatus` even before `start`.
+  /**
+   * The server's cart after a sync, saved as the snapshot and priced again on
+   * the device. The server's figure is the one shown either way; the check is
+   * how a device total that drifted would be seen.
+   */
+  async function verifyTotals(): Promise<void> {
+    const held = ticket();
+    const session = await getServerSession();
+
+    await saveSnapshot(held, 'activeSession', session);
+
+    if (!session || !isCurrent(held)) return;
+
+    const device = calculateCart(
+      session.items,
+      session.budgetAmount ?? null,
+      // The units API does not send conversion factors yet.
+      () => undefined,
+    );
+    const serverTotal = session.summary.totalAmount;
+    const check: TotalsCheck = device
+      ? {
+          result: device.totalAmount === serverTotal ? 'match' : 'mismatch',
+          serverTotal,
+          deviceTotal: device.totalAmount,
+          at: now(),
+        }
+      : { result: 'unchecked', serverTotal, at: now() };
+
+    totalsCheck = check;
+    logTotalsCheck(check);
+    emit();
+  }
+
   outbox.subscribe((status) => {
     outboxStatus = status;
     updateTimer();
     emit();
+
+    if (deliveredSinceCheck && !status.syncing && status.pending === 0) {
+      deliveredSinceCheck = false;
+      verifyTotals().catch(() => {
+        // Offline again, or the server failed: the next drain checks again.
+      });
+    }
   });
 
   async function refreshStatus(): Promise<void> {
@@ -321,6 +403,8 @@ export function createOfflineRuntime(deps: OfflineRuntimeDeps) {
       await clearLocalData(db);
       generation += 1;
       lastSyncedAt = undefined;
+      totalsCheck = undefined;
+      deliveredSinceCheck = false;
     } finally {
       blocked = false;
       leavingNow = false;

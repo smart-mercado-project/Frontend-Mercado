@@ -104,7 +104,15 @@ async function setup({ healthy = true } = {}) {
 
   send.mockResolvedValue(session());
 
+  // What the server answers when the runtime reads the trip after a sync.
+  const getServerSession = jest.fn<Promise<ShoppingSession | null>, []>(
+    async () => session(),
+  );
+  const logTotalsCheck = jest.fn();
+
   const runtime = createOfflineRuntime({
+    getServerSession,
+    logTotalsCheck,
     db,
     now: () => clock.time,
     generateId: () => `op-${++counter}`,
@@ -125,6 +133,8 @@ async function setup({ healthy = true } = {}) {
     db,
     clock,
     send,
+    getServerSession,
+    logTotalsCheck,
     runtime,
     connectivity,
     probeHealth,
@@ -366,6 +376,92 @@ describe('createOfflineRuntime deliveries', () => {
 
     expect(seen.some((status) => status.syncing)).toBe(true);
     expect(t.runtime.getStatus()).toMatchObject({ pending: 1, notSynced: 0 });
+  });
+});
+
+function line(priceAmount: string, quantity: string, lineTotal: string) {
+  return {
+    id: `line-${priceAmount}-${quantity}`,
+    name: 'Tomate',
+    quantity,
+    unit: 'KG',
+    priceAmount,
+    priceUnit: 'KG',
+    lineTotal,
+    addedAt: '2026-11-15T10:00:00Z',
+    updatedAt: '2026-11-15T10:00:00Z',
+  };
+}
+
+describe('createOfflineRuntime totals check', () => {
+  it('compares the server total with the device total once the queue drains', async () => {
+    const t = await setup();
+
+    t.getServerSession.mockResolvedValue({
+      ...session(),
+      // 7.50 per kg x 1.2 kg, the backend's CartPricingTest case.
+      items: [line('7.50', '1.2', '9.00')],
+      summary: { itemCount: 1, totalAmount: '9.00', overBudget: false },
+    });
+    await t.enqueue();
+    await waitFor(() => t.logTotalsCheck.mock.calls.length === 1);
+
+    expect(t.logTotalsCheck).toHaveBeenCalledWith({
+      result: 'match',
+      serverTotal: '9.00',
+      deviceTotal: '9.00',
+      at: START,
+    });
+    expect(t.runtime.getStatus().totalsCheck?.result).toBe('match');
+    expect(
+      (await t.runtime.snapshots.read('activeSession'))?.value?.items,
+    ).toHaveLength(1);
+  });
+
+  it('reports a server total the device does not reach', async () => {
+    const t = await setup();
+
+    t.getServerSession.mockResolvedValue({
+      ...session(),
+      items: [line('7.50', '1.2', '9.00')],
+      summary: { itemCount: 1, totalAmount: '9.01', overBudget: false },
+    });
+    await t.enqueue();
+    await waitFor(() => t.logTotalsCheck.mock.calls.length === 1);
+
+    expect(t.logTotalsCheck.mock.calls[0][0]).toMatchObject({
+      result: 'mismatch',
+      serverTotal: '9.01',
+      deviceTotal: '9.00',
+    });
+  });
+
+  it('leaves unchecked a cart the device cannot price', async () => {
+    const t = await setup();
+
+    t.getServerSession.mockResolvedValue({
+      ...session(),
+      // 500 g at a price per kg needs a factor the units API does not send.
+      items: [{ ...line('27.80', '500', '13.90'), unit: 'G' }],
+      summary: { itemCount: 1, totalAmount: '13.90', overBudget: false },
+    });
+    await t.enqueue();
+    await waitFor(() => t.logTotalsCheck.mock.calls.length === 1);
+
+    expect(t.logTotalsCheck.mock.calls[0][0]).toMatchObject({
+      result: 'unchecked',
+      serverTotal: '13.90',
+    });
+  });
+
+  it('checks only after something was delivered', async () => {
+    const t = await setup();
+
+    t.runtime.start();
+    await t.runtime.syncNow();
+    await flushPromises();
+
+    expect(t.getServerSession).not.toHaveBeenCalled();
   });
 });
 
