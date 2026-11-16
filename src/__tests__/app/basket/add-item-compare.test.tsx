@@ -454,4 +454,27 @@ describe('AddCartItemScreen comparing products', () => {
     expect(screen.queryByText(/^Comparando/)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('starts comparing from the sheet after an item is added', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Adicionar manualmente'));
+    await fireEvent.changeText(
+      await screen.findByLabelText('Nome do produto *'),
+      'Biscoito',
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText('Preço por embalagem (R$) *'),
+      '4,79',
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
+    await screen.findByText('Item adicionado');
+
+    // The sheet's button comes after the card's row of the same name.
+    await fireEvent.press(
+      screen.getAllByLabelText('Comparar produtos').at(-1)!,
+    );
+
+    expect(screen.queryByText('Item adicionado')).toBeNull();
+    expect(screen.getByText('Comparando 0')).toBeTruthy();
+  });
 });

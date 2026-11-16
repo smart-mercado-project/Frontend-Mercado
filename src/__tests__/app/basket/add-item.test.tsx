@@ -172,7 +172,7 @@ describe('AddCartItemScreen product history', () => {
       await screen.findByText('Café torrado e moído entrou no carrinho'),
     ).toBeTruthy();
     expect(screen.getByLabelText('Ver carrinho')).toBeTruthy();
-    expect(screen.queryByText('Ou continue adicionando produtos:')).toBeNull();
+    expect(screen.queryByText('Item adicionado')).toBeNull();
   });
 
   it('refuses to add without a price, keeping what was typed', async () => {

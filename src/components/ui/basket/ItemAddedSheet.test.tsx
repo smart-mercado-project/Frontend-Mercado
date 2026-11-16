@@ -8,8 +8,8 @@ async function renderSheet(overrides: Overrides = {}) {
   const handlers = {
     onClose: jest.fn(),
     onOpenCart: jest.fn(),
-    onScanAnother: jest.fn(),
-    onFillAnother: jest.fn(),
+    onAddAnother: jest.fn(),
+    onCompare: jest.fn(),
   };
 
   await render(
@@ -40,8 +40,8 @@ describe('ItemAddedSheet', () => {
 
   it.each([
     ['Ir para o carrinho', 'onOpenCart' as const],
-    ['Ler outro código de barras', 'onScanAnother' as const],
-    ['Adicionar outro produto manualmente', 'onFillAnother' as const],
+    ['Adicionar outro produto', 'onAddAnother' as const],
+    ['Comparar produtos', 'onCompare' as const],
   ])('offers %s as a way out', async (label, handler) => {
     const handlers = await renderSheet();
 

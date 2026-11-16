@@ -44,20 +44,24 @@ Every line in the card is the same row (`EntryOptionRow`): a way in, a result or
 
 ## One name per way in
 
-Each way in has one name on every screen that offers it, from `captureCopy.entry`: the camera's
-messages, the history sheet and the added-item sheet all say **Adicionar manualmente**.
+Each way in has one name on every screen that offers it, from `captureCopy`: the camera's messages
+and the history sheet say **Adicionar manualmente**, and the card and the sheet after an item is
+added say **Comparar produtos**.
+
+The sheet after an item is added (from the form) offers **Ir para o carrinho**, **Adicionar outro
+produto**, which goes back to the camera where every way to add is, and **Comparar produtos**.
 
 ## Scrolling and the dock
 
 The whole screen scrolls, camera included; only the dock stays put.
 
-| When                                      | The screen scrolls to |
-| ----------------------------------------- | --------------------- |
-| The form opens, by any way                | The card              |
-| The search takes the cursor               | The card              |
-| A label reading starts                    | The camera            |
-| "Ler outro código de barras" after an add | The camera            |
-| **Câmera** in the dock                    | The camera            |
+| When                                   | The screen scrolls to |
+| -------------------------------------- | --------------------- |
+| The form opens, by any way             | The card              |
+| The search takes the cursor            | The card              |
+| A label reading starts                 | The camera            |
+| "Adicionar outro produto" after an add | The camera            |
+| **Câmera** in the dock                 | The camera            |
 
 The form opening scrolls a frame later, once it is laid out. The dock steps aside only for the
 keyboard, the quick-add card and the sheets: Ler stays in reach while the form is filled. Once less

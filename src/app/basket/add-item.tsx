@@ -2030,17 +2030,17 @@ export default function AddCartItemScreen() {
       <ItemAddedSheet
         itemName={addedLabel}
         onClose={() => setAddedLabel(null)}
-        onFillAnother={() => {
+        onAddAnother={() => {
           setAddedLabel(null);
-          openDetails(EMPTY_DRAFT, null, null, 'manual');
+          scrollToCamera();
+        }}
+        onCompare={() => {
+          setAddedLabel(null);
+          startComparing();
         }}
         onOpenCart={() => {
           setAddedLabel(null);
           router.push('/basket');
-        }}
-        onScanAnother={() => {
-          setAddedLabel(null);
-          scrollToCamera();
         }}
       />
     </SafeAreaView>
