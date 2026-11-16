@@ -14,6 +14,8 @@ type SectionHeaderProps = Omit<ViewProps, 'children'> & {
   description?: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** `small` for a link that sits beside the title without competing with it. */
+  actionSize?: 'default' | 'small';
 };
 
 export function SectionHeader({
@@ -21,6 +23,7 @@ export function SectionHeader({
   description,
   actionLabel,
   onAction,
+  actionSize = 'default',
   style,
   ...viewProps
 }: SectionHeaderProps) {
@@ -40,7 +43,14 @@ export function SectionHeader({
           onPress={onAction}
           style={({ pressed }) => [styles.action, pressed && styles.pressed]}
         >
-          <Text style={styles.actionLabel}>{actionLabel}</Text>
+          <Text
+            style={[
+              styles.actionLabel,
+              actionSize === 'small' && styles.actionLabelSmall,
+            ]}
+          >
+            {actionLabel}
+          </Text>
         </Pressable>
       ) : null}
     </View>
@@ -78,5 +88,6 @@ const styles = StyleSheet.create({
     fontSize: typography.size.bodySmall,
     fontWeight: typography.weight.bold,
   },
+  actionLabelSmall: { fontSize: typography.size.caption },
   pressed: { opacity: 0.65 },
 });

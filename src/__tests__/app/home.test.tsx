@@ -368,6 +368,15 @@ describe('HomeScreen', () => {
     expect(screen.getByText('12 itens · dentro do teto')).toBeTruthy();
     expect(screen.getByText('R$ 286,40')).toBeTruthy();
     expect(screen.getByText('1 item · acima do teto')).toBeTruthy();
-    expect(screen.queryByText('Ver todas')).toBeNull();
+  });
+
+  it('opens the history from beside the recent purchases', async () => {
+    state({ data: null });
+    recent([purchase({})]);
+
+    await render(<HomeScreen />);
+    await fireEvent.press(screen.getByText('Ver histórico'));
+
+    expect(mockPush).toHaveBeenCalledWith('/history');
   });
 });
