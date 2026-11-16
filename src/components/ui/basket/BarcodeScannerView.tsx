@@ -202,7 +202,7 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
     return (
       <ScannerFrame>
         <ScannerMessage
-          description="Este ambiente não expõe uma câmera. Use Adicionar sem código ou abra o app em um celular."
+          description="Este ambiente não expõe uma câmera. Use Adicionar manualmente ou abra o app em um celular."
           onManualEntry={onManualEntry}
           title="Câmera indisponível"
         />
@@ -241,7 +241,7 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
                     onPress: () => Linking.openSettings(),
                   }
             }
-            description="O acesso à câmera está bloqueado. Libere nas configurações do sistema ou siga com Adicionar sem código."
+            description="O acesso à câmera está bloqueado. Libere nas configurações do sistema ou siga com Adicionar manualmente."
             onManualEntry={onManualEntry}
             title="Câmera bloqueada"
           />

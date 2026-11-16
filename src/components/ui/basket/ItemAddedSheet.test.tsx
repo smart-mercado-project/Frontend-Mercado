@@ -41,7 +41,7 @@ describe('ItemAddedSheet', () => {
   it.each([
     ['Ir para o carrinho', 'onOpenCart' as const],
     ['Ler outro código de barras', 'onScanAnother' as const],
-    ['Adicionar outro produto sem código', 'onFillAnother' as const],
+    ['Adicionar outro produto manualmente', 'onFillAnother' as const],
   ])('offers %s as a way out', async (label, handler) => {
     const handlers = await renderSheet();
 

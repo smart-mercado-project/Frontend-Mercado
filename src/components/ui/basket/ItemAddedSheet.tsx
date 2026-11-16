@@ -62,7 +62,7 @@ export function ItemAddedSheet({
         </Pressable>
 
         <Pressable
-          accessibilityLabel="Adicionar outro produto sem código"
+          accessibilityLabel="Adicionar outro produto manualmente"
           accessibilityRole="button"
           onPress={onFillAnother}
           style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}

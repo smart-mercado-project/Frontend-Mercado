@@ -19,7 +19,7 @@ The card shows one state at a time (`cardView` in the screen):
 
 | State       | Head                   | Body                                                                      |
 | ----------- | ---------------------- | ------------------------------------------------------------------------- |
-| `options`   | Search                 | The ways in: Adicionar sem código, Do histórico, Da minha lista           |
+| `options`   | Search                 | The ways in: Adicionar manualmente, Do histórico, Da minha lista          |
 | `searching` | Search                 | "Buscando..."                                                             |
 | `results`   | Search                 | The results, then **Adicionar "\<termo\>"**                               |
 | `empty`     | Search                 | "Nada encontrado para "\<termo\>"", then **Adicionar "\<termo\>"**        |
@@ -44,7 +44,7 @@ Every line in the card is the same row (`EntryOptionRow`): a way in, a result or
 ## One name per way in
 
 Each way in has one name on every screen that offers it, from `captureCopy.entry`: the camera's
-messages, the history sheet and the added-item sheet all say **Adicionar sem código**.
+messages, the history sheet and the added-item sheet all say **Adicionar manualmente**.
 
 ## Scrolling and the dock
 

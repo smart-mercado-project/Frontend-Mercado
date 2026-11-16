@@ -214,7 +214,7 @@ describe('AddCartItemScreen ways in', () => {
   it('leaves Da minha lista out of a purchase with no list', async () => {
     await renderScreen();
 
-    await screen.findByLabelText('Adicionar sem código');
+    await screen.findByLabelText('Adicionar manualmente');
     expect(screen.queryByLabelText('Da minha lista')).toBeNull();
   });
 });
@@ -232,7 +232,7 @@ describe('AddCartItemScreen without label reading (Expo Go, web)', () => {
     expect(mockLookUpBarcode).toHaveBeenCalledWith('7896089012019');
     expect(mockPrepare).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Nome ou código de barras')).toBeTruthy();
-    expect(screen.getByLabelText('Adicionar sem código')).toBeTruthy();
+    expect(screen.getByLabelText('Adicionar manualmente')).toBeTruthy();
     expect(
       screen.getByText(/indisponível neste ambiente \(expo-go\)/),
     ).toBeTruthy();

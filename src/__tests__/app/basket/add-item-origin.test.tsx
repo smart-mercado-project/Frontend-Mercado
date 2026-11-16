@@ -270,7 +270,7 @@ describe('AddCartItemScreen records how each line was entered', () => {
 
   it('a product typed from scratch is MANUAL', async () => {
     await renderScreen();
-    await fireEvent.press(screen.getByLabelText('Adicionar sem código'));
+    await fireEvent.press(screen.getByLabelText('Adicionar manualmente'));
     await fillManualForm();
 
     expect(await addedLine()).toMatchObject({
@@ -456,7 +456,7 @@ describe('AddCartItemScreen card of ways in', () => {
     expect(
       screen.queryByLabelText('Adicionar Café torrado e moído'),
     ).toBeNull();
-    expect(screen.getByLabelText('Adicionar sem código')).toBeTruthy();
+    expect(screen.getByLabelText('Adicionar manualmente')).toBeTruthy();
   });
 
   it('never shows the code of a product it does not know', async () => {
@@ -497,7 +497,7 @@ describe('AddCartItemScreen scrolling', () => {
   it('scrolls the form into sight as it opens', async () => {
     await renderScreen();
     await layOut();
-    await fireEvent.press(screen.getByLabelText('Adicionar sem código'));
+    await fireEvent.press(screen.getByLabelText('Adicionar manualmente'));
 
     await waitFor(() =>
       expect(scrollTo()).toHaveBeenCalledWith({ y: 360, animated: true }),
@@ -506,7 +506,7 @@ describe('AddCartItemScreen scrolling', () => {
 
   it('keeps Ler in reach while the form is open', async () => {
     await renderScreen();
-    await fireEvent.press(screen.getByLabelText('Adicionar sem código'));
+    await fireEvent.press(screen.getByLabelText('Adicionar manualmente'));
 
     expect(await screen.findByLabelText('Nome do produto *')).toBeTruthy();
     expect(screen.getByLabelText('Ler')).toBeTruthy();

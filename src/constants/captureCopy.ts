@@ -17,7 +17,7 @@ export const captureCopy = {
   entry: {
     search: 'Nome ou código de barras',
     clear: 'Limpar busca',
-    manual: 'Adicionar sem código',
+    manual: 'Adicionar manualmente',
     history: 'Do histórico',
     list: 'Da minha lista',
     addTerm: (term: string) => `Adicionar "${term}"`,

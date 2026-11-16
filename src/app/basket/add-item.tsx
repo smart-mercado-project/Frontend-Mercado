@@ -197,7 +197,7 @@ function identityMatches(sku: CatalogSku, values: CartItemValues): boolean {
  * One screen for every way into the basket, in two parts that each do one
  * thing. The dark part is for looking: the camera, read with Ler. The beige
  * card is for typing or choosing: the search at its head, then, one at a time,
- * the ways in (Adicionar sem código, Do histórico, Da minha lista), the
+ * the ways in (Adicionar manualmente, Do histórico, Da minha lista), the
  * results ending in Adicionar "<termo>", or the form. Every line in the card
  * is the same row, so it reads as one list whatever it holds.
  *

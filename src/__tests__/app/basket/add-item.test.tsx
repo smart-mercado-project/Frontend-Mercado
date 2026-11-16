@@ -203,7 +203,7 @@ describe('AddCartItemScreen product history', () => {
     await waitFor(() =>
       expect(screen.queryByLabelText('Do histórico')).toBeNull(),
     );
-    expect(screen.getByLabelText('Adicionar sem código')).toBeTruthy();
+    expect(screen.getByLabelText('Adicionar manualmente')).toBeTruthy();
   });
 
   it('keeps Do histórico while the history fails to load', async () => {
