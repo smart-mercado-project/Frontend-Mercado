@@ -80,6 +80,11 @@ type BarcodeScannerViewProps = {
   busy?: boolean;
   /** `label` frames the shelf label of the product on screen. */
   mode?: CaptureMode;
+  /**
+   * What the last tap on Ler found wrong ("Nenhum código de barras no
+   * quadro..."). It is about the camera, so it is said over the camera.
+   */
+  message?: string | null;
 };
 
 /**
@@ -119,6 +124,7 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
   onManualEntry,
   busy = false,
   mode = 'barcode',
+  message = null,
 }: BarcodeScannerViewProps) {
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
@@ -318,10 +324,16 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
           </View>
         ) : null}
 
-        {busy || labelMode ? (
-          <View pointerEvents="none" style={styles.hintBar}>
+        {busy || message || labelMode ? (
+          <View
+            accessibilityLiveRegion="polite"
+            pointerEvents="none"
+            style={styles.hintBar}
+          >
             <Text style={styles.hint}>
-              {busy ? captureCopy.camera.reading : captureCopy.camera.labelHint}
+              {busy
+                ? captureCopy.camera.reading
+                : (message ?? captureCopy.camera.labelHint)}
             </Text>
           </View>
         ) : null}

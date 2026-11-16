@@ -44,9 +44,6 @@ export const captureCopy = {
 
   search: {
     searching: 'Buscando...',
-    emptyTitle: 'Nenhum produto encontrado',
-    emptyBody: 'Preencha os dados para adicionar.',
-    idle: 'Escaneie ou busque um produto',
     failed: 'Não foi possível buscar. Tente novamente.',
   },
 

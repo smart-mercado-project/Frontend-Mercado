@@ -14,13 +14,16 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
-import SearchIcon from '@assets/svg/basket/search.svg';
+import ChevronIcon from '@assets/svg/basket/chevron-right.svg';
+import HistoryIcon from '@assets/svg/basket/history.svg';
+import ListTodoIcon from '@assets/svg/basket/list-todo.svg';
+import PenLineIcon from '@assets/svg/basket/pen-line.svg';
+import PlusIcon from '@assets/svg/basket/plus-on-light.svg';
 import {
   BarcodeScannerView,
   CaptureDock,
   CartItemForm,
   EMPTY_DRAFT,
-  EntryField,
   EntryHeader,
   ItemAddedSheet,
   ProductHistorySheet,
@@ -35,6 +38,8 @@ import {
   type ScannedBarcode,
 } from '@/components/ui/basket';
 import { ChecklistSheet } from '@/components/ui/basket/ChecklistSheet';
+import { EntryOptionRow } from '@/components/ui/basket/EntryOptionRow';
+import { EntrySearchField } from '@/components/ui/basket/EntrySearchField';
 import { LabelPrompt } from '@/components/ui/basket/LabelPrompt';
 import { ListTarget } from '@/components/ui/basket/ListTarget';
 import { LabelReadingPanel } from '@/components/ui/basket/LabelReadingPanel';
@@ -46,6 +51,7 @@ import {
 } from '@/hooks/useLabelReading';
 import { discardPhoto } from '@/services/device/capturedPhoto';
 import { captureCopy } from '@/constants/captureCopy';
+import { useItemHistory } from '@/hooks/useItemHistory';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
 import { useProduceRecognitionSupport } from '@/hooks/useProduceRecognitionSupport';
@@ -81,7 +87,7 @@ import {
   type ShoppingSession,
 } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
-import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
+import { radii, spacing, typography } from '@/theme/tokens';
 import {
   entryMethodFor,
   priceSourceFor,
@@ -114,6 +120,7 @@ const {
   search: SEARCH,
   add: ADD,
   camera: CAMERA,
+  entry: ENTRY,
 } = captureCopy;
 
 /** How much of the screen's bottom the capture dock covers, above the inset. */
@@ -184,14 +191,15 @@ function identityMatches(sku: CatalogSku, values: CartItemValues): boolean {
 }
 
 /**
- * One screen for every way into the basket.
+ * One screen for every way into the basket, in two parts that each do one
+ * thing. The dark part is for looking: the camera, read with Ler. The beige
+ * card is for typing or choosing: the search at its head, then, one at a time,
+ * the ways in (Adicionar sem código, Do histórico, Da minha lista), the
+ * results ending in Adicionar "<termo>", or the form. Every line in the card
+ * is the same row, so it reads as one list whatever it holds.
  *
- * Reading a barcode, searching by name, picking from what was bought before
- * and typing a product from scratch used to be four surfaces in a row, and
- * the only way to reach the form was through the camera. They now live
- * together: the camera on top, one field under it, and the form a tap away in
- * the same place. A product that resolves rises as a card over the capture,
- * so adding one and reading the next costs no navigation at all.
+ * A product that resolves rises as a card over the capture, so adding one and
+ * reading the next costs no navigation at all.
  */
 export default function AddCartItemScreen() {
   const router = useRouter();
@@ -213,6 +221,8 @@ export default function AddCartItemScreen() {
   const [results, setResults] = useState<CatalogSku[]>([]);
   const [searched, setSearched] = useState(false);
   const [searching, setSearching] = useState(false);
+  /** The term behind the results on screen; the field may differ by now. */
+  const [searchedTerm, setSearchedTerm] = useState('');
 
   const [quickAdd, setQuickAdd] = useState<QuickAddProduct | null>(null);
   const [pending, setPending] = useState<PendingLine | null>(null);
@@ -279,6 +289,8 @@ export default function AddCartItemScreen() {
   const [shooting, setShooting] = useState(false);
   const keyboardVisible = useKeyboardVisible();
   const insets = useSafeAreaInsets();
+  // The same query the history sheet opens with, so both share one cache.
+  const history = useItemHistory('', true);
 
   useEffect(() => {
     let active = true;
@@ -495,6 +507,7 @@ export default function AddCartItemScreen() {
     }
 
     setSearching(true);
+    setSearchedTerm(term);
     setErrorMessage(undefined);
 
     try {
@@ -1092,7 +1105,18 @@ export default function AddCartItemScreen() {
     setQuery('');
     setResults([]);
     setSearched(false);
+    setSearchedTerm('');
   };
+
+  /** An emptied field is a search given up: the card goes back to the ways in. */
+  const changeQuery = (text: string) => {
+    if (text.trim()) setQuery(text);
+    else clearSearch();
+  };
+
+  /** What was searched becomes the name, so it is never typed twice. */
+  const addSearchedTerm = () =>
+    openDetails({ ...EMPTY_DRAFT, name: searchedTerm }, null, null, 'manual');
 
   const addQuickly = async (values: {
     priceAmount: string;
@@ -1234,6 +1258,29 @@ export default function AddCartItemScreen() {
     }
   };
 
+  /** What the card shows: one thing at a time, under one header. */
+  const cardView: 'form' | 'searching' | 'results' | 'empty' | 'options' =
+    manualOpen
+      ? 'form'
+      : searching
+        ? 'searching'
+        : results.length > 0
+          ? 'results'
+          : searched
+            ? 'empty'
+            : 'options';
+  // A way in shows only when it leads somewhere. The history row goes only
+  // once the history came back empty: loading, or failing, it stays, and its
+  // sheet says the rest.
+  const showHistory = !(history.isSuccess && history.items.length === 0);
+  const showList = checklist.length > 0;
+  /** The form is titled by the way that opened it; a code is never shown. */
+  const formTitle =
+    entryPath === 'manual' ? ENTRY.manualTitle : ENTRY.detailsTitle;
+  // What a tap on Ler found wrong belongs to the camera; a code the catalog
+  // does not know opens the form, which says so itself.
+  const cameraNotice = notice && notice !== LOOKUP.notFound ? notice : null;
+
   // The controls step aside for whatever rises from the bottom, and for the
   // keyboard; the label mode itself always keeps its shutter. Without label
   // reading (iOS, Expo Go, the web) Ler still reads barcodes.
@@ -1257,89 +1304,51 @@ export default function AddCartItemScreen() {
         overScrollMode="never"
         showsVerticalScrollIndicator={false}
       >
-        <View>
-          <BarcodeScannerView
-            busy={
-              busy ||
-              label.state.status === 'processing' ||
-              label.state.status === 'reading'
-            }
-            mode={framing ? 'label' : 'barcode'}
-            onManualEntry={handleManualEntry}
-            ref={scannerRef}
-          />
-
-          <View style={styles.controls}>
-            <View style={styles.searchRow}>
-              <View style={styles.searchField}>
-                <EntryField
-                  accessibilityLabel="Nome ou código de barras"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  label="Nome ou código de barras"
-                  onChangeText={setQuery}
-                  onSubmitEditing={() => void runSearch()}
-                  placeholder="Arroz, ou 7891234567895"
-                  returnKeyType="search"
-                  tone="inverse"
-                  value={query}
-                />
-              </View>
-              <Pressable
-                accessibilityLabel="Buscar"
-                accessibilityRole="button"
-                onPress={() => void runSearch()}
-                style={({ pressed }) => [
-                  styles.searchAction,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <SearchIcon />
-              </Pressable>
-            </View>
-
-            <View style={styles.chips}>
-              <Chip
-                label={captureCopy.entry.manual}
-                onPress={() => openDetails(EMPTY_DRAFT, null, null, 'manual')}
-                selected={manualOpen}
-              />
-              <Chip label="Do histórico" onPress={() => setHistoryOpen(true)} />
-              <Chip
-                label="Da minha lista"
-                onPress={() =>
-                  // With a list behind the purchase, its items are the
-                  // choice; without one, the saved lists are.
-                  checklist.length > 0
-                    ? setChecklistOpen(true)
-                    : router.push('/lists')
-                }
-              />
-            </View>
-            {__DEV__ && !support.available ? (
-              <Text style={styles.devHint}>
-                {`Leitura de etiqueta indisponível neste ambiente (${support.reason}).`}
-              </Text>
-            ) : null}
-            {__DEV__ && support.available && !recognition.ready ? (
-              <Text style={styles.devHint}>
-                {recognition.support.available
-                  ? 'Reconhecimento de hortifrúti: modelo ainda não carregado.'
-                  : `Reconhecimento de hortifrúti indisponível (${recognition.support.reason}).`}
-              </Text>
-            ) : null}
-          </View>
-        </View>
+        <BarcodeScannerView
+          busy={
+            busy ||
+            label.state.status === 'processing' ||
+            label.state.status === 'reading'
+          }
+          message={cameraNotice}
+          mode={framing ? 'label' : 'barcode'}
+          onManualEntry={handleManualEntry}
+          ref={scannerRef}
+        />
 
         <View
           style={[
-            styles.results,
+            styles.card,
             {
               paddingBottom:
                 spacing['3xl'] + insets.bottom + (dockVisible ? DOCK_ROOM : 0),
             },
           ]}
         >
+          {cardView === 'form' ? (
+            <Pressable
+              accessibilityLabel={`${ENTRY.back}. ${formTitle}`}
+              accessibilityRole="button"
+              onPress={() => setManualOpen(false)}
+              style={({ pressed }) => [
+                styles.formHeader,
+                pressed && styles.pressed,
+              ]}
+            >
+              <View style={styles.backChevron}>
+                <ChevronIcon height={18} width={18} />
+              </View>
+              <Text style={styles.formTitle}>{formTitle}</Text>
+            </Pressable>
+          ) : (
+            <EntrySearchField
+              onChangeText={changeQuery}
+              onClear={clearSearch}
+              onSubmit={() => void runSearch()}
+              value={query}
+            />
+          )}
+
           {listTargetId &&
           checklist.some((item) => item.id === listTargetId) ? (
             <ListTarget
@@ -1349,19 +1358,6 @@ export default function AddCartItemScreen() {
               onClear={() => setListTargetId(undefined)}
             />
           ) : null}
-          {notice === LOOKUP.notFound ? (
-            <LabelPrompt
-              onReadLabel={
-                support.available && !labelActive
-                  ? () => readLabelFor({ barcode: scannedCode ?? undefined })
-                  : undefined
-              }
-            />
-          ) : notice ? (
-            <View style={styles.notice}>
-              <Text style={styles.noticeText}>{notice}</Text>
-            </View>
-          ) : null}
 
           {errorMessage ? (
             <Text accessibilityRole="alert" style={styles.error}>
@@ -1369,8 +1365,31 @@ export default function AddCartItemScreen() {
             </Text>
           ) : null}
 
-          {manualOpen ? (
+          {__DEV__ && !support.available ? (
+            <Text style={styles.devHint}>
+              {`Leitura de etiqueta indisponível neste ambiente (${support.reason}).`}
+            </Text>
+          ) : null}
+          {__DEV__ && support.available && !recognition.ready ? (
+            <Text style={styles.devHint}>
+              {recognition.support.available
+                ? 'Reconhecimento de hortifrúti: modelo ainda não carregado.'
+                : `Reconhecimento de hortifrúti indisponível (${recognition.support.reason}).`}
+            </Text>
+          ) : null}
+
+          {cardView === 'form' ? (
             <>
+              {notice === LOOKUP.notFound ? (
+                <LabelPrompt
+                  onReadLabel={
+                    support.available && !labelActive
+                      ? () =>
+                          readLabelFor({ barcode: scannedCode ?? undefined })
+                      : undefined
+                  }
+                />
+              ) : null}
               {reading ? (
                 <LabelReadingPanel
                   onSelectPrice={(amount) => {
@@ -1390,68 +1409,65 @@ export default function AddCartItemScreen() {
                 submitting={busy}
                 units={units}
               />
-              <Pressable
-                accessibilityLabel="Voltar para a busca"
-                accessibilityRole="button"
-                onPress={() => setManualOpen(false)}
-                style={styles.backToSearch}
-              >
-                <Text style={styles.backToSearchLabel}>
-                  Voltar para a busca
-                </Text>
-              </Pressable>
             </>
-          ) : searching ? (
+          ) : cardView === 'searching' ? (
             <View style={styles.status}>
               <ActivityIndicator color={colors.brand.secondary} />
               <Text style={styles.statusText}>{SEARCH.searching}</Text>
             </View>
-          ) : results.length > 0 ? (
-            <>
-              <Text style={styles.eyebrow}>
-                {results.length}{' '}
-                {results.length === 1 ? 'resultado' : 'resultados'}
-              </Text>
-              {results.map((found) => (
-                <Pressable
+          ) : cardView === 'results' || cardView === 'empty' ? (
+            <View>
+              {cardView === 'empty' ? (
+                <Text style={styles.emptyText}>
+                  {ENTRY.noResults(searchedTerm)}
+                </Text>
+              ) : null}
+              {results.map((found, index) => (
+                <EntryOptionRow
                   accessibilityLabel={`Adicionar ${found.name}`}
-                  accessibilityRole="button"
+                  detail={[
+                    found.brand,
+                    found.variant,
+                    describePackage(found.packageContent, units),
+                  ]
+                    .filter(Boolean)
+                    .join(' • ')}
+                  divider={index > 0}
                   key={found.id}
                   onPress={() => offerSku(found, null, 'catalogSearch')}
-                  style={({ pressed }) => [
-                    styles.result,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={styles.resultName}>{found.name}</Text>
-                  <Text style={styles.resultDetails}>
-                    {[
-                      found.brand,
-                      found.variant,
-                      describePackage(found.packageContent, units),
-                    ]
-                      .filter(Boolean)
-                      .join(' • ')}
-                  </Text>
-                </Pressable>
+                  title={found.name}
+                />
               ))}
-            </>
-          ) : searched ? (
-            <View style={styles.status}>
-              <Text style={styles.emptyTitle}>{SEARCH.emptyTitle}</Text>
-              <Text style={styles.statusText}>{SEARCH.emptyBody}</Text>
-              <Pressable
-                accessibilityLabel="Preencher manualmente"
-                accessibilityRole="button"
-                onPress={() => openDetails(EMPTY_DRAFT, null, null, 'manual')}
-                style={styles.ghost}
-              >
-                <Text style={styles.ghostLabel}>Preencher manualmente</Text>
-              </Pressable>
+              <EntryOptionRow
+                divider={results.length > 0}
+                icon={<PlusIcon />}
+                onPress={addSearchedTerm}
+                title={ENTRY.addTerm(searchedTerm)}
+              />
             </View>
           ) : (
-            <View style={styles.status}>
-              <Text style={styles.emptyTitle}>{SEARCH.idle}</Text>
+            <View>
+              <EntryOptionRow
+                icon={<PenLineIcon />}
+                onPress={() => openDetails(EMPTY_DRAFT, null, null, 'manual')}
+                title={ENTRY.manual}
+              />
+              {showHistory ? (
+                <EntryOptionRow
+                  divider
+                  icon={<HistoryIcon />}
+                  onPress={() => setHistoryOpen(true)}
+                  title={ENTRY.history}
+                />
+              ) : null}
+              {showList ? (
+                <EntryOptionRow
+                  divider
+                  icon={<ListTodoIcon />}
+                  onPress={() => setChecklistOpen(true)}
+                  title={ENTRY.list}
+                />
+              ) : null}
             </View>
           )}
         </View>
@@ -1564,85 +1580,12 @@ export default function AddCartItemScreen() {
   );
 }
 
-type ChipProps = {
-  label: string;
-  selected?: boolean;
-  onPress: () => void;
-};
-
-function Chip({ label, selected = false, onPress }: ChipProps) {
-  return (
-    <Pressable
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.chip,
-        selected && styles.chipSelected,
-        pressed && styles.pressed,
-      ]}
-    >
-      <Text style={[styles.chipLabel, selected && styles.chipLabelSelected]}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.surface.inverse, flex: 1 },
   content: { flexGrow: 1 },
-  // The scanner's band runs edge to edge, right under the header; the
-  // search and the chips keep the screen's margin.
-  controls: { paddingHorizontal: spacing.lg },
-  searchRow: {
-    alignItems: 'flex-end',
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-  searchField: { flex: 1 },
-  searchAction: {
-    alignItems: 'center',
-    backgroundColor: colors.gold.action,
-    borderRadius: radii.md,
-    height: 48,
-    justifyContent: 'center',
-    width: 48,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    paddingBottom: spacing.lg,
-    paddingTop: spacing.md,
-  },
-  chip: {
-    alignItems: 'center',
-    backgroundColor: colors.inverse.raised,
-    borderColor: colors.border.inverse,
-    borderRadius: radii.pill,
-    borderWidth: borderWidths.thin,
-    flexDirection: 'row',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  chipSelected: {
-    backgroundColor: colors.gold.action,
-    borderColor: colors.gold.action,
-  },
-  chipLabel: {
-    color: colors.text.inverse,
-    fontFamily: typography.family.display,
-    fontSize: typography.size.caption,
-    fontWeight: typography.weight.bold,
-  },
-  chipLabelSelected: { color: colors.text.primary },
   // Grows to the bottom of the screen; the room the dock takes over it, when
   // shown, stays inside its own colour.
-  results: {
+  card: {
     backgroundColor: colors.surface.canvas,
     borderTopLeftRadius: radii.xl,
     borderTopRightRadius: radii.xl,
@@ -1651,32 +1594,28 @@ const styles = StyleSheet.create({
     minHeight: 280,
     padding: spacing.lg,
   },
-  eyebrow: {
-    color: colors.text.label,
-    fontFamily: typography.family.display,
-    fontSize: typography.size.label,
-    fontWeight: typography.weight.heavy,
-    letterSpacing: typography.letterSpacing.caps,
-    textTransform: 'uppercase',
+  // The form's head, where the search was: the way that opened it, and the
+  // way back.
+  formHeader: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    gap: spacing.xs,
+    minHeight: 48,
+    paddingRight: spacing.md,
   },
-  result: {
-    backgroundColor: colors.surface.raised,
-    borderColor: colors.border.subtle,
-    borderRadius: radii.lg,
-    borderWidth: borderWidths.thin,
-    gap: 2,
-    padding: spacing.md,
-  },
-  resultName: {
+  backChevron: { transform: [{ rotate: '180deg' }] },
+  formTitle: {
     color: colors.text.primary,
     fontFamily: typography.family.display,
-    fontSize: typography.size.bodySmall,
+    fontSize: typography.size.subtitle,
     fontWeight: typography.weight.heavy,
   },
-  resultDetails: {
+  emptyText: {
     color: colors.text.subtle,
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
+    paddingBottom: spacing.xs,
   },
   status: {
     alignItems: 'center',
@@ -1690,38 +1629,6 @@ const styles = StyleSheet.create({
     lineHeight: typography.lineHeight.meta,
     maxWidth: 260,
     textAlign: 'center',
-  },
-  emptyTitle: {
-    color: colors.text.primary,
-    fontFamily: typography.family.display,
-    fontSize: typography.size.subtitle,
-    fontWeight: typography.weight.heavy,
-  },
-  ghost: {
-    backgroundColor: colors.surface.raised,
-    borderColor: colors.border.field,
-    borderRadius: radii.md,
-    borderWidth: borderWidths.thin,
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
-  ghostLabel: {
-    color: colors.text.primary,
-    fontFamily: typography.family.display,
-    fontSize: typography.size.caption,
-    fontWeight: typography.weight.bold,
-  },
-  notice: {
-    backgroundColor: colors.statusSurface.warning,
-    borderRadius: radii.md,
-    padding: spacing.md,
-  },
-  noticeText: {
-    color: colors.status.warning,
-    fontFamily: typography.family.body,
-    fontSize: typography.size.caption,
-    lineHeight: typography.lineHeight.meta,
   },
   error: {
     color: colors.status.danger,
@@ -1763,19 +1670,10 @@ const styles = StyleSheet.create({
     fontWeight: typography.weight.bold,
     textDecorationLine: 'underline',
   },
-  backToSearch: { alignSelf: 'center', paddingVertical: spacing.sm },
   devHint: {
-    color: colors.text.inverseMuted,
+    color: colors.text.subtle,
     fontFamily: typography.family.body,
     fontSize: typography.size.micro,
-    paddingBottom: spacing.md,
-  },
-  backToSearchLabel: {
-    color: colors.text.label,
-    fontFamily: typography.family.display,
-    fontSize: typography.size.caption,
-    fontWeight: typography.weight.bold,
-    textDecorationLine: 'underline',
   },
   pressed: { opacity: 0.85 },
 });

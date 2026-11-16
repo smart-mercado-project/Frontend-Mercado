@@ -28,7 +28,13 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
   const { Text } = jest.requireActual('react-native');
 
   return {
-    BarcodeScannerView: ({ ref }: { ref?: unknown }) => {
+    BarcodeScannerView: ({
+      ref,
+      message,
+    }: {
+      ref?: unknown;
+      message?: string | null;
+    }) => {
       useImperativeHandle(ref, () => ({
         // Produce and signs carry no product code.
         listenForCode: async () => undefined,
@@ -39,7 +45,12 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
         }),
       }));
 
-      return <Text>camera</Text>;
+      return (
+        <>
+          <Text>camera</Text>
+          {message ? <Text>{message}</Text> : null}
+        </>
+      );
     },
   };
 });

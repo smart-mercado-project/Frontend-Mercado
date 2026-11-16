@@ -256,5 +256,20 @@ describe('BarcodeScannerView', () => {
 
       expect(screen.getByText('Lendo...')).toBeTruthy();
     });
+
+    it('says over the picture what the last tap found wrong', async () => {
+      await renderScanner({ message: 'Nenhum código de barras no quadro.' });
+
+      expect(
+        screen.getByText('Nenhum código de barras no quadro.'),
+      ).toBeTruthy();
+    });
+
+    it('lets the reading take the place of the last message', async () => {
+      await renderScanner({ busy: true, message: 'Não foi possível ler.' });
+
+      expect(screen.getByText('Lendo...')).toBeTruthy();
+      expect(screen.queryByText('Não foi possível ler.')).toBeNull();
+    });
   });
 });

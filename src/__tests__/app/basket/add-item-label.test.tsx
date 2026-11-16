@@ -36,7 +36,15 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
   const { Text } = jest.requireActual('react-native');
 
   return {
-    BarcodeScannerView: ({ ref, mode }: { ref?: unknown; mode?: string }) => {
+    BarcodeScannerView: ({
+      ref,
+      mode,
+      message,
+    }: {
+      ref?: unknown;
+      mode?: string;
+      message?: string | null;
+    }) => {
       useImperativeHandle(ref, () => ({
         takeLabelPhoto: async () => {
           if (mockPhotoFails) throw new Error('No photo');
@@ -56,7 +64,13 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
         },
       }));
 
-      return <Text>{mode === 'label' ? 'camera de etiqueta' : 'camera'}</Text>;
+      // The camera says what the last tap on Ler found wrong over itself.
+      return (
+        <>
+          <Text>{mode === 'label' ? 'camera de etiqueta' : 'camera'}</Text>
+          {message ? <Text>{message}</Text> : null}
+        </>
+      );
     },
   };
 });
@@ -195,6 +209,15 @@ beforeEach(() => {
   } as unknown as Awaited<ReturnType<typeof addCartItem>>);
 });
 
+describe('AddCartItemScreen ways in', () => {
+  it('leaves Da minha lista out of a purchase with no list', async () => {
+    await renderScreen();
+
+    await screen.findByLabelText('Adicionar sem código');
+    expect(screen.queryByLabelText('Da minha lista')).toBeNull();
+  });
+});
+
 describe('AddCartItemScreen without label reading (Expo Go, web)', () => {
   it('reads only codes with Ler and keeps every other way in', async () => {
     mockSupport.mockReturnValue({ available: false, reason: 'expo-go' });
@@ -208,7 +231,6 @@ describe('AddCartItemScreen without label reading (Expo Go, web)', () => {
     expect(mockLookUpBarcode).toHaveBeenCalledWith('7896089012019');
     expect(mockPrepare).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Nome ou código de barras')).toBeTruthy();
-    expect(screen.getByLabelText('Do histórico')).toBeTruthy();
     expect(screen.getByLabelText('Adicionar sem código')).toBeTruthy();
     expect(
       screen.getByText(/indisponível neste ambiente \(expo-go\)/),
@@ -387,7 +409,11 @@ describe('AddCartItemScreen reading a shelf label', () => {
       screen.getByLabelText('Nome ou código de barras'),
       'açúcar',
     );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
     await fireEvent.press(
       await screen.findByLabelText('Adicionar Açúcar refinado'),
     );
@@ -855,6 +881,12 @@ describe('AddCartItemScreen with the list the purchase started from', () => {
     );
     await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
   }
+
+  it('offers Da minha lista with a list behind the purchase', async () => {
+    await renderScreen();
+
+    expect(await screen.findByLabelText('Da minha lista')).toBeTruthy();
+  });
 
   it('joins a scanned product to the item it is planned as, unasked', async () => {
     await renderScreen();

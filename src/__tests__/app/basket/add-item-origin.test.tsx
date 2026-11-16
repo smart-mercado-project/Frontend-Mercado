@@ -205,7 +205,11 @@ describe('AddCartItemScreen records how each line was entered', () => {
       screen.getByLabelText('Nome ou código de barras'),
       '7896089012019',
     );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
     await confirmQuickAdd();
 
     expect((await addedLine()).entryMethod).toBe('BARCODE');
@@ -219,7 +223,11 @@ describe('AddCartItemScreen records how each line was entered', () => {
       screen.getByLabelText('Nome ou código de barras'),
       'café',
     );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
     await fireEvent.press(
       await screen.findByLabelText('Adicionar Café torrado e moído'),
     );
@@ -291,7 +299,11 @@ describe('AddCartItemScreen records how each line was entered', () => {
       screen.getByLabelText('Nome ou código de barras'),
       'café',
     );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
     await fireEvent.press(
       await screen.findByLabelText('Adicionar Café torrado e moído'),
     );
@@ -313,7 +325,11 @@ describe('AddCartItemScreen records how each line was entered', () => {
       screen.getByLabelText('Nome ou código de barras'),
       'café',
     );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
     await fireEvent.press(
       await screen.findByLabelText('Adicionar Café torrado e moído'),
     );
@@ -338,7 +354,11 @@ describe('AddCartItemScreen records how each line was entered', () => {
       screen.getByLabelText('Nome ou código de barras'),
       'café',
     );
-    await fireEvent.press(screen.getByLabelText('Buscar'));
+    // The keyboard's search key runs the search.
+    await fireEvent(
+      screen.getByLabelText('Nome ou código de barras'),
+      'submitEditing',
+    );
     await fireEvent.press(
       await screen.findByLabelText('Adicionar Café torrado e moído'),
     );
@@ -357,6 +377,95 @@ describe('AddCartItemScreen records how each line was entered', () => {
 
     expect(line.skuId).toBeUndefined();
     expect(line.entryMethod).toBe('MANUAL');
+  });
+});
+
+describe('AddCartItemScreen card of ways in', () => {
+  async function search(term: string) {
+    const field = screen.getByLabelText('Nome ou código de barras');
+
+    await fireEvent.changeText(field, term);
+    await fireEvent(field, 'submitEditing');
+  }
+
+  it('turns a search with no result into the form, named as searched', async () => {
+    mockSearchSkus.mockResolvedValue([]);
+
+    await renderScreen();
+    await search('feijão');
+
+    expect(
+      await screen.findByText('Nada encontrado para "feijão"'),
+    ).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Adicionar "feijão"'));
+
+    expect(
+      (await screen.findByLabelText('Nome do produto *')).props.value,
+    ).toBe('feijão');
+
+    await fireEvent.changeText(
+      screen.getByLabelText('Preço por embalagem (R$) *'),
+      '8,90',
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
+
+    expect(await addedLine()).toMatchObject({
+      name: 'feijão',
+      entryMethod: 'MANUAL',
+    });
+  });
+
+  it('offers to add the term after the results too', async () => {
+    mockSearchSkus.mockResolvedValue([coffee]);
+
+    await renderScreen();
+    await search('café');
+
+    expect(
+      await screen.findByLabelText('Adicionar Café torrado e moído'),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Adicionar "café"')).toBeTruthy();
+  });
+
+  it('goes back from the form to the results it came from', async () => {
+    mockSearchSkus.mockResolvedValue([coffee]);
+
+    await renderScreen();
+    await search('café');
+    await fireEvent.press(await screen.findByLabelText('Adicionar "café"'));
+    await fireEvent.press(screen.getByLabelText('Voltar. Sem código'));
+
+    expect(
+      screen.getByLabelText('Adicionar Café torrado e moído'),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Nome ou código de barras').props.value).toBe(
+      'café',
+    );
+  });
+
+  it('goes back to the ways in once the search is emptied', async () => {
+    mockSearchSkus.mockResolvedValue([coffee]);
+
+    await renderScreen();
+    await search('café');
+    await screen.findByLabelText('Adicionar Café torrado e moído');
+    await fireEvent.press(screen.getByLabelText('Limpar busca'));
+
+    expect(
+      screen.queryByLabelText('Adicionar Café torrado e moído'),
+    ).toBeNull();
+    expect(screen.getByLabelText('Adicionar sem código')).toBeTruthy();
+  });
+
+  it('never shows the code of a product it does not know', async () => {
+    mockLookUpBarcode.mockResolvedValue(null);
+
+    await renderScreen();
+    await scan('7896089012019');
+
+    expect(await screen.findByLabelText('Voltar. Sem código')).toBeTruthy();
+    expect(screen.queryByText(/7896089012019/)).toBeNull();
   });
 });
 

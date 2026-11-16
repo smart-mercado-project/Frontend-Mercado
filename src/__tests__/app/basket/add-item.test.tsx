@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -192,5 +193,27 @@ describe('AddCartItemScreen product history', () => {
 
     expect(mockAddCartItem).not.toHaveBeenCalled();
     expect(screen.getByText(/Confirme o preço da prateleira/)).toBeTruthy();
+  });
+
+  it('leaves Do histórico out when nothing was bought before', async () => {
+    mockListItemHistory.mockResolvedValue([]);
+
+    await render(<AddCartItemScreen />, { wrapper: createWrapper() });
+
+    await waitFor(() =>
+      expect(screen.queryByLabelText('Do histórico')).toBeNull(),
+    );
+    expect(screen.getByLabelText('Adicionar sem código')).toBeTruthy();
+  });
+
+  it('keeps Do histórico while the history fails to load', async () => {
+    mockListItemHistory.mockRejectedValue(new Error('offline'));
+
+    await render(<AddCartItemScreen />, { wrapper: createWrapper() });
+
+    await waitFor(() => expect(mockListItemHistory).toHaveBeenCalled());
+    // Lets the rejection land before looking.
+    await act(async () => {});
+    expect(screen.getByLabelText('Do histórico')).toBeTruthy();
   });
 });
