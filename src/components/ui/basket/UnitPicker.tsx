@@ -15,6 +15,9 @@ const UNIT_NAMES: Record<string, string> = {
   ML: 'Mililitros',
   L: 'Litros',
   UNIT: 'Unidades',
+  M: 'Metros',
+  CM: 'Centímetros',
+  WASH: 'Lavagens',
   PACKAGE: 'Pacotes',
 };
 

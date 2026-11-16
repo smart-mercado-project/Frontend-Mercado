@@ -59,6 +59,15 @@ describe('CartItemCard', () => {
     expect(screen.getByText(/27,80 por kg/)).toBeTruthy();
   });
 
+  it('names the comparison unit by its symbol, not its code', async () => {
+    await renderCard({
+      item: { ...item, comparablePrice: { amount: '1.20', unit: 'UNIT' } },
+      units: [...UNITS, { code: 'UNIT', symbol: 'un', dimension: 'COUNT' }],
+    });
+
+    expect(screen.getByText(/1,20 por un$/)).toBeTruthy();
+  });
+
   it('omits the comparable price when the server could not derive one', async () => {
     await renderCard({ item: { ...item, comparablePrice: undefined } });
 

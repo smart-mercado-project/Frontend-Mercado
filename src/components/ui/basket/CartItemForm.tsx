@@ -12,6 +12,7 @@ import type { CatalogSku } from '@/services/domains/catalog';
 import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
 import {
   UNIT_CODES,
+  type MeasurementDimension,
   type MeasurementUnit,
 } from '@/services/domains/referenceData';
 import type { CartItem } from '@/services/domains/shopping';
@@ -35,6 +36,15 @@ import {
   type CartItemInput,
   type CartItemValues,
 } from '@/utils/validation/cartItem.schema';
+
+/** Dimensions a package's contents can be given in, as the server compares them. */
+const CONTENT_DIMENSIONS = new Set<MeasurementDimension>([
+  'MASS',
+  'VOLUME',
+  'COUNT',
+  'LENGTH',
+  'WASH',
+]);
 
 /** Every field as the form holds it, which is all text plus the unit codes. */
 export type CartItemDraft = CartItemInput;
@@ -215,9 +225,10 @@ export function CartItemForm({
   ].filter((word): word is string => Boolean(word));
   const missingLabel = missing.length > 0 ? `Falta ${joinPt(missing)}` : null;
 
-  // Package contents only compare within mass and volume; a count has no rate.
-  const contentUnits = units.filter(
-    (unit) => unit.dimension === 'MASS' || unit.dimension === 'VOLUME',
+  // Contents are what a price is compared by: a weight, a volume, a count, a
+  // length or a number of washes. A package or a serving says nothing of it.
+  const contentUnits = units.filter((unit) =>
+    CONTENT_DIMENSIONS.has(unit.dimension),
   );
   const quantityUnits = units.filter(
     (unit) => unit.dimension !== 'LENGTH' && unit.dimension !== 'SERVING',

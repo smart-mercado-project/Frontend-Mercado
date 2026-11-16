@@ -137,8 +137,17 @@ const DOCK_ROOM = 84;
 const CODE_WINDOW_MS = 800;
 const CODE_ONLY_WINDOW_MS = 2_000;
 
-/** Package contents the form can hold: mass and volume, not counts. */
-const CONTENT_UNITS = new Set(['G', 'KG', 'ML', 'L']);
+/** Package contents the form can hold: what a price is compared by. */
+const CONTENT_UNITS = new Set([
+  'G',
+  'KG',
+  'ML',
+  'L',
+  'UNIT',
+  'M',
+  'CM',
+  'WASH',
+]);
 
 /** The form, filled with what a shelf label said about an unknown product. */
 function draftFromReading(reading: LabelReading): CartItemDraft {

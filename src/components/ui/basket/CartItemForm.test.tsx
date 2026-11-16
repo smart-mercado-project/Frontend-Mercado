@@ -251,6 +251,40 @@ describe('CartItemForm', () => {
     });
   });
 
+  it('takes contents as a count, a length or washes too', async () => {
+    await renderForm({
+      units: [
+        ...UNITS,
+        { code: 'M', symbol: 'm', dimension: 'LENGTH' },
+        { code: 'WASH', symbol: 'lavagem', dimension: 'WASH' },
+      ],
+    });
+
+    await fireEvent.press(
+      screen.getByLabelText('Unidade do conteúdo: não selecionada'),
+    );
+
+    for (const name of ['Gramas', 'Unidades', 'Metros', 'Lavagens']) {
+      expect(screen.getByText(name)).toBeTruthy();
+    }
+    expect(screen.queryByText('Pacotes')).toBeNull();
+  });
+
+  it('rates a pack of eggs per egg', async () => {
+    await renderForm({
+      draft: {
+        ...EMPTY_DRAFT,
+        name: 'Ovos',
+        packageQuantity: '12',
+        packageUnit: 'UNIT',
+      },
+    });
+
+    await typePrice('14,40');
+
+    expect(screen.getByText(/1,20 por un$/)).toBeTruthy();
+  });
+
   describe('shelf comparison', () => {
     it('asks for the price first on an empty form', async () => {
       await renderForm();
