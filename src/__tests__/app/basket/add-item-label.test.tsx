@@ -7,6 +7,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import type { PropsWithChildren } from 'react';
+import { ScrollView } from 'react-native';
 
 import AddCartItemScreen from '@/app/basket/add-item';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
@@ -626,6 +627,24 @@ describe('AddCartItemScreen reading a shelf label', () => {
       name: 'Biscoito Amanteigado Triplo',
       entryMethod: 'SHELF_LABEL',
     });
+  });
+
+  it('scrolls back to the camera when the label is to be read', async () => {
+    const scrollTo = jest.mocked(
+      (ScrollView as unknown as { prototype: { scrollTo: jest.Mock } })
+        .prototype.scrollTo,
+    );
+
+    mockLookUpBarcode.mockResolvedValue(null);
+
+    await renderScreen();
+    await scanCode();
+    // The unknown code opened the form, scrolled up over the camera.
+    await screen.findByLabelText('Ler a etiqueta');
+    scrollTo.mockClear();
+    await fireEvent.press(screen.getByLabelText('Ler a etiqueta'));
+
+    expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: true });
   });
 });
 

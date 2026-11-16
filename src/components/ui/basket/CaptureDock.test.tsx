@@ -47,4 +47,24 @@ describe('CaptureDock', () => {
       paddingBottom: 12 + 24,
     });
   });
+
+  it('takes the shopper back to the camera instead of reading blind', async () => {
+    const onRead = jest.fn();
+    const onShowCamera = jest.fn();
+
+    await render(
+      <CaptureDock
+        cameraAway
+        onCancel={jest.fn()}
+        onRead={onRead}
+        onShowCamera={onShowCamera}
+      />,
+    );
+    await fireEvent.press(screen.getByLabelText('Mostrar a câmera'));
+
+    expect(onShowCamera).toHaveBeenCalledTimes(1);
+    expect(onRead).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Ler')).toBeNull();
+    expect(screen.queryByLabelText('Cancelar')).toBeNull();
+  });
 });

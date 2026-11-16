@@ -8,7 +8,10 @@ import {
   Text,
   View,
 } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import {
+  KeyboardAwareScrollView,
+  type KeyboardAwareScrollViewRef,
+} from 'react-native-keyboard-controller';
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -292,6 +295,30 @@ export default function AddCartItemScreen() {
   // The same query the history sheet opens with, so both share one cache.
   const history = useItemHistory('', true);
 
+  // The whole screen scrolls, camera included; only the dock stays put.
+  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
+  /** Where the card starts in the scroll, right under the camera. */
+  const cardTop = useRef(0);
+  /** How tall the camera's band is, to tell when it has scrolled away. */
+  const bandHeight = useRef(0);
+  /** Less than half the camera is in sight: Ler would read blind. */
+  const [cameraAway, setCameraAway] = useState(false);
+  /**
+   * Counts the times the form was opened. It starts under the camera, out of
+   * sight on most phones, so each opening scrolls it up; a shopper who tapped
+   * and saw nothing change was one of the things the recordings showed.
+   */
+  const [formOpens, setFormOpens] = useState(0);
+
+  const scrollToCard = useCallback(
+    () => scrollRef.current?.scrollTo({ y: cardTop.current, animated: true }),
+    [],
+  );
+  const scrollToCamera = useCallback(
+    () => scrollRef.current?.scrollTo({ y: 0, animated: true }),
+    [],
+  );
+
   useEffect(() => {
     let active = true;
     const cached = queryClient.getQueryData<ShoppingSession | null>(
@@ -421,6 +448,7 @@ export default function AddCartItemScreen() {
     setConfirmation(null);
     formRef.current?.fillIdentity(nextDraft);
     setManualOpen(true);
+    setFormOpens((count) => count + 1);
   };
 
   const offerSku = (found: CatalogSku, code: string | null, path: AddPath) =>
@@ -492,7 +520,22 @@ export default function AddCartItemScreen() {
   const handleManualEntry = useCallback(() => {
     setEntryPath('manual');
     setManualOpen(true);
+    setFormOpens((count) => count + 1);
   }, []);
+
+  useEffect(() => {
+    if (formOpens === 0) return;
+
+    // A frame later, once the form is laid out and the scroll can reach it.
+    const frame = requestAnimationFrame(scrollToCard);
+
+    return () => cancelAnimationFrame(frame);
+  }, [formOpens, scrollToCard]);
+
+  // A label is read through the camera, which the form may have scrolled away.
+  useEffect(() => {
+    if (labelActive) scrollToCamera();
+  }, [labelActive, scrollToCamera]);
 
   /** One field serves both lookups: a usable code goes straight to the scan. */
   const runSearch = async () => {
@@ -1284,9 +1327,10 @@ export default function AddCartItemScreen() {
   // The controls step aside for whatever rises from the bottom, and for the
   // keyboard; the label mode itself always keeps its shutter. Without label
   // reading (iOS, Expo Go, the web) Ler still reads barcodes.
+  // The form no longer hides it: Ler stays in reach while the form is filled.
   const dockVisible =
     !keyboardVisible &&
-    (labelActive || (!manualOpen && quickAdd === null)) &&
+    (labelActive || quickAdd === null) &&
     !historyOpen &&
     addedLabel === null;
 
@@ -1301,22 +1345,43 @@ export default function AddCartItemScreen() {
         bounces={false}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        onScroll={({ nativeEvent }) => {
+          const away =
+            bandHeight.current > 0 &&
+            nativeEvent.contentOffset.y > bandHeight.current / 2;
+
+          // Renders only when the answer changes, not on every frame.
+          setCameraAway((current) => (current === away ? current : away));
+        }}
         overScrollMode="never"
+        ref={scrollRef}
         showsVerticalScrollIndicator={false}
+        testID="add-item-scroll"
       >
-        <BarcodeScannerView
-          busy={
-            busy ||
-            label.state.status === 'processing' ||
-            label.state.status === 'reading'
-          }
-          message={cameraNotice}
-          mode={framing ? 'label' : 'barcode'}
-          onManualEntry={handleManualEntry}
-          ref={scannerRef}
-        />
+        <View
+          onLayout={({ nativeEvent }) => {
+            bandHeight.current = nativeEvent.layout.height;
+          }}
+          testID="camera-band"
+        >
+          <BarcodeScannerView
+            busy={
+              busy ||
+              label.state.status === 'processing' ||
+              label.state.status === 'reading'
+            }
+            message={cameraNotice}
+            mode={framing ? 'label' : 'barcode'}
+            onManualEntry={handleManualEntry}
+            ref={scannerRef}
+          />
+        </View>
 
         <View
+          onLayout={({ nativeEvent }) => {
+            cardTop.current = nativeEvent.layout.y;
+          }}
+          testID="entry-card"
           style={[
             styles.card,
             {
@@ -1344,6 +1409,8 @@ export default function AddCartItemScreen() {
             <EntrySearchField
               onChangeText={changeQuery}
               onClear={clearSearch}
+              // Up to the top, so the results have room above the keyboard.
+              onFocus={scrollToCard}
               onSubmit={() => void runSearch()}
               value={query}
             />
@@ -1503,7 +1570,9 @@ export default function AddCartItemScreen() {
 
         {dockVisible ? (
           <CaptureDock
+            cameraAway={cameraAway}
             onCancel={framing ? label.cancel : undefined}
+            onShowCamera={scrollToCamera}
             onRead={() => void shoot()}
             working={
               shooting ||
@@ -1574,7 +1643,10 @@ export default function AddCartItemScreen() {
           setAddedLabel(null);
           router.push('/basket');
         }}
-        onScanAnother={() => setAddedLabel(null)}
+        onScanAnother={() => {
+          setAddedLabel(null);
+          scrollToCamera();
+        }}
       />
     </SafeAreaView>
   );

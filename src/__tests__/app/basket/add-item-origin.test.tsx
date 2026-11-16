@@ -8,6 +8,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import type { PropsWithChildren } from 'react';
+import { ScrollView } from 'react-native';
 
 import AddCartItemScreen from '@/app/basket/add-item';
 import { lookUpBarcode, searchSkus } from '@/services/domains/catalog';
@@ -466,6 +467,82 @@ describe('AddCartItemScreen card of ways in', () => {
 
     expect(await screen.findByLabelText('Voltar. Sem código')).toBeTruthy();
     expect(screen.queryByText(/7896089012019/)).toBeNull();
+  });
+});
+
+describe('AddCartItemScreen scrolling', () => {
+  const scrollTo = () =>
+    jest.mocked(
+      (ScrollView as unknown as { prototype: { scrollTo: jest.Mock } })
+        .prototype.scrollTo,
+    );
+
+  async function layOut() {
+    await fireEvent(screen.getByTestId('camera-band'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 360 } },
+    });
+    await fireEvent(screen.getByTestId('entry-card'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 360, width: 360, height: 400 } },
+    });
+  }
+
+  async function scrollBy(y: number) {
+    await fireEvent.scroll(screen.getByTestId('add-item-scroll'), {
+      nativeEvent: { contentOffset: { x: 0, y } },
+    });
+  }
+
+  beforeEach(() => scrollTo().mockClear());
+
+  it('scrolls the form into sight as it opens', async () => {
+    await renderScreen();
+    await layOut();
+    await fireEvent.press(screen.getByLabelText('Adicionar sem código'));
+
+    await waitFor(() =>
+      expect(scrollTo()).toHaveBeenCalledWith({ y: 360, animated: true }),
+    );
+  });
+
+  it('keeps Ler in reach while the form is open', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Adicionar sem código'));
+
+    expect(await screen.findByLabelText('Nome do produto *')).toBeTruthy();
+    expect(screen.getByLabelText('Ler')).toBeTruthy();
+  });
+
+  it('turns Ler into a way back to the camera once it scrolls away', async () => {
+    await renderScreen();
+    await layOut();
+    await scrollBy(200);
+
+    await fireEvent.press(screen.getByLabelText('Mostrar a câmera'));
+
+    expect(scrollTo()).toHaveBeenCalledWith({ y: 0, animated: true });
+    // Nothing was read: the tap only brought the camera back.
+    expect(mockLookUpBarcode).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Ler')).toBeNull();
+
+    await scrollBy(0);
+
+    expect(screen.getByLabelText('Ler')).toBeTruthy();
+  });
+
+  it('keeps Ler while most of the camera is in sight', async () => {
+    await renderScreen();
+    await layOut();
+    await scrollBy(120);
+
+    expect(screen.getByLabelText('Ler')).toBeTruthy();
+  });
+
+  it('scrolls the search up when it takes the cursor', async () => {
+    await renderScreen();
+    await layOut();
+    await fireEvent(screen.getByLabelText('Nome ou código de barras'), 'focus');
+
+    expect(scrollTo()).toHaveBeenCalledWith({ y: 360, animated: true });
   });
 });
 
