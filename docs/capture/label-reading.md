@@ -26,7 +26,9 @@ barcode whose centre sits in the box counts, and a label photo is cropped to it.
 a dock at the bottom of the screen, within reach of the thumb, since the camera is at the top. The
 dock holds one button, **Ler**. While the label of a product on screen or of an unknown code is
 framed, the dock adds **Cancelar**, which goes back to that product. The dock keeps one size in every
-state, and steps aside for the quick-add card, the form, the sheets and the keyboard.
+state, and steps aside for the quick-add card, the sheets and the keyboard. It stays while the form is
+open; once the camera scrolls out of sight, its button becomes **Câmera** and only scrolls back to it
+(see [The add screen](add-screen.md)).
 
 One camera serves every state, and switching only changes what is drawn over it: remounting it made
 some phones fail to configure the camera and left the shutter dead. For the same reason the camera's
@@ -201,7 +203,7 @@ the recognition library:
 | A development or release build for Android | On                                    |
 
 When it is off, nothing about label reading is shown and every other way into the basket works as
-before. In development, a line under the add screen's chips says why it is off. To run it, use a
+before. In development, a line under the add screen's search field says why it is off. To run it, use a
 development build ([Android development](../development/android.md)).
 
 ## The price read first
