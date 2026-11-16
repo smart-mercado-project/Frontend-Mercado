@@ -152,16 +152,16 @@ system ("catálogo", "cadastro") stay out.
 
 Every add sends `entryMethod` (how the identity was filled in) and `priceSource` (how the price was):
 
-| Way in                                     | `entryMethod`    | `priceSource`                                      |
-| ------------------------------------------ | ---------------- | -------------------------------------------------- |
-| A known barcode, scanned or typed          | `BARCODE`        | `MANUAL`, or `SHELF_LABEL` after reading its label |
-| A search result                            | `CATALOG_SEARCH` | as above                                           |
-| History                                    | `HISTORY`        | `MANUAL`                                           |
-| A label, with or without a printed barcode | `SHELF_LABEL`    | `SHELF_LABEL`                                      |
-| A produce sign alone                       | `PRODUCE_SIGN`   | `PRODUCE_SIGN`                                     |
-| Produce recognized in the photo            | `PRODUCE_CAMERA` | `PRODUCE_SIGN` with a sign's price, else `MANUAL`  |
-| Typed, including after an unknown barcode  | `MANUAL`         | `MANUAL`                                           |
-| A swap on the comparison screen            | `MANUAL`         | `MANUAL`                                           |
+| Way in                                     | `entryMethod`                                          | `priceSource`                                      |
+| ------------------------------------------ | ------------------------------------------------------ | -------------------------------------------------- |
+| A known barcode, scanned or typed          | `BARCODE`                                              | `MANUAL`, or `SHELF_LABEL` after reading its label |
+| A search result                            | `CATALOG_SEARCH`                                       | as above                                           |
+| History                                    | `HISTORY`                                              | `MANUAL`                                           |
+| A label, with or without a printed barcode | `SHELF_LABEL`                                          | `SHELF_LABEL`                                      |
+| A produce sign alone                       | `PRODUCE_SIGN`                                         | `PRODUCE_SIGN`                                     |
+| Produce recognized in the photo            | `PRODUCE_CAMERA`                                       | `PRODUCE_SIGN` with a sign's price, else `MANUAL`  |
+| Typed, including after an unknown barcode  | `MANUAL`                                               | `MANUAL`                                           |
+| Taken from a comparison                    | As it came in; `MANUAL` if its contents were corrected | As above, by the price taken                       |
 
 `priceSource` is `SHELF_LABEL` (or `PRODUCE_SIGN`) only when the confirmed price is exactly one the
 label or sign gave, compared in whole cents (`src/utils/capture/itemOrigin.ts`). A price the shopper changed is `MANUAL`, which

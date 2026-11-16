@@ -17,13 +17,14 @@ the form opened out of sight below the camera.
 
 The card shows one state at a time (`cardView` in the screen):
 
-| State       | Head                   | Body                                                                      |
-| ----------- | ---------------------- | ------------------------------------------------------------------------- |
-| `options`   | Search                 | The ways in: Adicionar manualmente, Do histórico, Da minha lista          |
-| `searching` | Search                 | "Buscando..."                                                             |
-| `results`   | Search                 | The results, then **Adicionar "\<termo\>"**                               |
-| `empty`     | Search                 | "Nada encontrado para "\<termo\>"", then **Adicionar "\<termo\>"**        |
-| `form`      | The way that opened it | The unknown-code notice and the label reading, if any, then the item form |
+| State        | Head                    | Body                                                                                |
+| ------------ | ----------------------- | ----------------------------------------------------------------------------------- |
+| `options`    | Search                  | The ways in: Adicionar manualmente, Do histórico, Da minha lista, Comparar produtos |
+| `searching`  | Search                  | "Buscando..."                                                                       |
+| `results`    | Search                  | The results, then **Adicionar "\<termo\>"**                                         |
+| `empty`      | Search                  | "Nada encontrado para "\<termo\>"", then **Adicionar "\<termo\>"**                  |
+| `form`       | The way that opened it  | The unknown-code notice and the label reading, if any, then the item form           |
+| `comparison` | "Comparando N" and Sair | The products ranked by measure ([Comparing products](comparison.md))                |
 
 Every line in the card is the same row (`EntryOptionRow`): a way in, a result or Adicionar
 "\<termo\>". What changes is the content, never the shape.
@@ -36,7 +37,7 @@ Every line in the card is the same row (`EntryOptionRow`): a way in, a result or
   the product.
 - **A way in shows only when it leads somewhere.** Do histórico goes once the history comes back
   empty (loading or failing, it stays, and its sheet explains). Da minha lista shows only when the
-  purchase has a list.
+  purchase has a list. Comparar produtos is always there: comparing is what the app is for.
 - **The form's head** names the way that opened it, "Sem código" for a product typed in, "Mais
   detalhes" for one opened from the quick-add card, and is also the way back to where the card was,
   search and results included. A scanned code is never shown to the shopper.
@@ -62,6 +63,9 @@ The form opening scrolls a frame later, once it is laid out. The dock steps asid
 keyboard, the quick-add card and the sheets: Ler stays in reach while the form is filled. Once less
 than half of the camera's band is in sight, Ler would read what nobody is framing, so the button
 becomes **Câmera** and only scrolls back. In sight again, it is Ler.
+
+While comparing, the dock also holds **Levar o 1**, which takes the cheapest product, and the
+quick-add card stays out of sight: what it would show goes into the comparison.
 
 ## The item form
 
