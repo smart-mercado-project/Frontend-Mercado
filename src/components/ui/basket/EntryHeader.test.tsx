@@ -21,4 +21,23 @@ describe('EntryHeader', () => {
       backgroundColor: '#2B0722',
     });
   });
+
+  it('shows the subtitle only when given one', async () => {
+    const { rerender } = await render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <EntryHeader onBack={jest.fn()} subtitle="teste" />
+      </SafeAreaProvider>,
+    );
+
+    expect(screen.getByText('teste')).toBeTruthy();
+
+    await rerender(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <EntryHeader onBack={jest.fn()} />
+      </SafeAreaProvider>,
+    );
+
+    expect(screen.queryByText('teste')).toBeNull();
+    expect(screen.getByText('Adicionar produto')).toBeTruthy();
+  });
 });

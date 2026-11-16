@@ -4,6 +4,9 @@ export const SIGN_UP_MIN_PASSWORD_LENGTH = 12;
 export const SIGN_UP_MAX_PASSWORD_LENGTH = 72;
 
 export const SIGN_UP_CODE_LENGTH = 6;
+/** The API's limits for the emailed code. */
+export const SIGN_UP_CODE_VALIDITY_MINUTES = 10;
+export const SIGN_UP_RESEND_INTERVAL_MS = 30_000;
 
 // Limites provisórios, o Figma não os define.
 export const SIGN_UP_BUDGET_MIN = 50;
@@ -51,6 +54,10 @@ export const signUpAccessSchema = z
     email: emailSchema,
     password: passwordSchema,
     confirmPassword: z.string().min(1, { error: 'Confirme sua senha.' }),
+    /** No account exists without this, so the form refuses to submit. */
+    acceptedTerms: z.boolean().refine((accepted) => accepted, {
+      error: 'Aceite os termos de uso e a política de privacidade.',
+    }),
   })
   .refine((values) => values.password === values.confirmPassword, {
     error: 'As senhas precisam ser idênticas.',

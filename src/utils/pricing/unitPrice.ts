@@ -1,5 +1,7 @@
 /**
- * How each unit relates to the one its dimension is compared in. These are SI
+ * How each unit relates to the one its dimension is compared in: per kilo,
+ * litre, unit, metre or wash, as the server's ComparisonBasis. Packages and
+ * servings have none, since neither says what is inside. These are unit
  * definitions, not product rules, and the API does not expose conversion
  * factors, so they live here.
  *
@@ -12,6 +14,10 @@ const COMPARISON_BASIS: Record<string, { unit: string; perUnit: number }> = {
   KG: { unit: 'kg', perUnit: 1 },
   ML: { unit: 'L', perUnit: 1000 },
   L: { unit: 'L', perUnit: 1 },
+  UNIT: { unit: 'un', perUnit: 1 },
+  M: { unit: 'm', perUnit: 1 },
+  CM: { unit: 'm', perUnit: 100 },
+  WASH: { unit: 'lavagem', perUnit: 1 },
 };
 
 export type UnitPrice = {
@@ -22,11 +28,12 @@ export type UnitPrice = {
 };
 
 /**
- * Price of one kilo or litre, so two package sizes can be ranked on the shelf:
- * 50 g for R$ 2,00 is R$ 40,00/kg while 300 g for R$ 8,00 is R$ 26,67/kg.
+ * Price of one comparison unit, so two package sizes can be ranked on the
+ * shelf: 50 g for R$ 2,00 is R$ 40,00/kg while 300 g for R$ 8,00 is
+ * R$ 26,67/kg; 12 eggs for R$ 14,40 are R$ 1,20 each.
  *
- * Returns null for a unit with no comparison basis, such as a count, and for
- * inputs that cannot produce a rate.
+ * Returns null for a unit with no comparison basis, such as a package, and
+ * for inputs that cannot produce a rate.
  */
 export function getUnitPrice(
   packagePrice: number,

@@ -5,6 +5,8 @@ import {
   type BarcodeType,
 } from 'expo-camera';
 import {
+  memo,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -22,57 +24,67 @@ import {
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import BarcodeIcon from '@assets/svg/basket/barcode.svg';
 import type { CaptureMode } from '@/components/ui/basket/CaptureDock';
 import { captureCopy } from '@/constants/captureCopy';
-import { createBarcodeGate } from '@/utils/capture/barcodeGate';
+import type { PhotoSource } from '@/services/device/capturedPhoto';
+import { stopwatch } from '@/utils/capture/captureTimings';
 import { colors } from '@/theme/colors';
 import type { Rect as FrameRect, Size } from '@/utils/capture/cropRect';
+import { isProductCode } from '@/utils/capture/photoBarcode';
+import { isInReadingArea, readingArea } from '@/utils/capture/readingArea';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 
-/** Symbologies printed on Brazilian grocery packaging. */
+/**
+ * The symbologies of a product's global code on Brazilian grocery packaging.
+ * A store's own codes (Code 128, ITF-14 on cases) name no product.
+ */
 export const SUPPORTED_BARCODE_TYPES: BarcodeType[] = [
   'ean13',
   'ean8',
   'upc_a',
-  'upc_e',
-  'itf14',
-  'code128',
 ];
 
 export type ScannedBarcode = { data: string; type: string };
 
 /**
- * A photo of a label and where the frame was: the frame is the whole preview,
- * so `frame` and `preview` are in the same view points and `cropRect` maps them
+ * A photo of a label and the part of it that is read: `frame` is the reading
+ * box drawn over the preview, in the preview's points, and `cropRect` maps it
  * onto the photo's pixels.
  */
 export type LabelPhoto = {
-  photo: { uri: string; width: number; height: number };
+  /** The photo, upright; `source` is the image in memory or a file. */
+  photo: { source: PhotoSource; width: number; height: number };
   frame: FrameRect;
   preview: Size;
+  /** How long the camera took to take the photo, for the capture timings. */
+  shutterMs?: number;
 };
 
 /** What the screen asks of the camera; the shutter lives with the screen's controls. */
 export type BarcodeScannerHandle = {
-  /** Photographs the label in the frame; rejects when the camera cannot. */
+  /** Photographs what the preview shows; rejects when the camera cannot. */
   takeLabelPhoto: () => Promise<LabelPhoto>;
+  /**
+   * The first product code the camera reads in the reading box within `ms`,
+   * or undefined. Codes are read only while this waits: the shopper's tap on
+   * Ler is what says a code is meant.
+   */
+  listenForCode: (ms: number) => Promise<ScannedBarcode | undefined>;
 };
 
 type BarcodeScannerViewProps = {
   ref?: Ref<BarcodeScannerHandle>;
-  onDetected: (barcode: ScannedBarcode) => void;
   /** Always offered, so a denied camera never blocks basket entry. */
   onManualEntry: () => void;
-  /** Stops scanning while the caller resolves a code or moves to another step. */
-  paused?: boolean;
-  /** Shows progress over the reticle while a lookup is in flight. */
+  /** Shows progress over the reading box while a reading is in flight. */
   busy?: boolean;
-  /**
-   * `label` stops reading barcodes and frames a shelf label for a photo. The
-   * caller offers it only where on-device text recognition exists.
-   */
+  /** `label` frames the shelf label of the product on screen. */
   mode?: CaptureMode;
+  /**
+   * What the last tap on Ler found wrong ("Nenhum código de barras no
+   * quadro..."). It is about the camera, so it is said over the camera.
+   */
+  message?: string | null;
 };
 
 /**
@@ -91,33 +103,61 @@ function isCameraAvailable(): boolean {
   );
 }
 
-export function BarcodeScannerView({
+type Listener = {
+  resolve: (code: ScannedBarcode | undefined) => void;
+  timer: ReturnType<typeof setTimeout>;
+};
+
+/**
+ * The camera, filling the dashed frame, with the reading box at its centre.
+ *
+ * Barcodes are read only while the screen asks (`listenForCode`, after a tap
+ * on Ler), and only a product's global code in the reading box counts. The
+ * camera's barcode reader itself stays on: turning it on and off reconfigures
+ * the camera, which made some phones fail the next photo.
+ *
+ * The camera is memoized: the screen around it re-renders on every step of a
+ * reading, and its barcode events share the JavaScript thread.
+ */
+export const BarcodeScannerView = memo(function BarcodeScannerView({
   ref,
-  onDetected,
   onManualEntry,
-  paused = false,
   busy = false,
   mode = 'barcode',
+  message = null,
 }: BarcodeScannerViewProps) {
   const [permission, requestPermission] = useCameraPermissions();
-  const lastDetectionRef = useRef<string | null>(null);
-  const gateRef = useRef(createBarcodeGate());
   const cameraRef = useRef<CameraView>(null);
   const [preview, setPreview] = useState<Size | null>(null);
+  const previewRef = useRef<Size | null>(null);
+  const listener = useRef<Listener | null>(null);
   const labelMode = mode === 'label';
 
-  // Allow the same code again once the caller resumes scanning on purpose.
-  useEffect(() => {
-    if (!paused) lastDetectionRef.current = null;
-  }, [paused]);
+  const stopListening = useCallback((code?: ScannedBarcode) => {
+    const current = listener.current;
 
-  const scanningEnabled =
-    Boolean(permission?.granted) && !paused && !busy && !labelMode;
+    if (!current) return;
+    listener.current = null;
+    clearTimeout(current.timer);
+    current.resolve(code);
+  }, []);
 
-  // Each time scanning starts or resumes, the shopper gets a moment to aim.
-  useEffect(() => {
-    if (scanningEnabled) gateRef.current.arm();
-  }, [scanningEnabled]);
+  useEffect(() => () => stopListening(), [stopListening]);
+
+  const handleBarcodeScanned = useCallback(
+    (result: BarcodeScanningResult) => {
+      if (!listener.current) return;
+
+      const code = { data: result.data.trim(), type: result.type };
+      const shown = previewRef.current;
+
+      if (!isProductCode(code)) return;
+      if (shown && !isInReadingArea(result, shown)) return;
+
+      stopListening(code);
+    },
+    [stopListening],
+  );
 
   useImperativeHandle(ref, () => ({
     takeLabelPhoto: async () => {
@@ -127,37 +167,42 @@ export function BarcodeScannerView({
 
       // No wait for onCameraReady, which proved unreliable right after the
       // camera changed configuration: a camera that is not running yet
-      // rejects, and the shopper is told to try again. Processing stays on so
-      // the photo comes upright; EXIF and the shutter sound are not needed.
-      const photo = await camera.takePictureAsync({
-        quality: 1,
-        exif: false,
+      // rejects, and the shopper is told to try again. The photo comes back
+      // as the upright image in memory: the camera neither encodes it to JPEG
+      // nor writes it, and the crop reads it without decoding it again. Who
+      // reads it releases it (`discardPhoto`).
+      const shutter = stopwatch();
+      const picture = await camera.takePictureAsync({
+        pictureRef: true,
         shutterSound: false,
       });
 
       return {
-        photo: { uri: photo.uri, width: photo.width, height: photo.height },
-        frame: { x: 0, y: 0, width: preview.width, height: preview.height },
+        photo: {
+          source: picture,
+          width: picture.width,
+          height: picture.height,
+        },
+        frame: readingArea(preview),
         preview,
+        shutterMs: shutter(),
       };
     },
+    listenForCode: (ms: number) =>
+      new Promise<ScannedBarcode | undefined>((resolve) => {
+        stopListening();
+        listener.current = {
+          resolve,
+          timer: setTimeout(() => stopListening(), ms),
+        };
+      }),
   }));
-
-  const handleBarcodeScanned = ({ data, type }: BarcodeScanningResult) => {
-    const code = data.trim();
-
-    if (!code || lastDetectionRef.current === code) return;
-    if (!gateRef.current.accept(code)) return;
-
-    lastDetectionRef.current = code;
-    onDetected({ data: code, type });
-  };
 
   if (!isCameraAvailable()) {
     return (
       <ScannerFrame>
         <ScannerMessage
-          description="Este ambiente não expõe uma câmera. Use a inserção manual ou abra o app em um celular."
+          description="Este ambiente não expõe uma câmera. Use Adicionar manualmente ou abra o app em um celular."
           onManualEntry={onManualEntry}
           title="Câmera indisponível"
         />
@@ -196,7 +241,7 @@ export function BarcodeScannerView({
                     onPress: () => Linking.openSettings(),
                   }
             }
-            description="O acesso à câmera está bloqueado. Libere nas configurações do sistema ou siga com a inserção manual."
+            description="O acesso à câmera está bloqueado. Libere nas configurações do sistema ou siga com Adicionar manualmente."
             onManualEntry={onManualEntry}
             title="Câmera bloqueada"
           />
@@ -205,89 +250,114 @@ export function BarcodeScannerView({
     );
   }
 
+  const area = preview ? readingArea(preview) : null;
+
   // One camera serves both modes: switching only changes what is drawn over
-  // it and whether it reads barcodes. Remounting it on each switch made some
-  // phones fail to configure the camera and left the shutter dead.
+  // it. Remounting it on each switch made some phones fail to configure the
+  // camera and left the shutter dead.
   return (
-    <ScannerFrame>
+    <ScannerFrame filled>
       <View
-        onLayout={({ nativeEvent }) =>
-          setPreview({
+        onLayout={({ nativeEvent }) => {
+          const size = {
             width: nativeEvent.layout.width,
             height: nativeEvent.layout.height,
-          })
-        }
+          };
+
+          previewRef.current = size;
+          setPreview(size);
+        }}
         style={styles.viewport}
         testID="camera-preview"
       >
         <CameraView
           barcodeScannerSettings={{ barcodeTypes: SUPPORTED_BARCODE_TYPES }}
           facing="back"
-          onBarcodeScanned={scanningEnabled ? handleBarcodeScanned : undefined}
+          onBarcodeScanned={handleBarcodeScanned}
           ref={cameraRef}
           style={StyleSheet.absoluteFill}
         />
 
-        {labelMode ? (
-          <View pointerEvents="none" style={styles.labelOutline}>
+        {area ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.readingArea,
+              labelMode && styles.labelArea,
+              {
+                left: area.x,
+                top: area.y,
+                width: area.width,
+                height: area.height,
+              },
+            ]}
+            testID="reading-area"
+          >
             {busy ? (
               <ActivityIndicator color={colors.gold.highlight} size="large" />
-            ) : null}
+            ) : labelMode ? null : (
+              <View pointerEvents="none" style={styles.scanLine}>
+                <Svg height="6" width="100%">
+                  <Defs>
+                    <LinearGradient id="scanLine" x1="0" x2="1" y1="0" y2="0">
+                      <Stop
+                        offset="0"
+                        stopColor={colors.gold.highlight}
+                        stopOpacity="0"
+                      />
+                      <Stop
+                        offset="0.5"
+                        stopColor={colors.gold.highlight}
+                        stopOpacity="1"
+                      />
+                      <Stop
+                        offset="1"
+                        stopColor={colors.gold.highlight}
+                        stopOpacity="0"
+                      />
+                    </LinearGradient>
+                  </Defs>
+                  <Rect fill="url(#scanLine)" height="6" width="100%" />
+                </Svg>
+              </View>
+            )}
           </View>
-        ) : (
-          <>
-            <View style={styles.reticle}>
-              {busy ? (
-                <ActivityIndicator color={colors.gold.highlight} size="large" />
-              ) : (
-                <BarcodeIcon />
-              )}
-            </View>
+        ) : null}
 
-            <View pointerEvents="none" style={styles.scanLine}>
-              <Svg height="6" width="100%">
-                <Defs>
-                  <LinearGradient id="scanLine" x1="0" x2="1" y1="0" y2="0">
-                    <Stop
-                      offset="0"
-                      stopColor={colors.gold.highlight}
-                      stopOpacity="0"
-                    />
-                    <Stop
-                      offset="0.5"
-                      stopColor={colors.gold.highlight}
-                      stopOpacity="1"
-                    />
-                    <Stop
-                      offset="1"
-                      stopColor={colors.gold.highlight}
-                      stopOpacity="0"
-                    />
-                  </LinearGradient>
-                </Defs>
-                <Rect fill="url(#scanLine)" height="6" width="100%" />
-              </Svg>
-            </View>
-          </>
-        )}
+        {busy || message || labelMode ? (
+          <View
+            accessibilityLiveRegion="polite"
+            pointerEvents="none"
+            style={styles.hintBar}
+          >
+            <Text style={styles.hint}>
+              {busy
+                ? captureCopy.camera.reading
+                : (message ?? captureCopy.camera.labelHint)}
+            </Text>
+          </View>
+        ) : null}
       </View>
-
-      <Text style={styles.hint}>
-        {labelMode
-          ? busy
-            ? captureCopy.camera.reading
-            : captureCopy.camera.labelHint
-          : captureCopy.camera.barcodeHint}
-      </Text>
     </ScannerFrame>
   );
-}
+});
 
-/** The dashed gold capture area the design frames every scanner state in. */
-function ScannerFrame({ children }: { children: React.ReactNode }) {
+/**
+ * The dashed gold capture area the design frames every scanner state in. With
+ * the camera on, the picture fills it.
+ */
+function ScannerFrame({
+  children,
+  filled = false,
+}: {
+  children: React.ReactNode;
+  filled?: boolean;
+}) {
   return (
     <View style={styles.section}>
-      <View style={styles.frame}>{children}</View>
+      <View style={[styles.frame, filled && styles.frameFilled]}>
+        {children}
+      </View>
     </View>
   );
 }
@@ -331,7 +401,9 @@ function ScannerMessage({
           pressed && styles.pressed,
         ]}
       >
-        <Text style={styles.messageSecondaryLabel}>Preencher manualmente</Text>
+        <Text style={styles.messageSecondaryLabel}>
+          {captureCopy.entry.manual}
+        </Text>
       </Pressable>
     </View>
   );
@@ -359,46 +431,53 @@ const styles = StyleSheet.create({
     minHeight: 272,
     padding: spacing.xl,
   },
-  // The same size in both modes, so switching never resizes the camera.
+  // The camera fills the dashed frame; the frame keeps one size in every mode,
+  // so switching never resizes the camera.
+  frameFilled: {
+    alignItems: 'stretch',
+    height: 272,
+    justifyContent: 'flex-start',
+    minHeight: undefined,
+    overflow: 'hidden',
+    padding: 0,
+  },
   viewport: {
-    alignItems: 'center',
-    alignSelf: 'stretch',
     borderRadius: radii.lg,
-    height: 168,
-    justifyContent: 'center',
+    flex: 1,
     overflow: 'hidden',
   },
-  labelOutline: {
+  // The box at the centre of the picture: the only part that is read.
+  readingArea: {
     alignItems: 'center',
     borderColor: colors.gold.action,
     borderRadius: radii.lg,
     borderWidth: borderWidths.thick,
-    height: '100%',
     justifyContent: 'center',
-    width: '100%',
+    position: 'absolute',
   },
-  reticle: {
-    alignItems: 'center',
-    backgroundColor: colors.surface.scrim,
-    borderColor: colors.gold.action,
-    borderRadius: radii.lg,
-    borderWidth: borderWidths.thick,
-    gap: spacing.sm,
-    height: 144,
-    justifyContent: 'center',
-    width: 224,
+  labelArea: {
+    borderColor: colors.gold.highlight,
   },
   scanLine: {
+    width: '100%',
+  },
+  hintBar: {
+    alignItems: 'center',
+    bottom: spacing.sm,
+    left: spacing.sm,
     position: 'absolute',
-    top: '50%',
-    width: 224,
+    right: spacing.sm,
   },
   hint: {
-    color: colors.text.inverseMuted,
+    backgroundColor: colors.surface.scrim,
+    borderRadius: radii.pill,
+    color: colors.text.inverse,
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
     lineHeight: typography.lineHeight.caption,
-    paddingTop: spacing.md,
+    overflow: 'hidden',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
     textAlign: 'center',
   },
   message: { alignItems: 'center', gap: spacing.sm },

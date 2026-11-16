@@ -6,9 +6,6 @@ export type { CaptureMode } from '@/components/ui/basket/CaptureDock';
 export { CartItemCard } from '@/components/ui/basket/CartItemCard';
 export { CartItemEditSheet } from '@/components/ui/basket/CartItemEditSheet';
 export { CartItemForm } from '@/components/ui/basket/CartItemForm';
-export { ComparisonCard } from '@/components/ui/basket/ComparisonCard';
-export { ComparisonVerdict } from '@/components/ui/basket/ComparisonVerdict';
-export type { ComparisonOption } from '@/components/ui/basket/ComparisonCard';
 export { EntryField } from '@/components/ui/basket/EntryField';
 export {
   BrandMark,

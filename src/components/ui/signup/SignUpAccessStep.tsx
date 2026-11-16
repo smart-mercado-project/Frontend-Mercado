@@ -1,12 +1,14 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { z } from 'zod';
 
 import { AuthModeSwitch } from '@/components/ui/auth/AuthModeSwitch';
 import { AuthTextField } from '@/components/ui/auth/AuthTextField';
 import { Button } from '@/components/ui/shared';
-import { spacing } from '@/theme/tokens';
+import { colors } from '@/theme/colors';
+import { spacing, typography } from '@/theme/tokens';
 import {
   SIGN_UP_MAX_PASSWORD_LENGTH,
   SIGN_UP_MIN_PASSWORD_LENGTH,
@@ -14,10 +16,20 @@ import {
   type SignUpAccessForm,
 } from '@/utils/validation/signUp.schema';
 
+import { LegalConsentField } from './LegalConsentField';
 import { SignUpStepHeader } from './SignUpStepHeader';
 
+/** Why the API refused the details, shown on the field it concerns. */
+export type SignUpAccessError = {
+  field?: 'email' | 'password';
+  message: string;
+};
+
 type SignUpAccessStepProps = {
-  onContinue: (values: SignUpAccessForm) => void | Promise<void>;
+  /** Resolves with an error when the API refuses the details. */
+  onContinue: (
+    values: SignUpAccessForm,
+  ) => Promise<SignUpAccessError | undefined>;
   onSelectLogin: () => void;
   defaultValues?: Partial<SignUpAccessForm>;
 };
@@ -27,9 +39,11 @@ export function SignUpAccessStep({
   onSelectLogin,
   defaultValues,
 }: SignUpAccessStepProps) {
+  const [formError, setFormError] = useState<string>();
   const {
     control,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<
     z.input<typeof signUpAccessSchema>,
@@ -41,12 +55,24 @@ export function SignUpAccessStep({
       email: defaultValues?.email ?? '',
       password: '',
       confirmPassword: '',
+      acceptedTerms: false,
     },
     mode: 'onBlur',
     resolver: zodResolver(signUpAccessSchema),
   });
 
-  const submit = handleSubmit(onContinue);
+  const submit = handleSubmit(async (values) => {
+    setFormError(undefined);
+
+    const refused = await onContinue(values);
+
+    if (!refused) return;
+    if (refused.field) {
+      setError(refused.field, { type: 'server', message: refused.message });
+    } else {
+      setFormError(refused.message);
+    }
+  });
 
   return (
     <View style={styles.container}>
@@ -69,7 +95,7 @@ export function SignUpAccessStep({
             labelTone="accent"
             onBlur={onBlur}
             onChangeText={onChange}
-            placeholder="Ex: Carlos Eduardo Silva"
+            placeholder="Ex.: Carlos Eduardo Silva"
             returnKeyType="next"
             textContentType="name"
             value={value}
@@ -145,6 +171,24 @@ export function SignUpAccessStep({
         )}
       />
 
+      <Controller
+        control={control}
+        name="acceptedTerms"
+        render={({ field: { onChange, value } }) => (
+          <LegalConsentField
+            checked={value === true}
+            errorMessage={errors.acceptedTerms?.message}
+            onChange={onChange}
+          />
+        )}
+      />
+
+      {formError ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {formError}
+        </Text>
+      ) : null}
+
       <Button
         fullWidth
         loading={isSubmitting}
@@ -165,4 +209,10 @@ export function SignUpAccessStep({
 
 const styles = StyleSheet.create({
   container: { gap: spacing.lg },
+  error: {
+    color: colors.inverse.danger,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    textAlign: 'center',
+  },
 });

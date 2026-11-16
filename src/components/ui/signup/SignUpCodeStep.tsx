@@ -1,28 +1,109 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/shared';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
+import {
+  SIGN_UP_CODE_LENGTH,
+  SIGN_UP_CODE_VALIDITY_MINUTES,
+} from '@/utils/validation/signUp.schema';
 
+import { SignUpCodeInput } from './SignUpCodeInput';
 import { SignUpStepHeader } from './SignUpStepHeader';
 
 type SignUpCodeStepProps = {
   email: string;
-  onValidated: () => void;
-  onBack: () => void;
+  /** When the API accepts another code request. */
+  resendAvailableAt: number;
+  /**
+   * The registration is gone (expired or too many wrong codes): only a new
+   * code helps, so checking is off and asking for one is the main action.
+   */
+  codeIsSpent?: boolean;
+  errorMessage?: string;
+  notice?: string;
+  /** Resolves true once the code is accepted. */
+  onVerify: (code: string) => Promise<boolean>;
+  onResend: () => Promise<void>;
+  onEditEmail: () => void;
 };
+
+/** Seconds until `until`, ticking while there are any left. */
+function useSecondsLeft(until: number) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      const current = Date.now();
+
+      setNow(current);
+      if (current >= until) clearInterval(id);
+    }, 1000);
+
+    return () => clearInterval(id);
+  }, [until]);
+
+  return Math.max(0, Math.ceil((until - now) / 1000));
+}
 
 export function SignUpCodeStep({
   email,
-  onValidated,
-  onBack,
+  resendAvailableAt,
+  codeIsSpent = false,
+  errorMessage,
+  notice,
+  onVerify,
+  onResend,
+  onEditEmail,
 }: SignUpCodeStepProps) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState<'verify' | 'resend'>();
+  const secondsLeft = useSecondsLeft(resendAvailableAt);
+  const canResend = !busy && secondsLeft === 0;
+
+  const verify = async (value: string) => {
+    if (busy || codeIsSpent || value.length < SIGN_UP_CODE_LENGTH) return;
+
+    setBusy('verify');
+    try {
+      if (!(await onVerify(value))) setCode('');
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const changeCode = (value: string) => {
+    setCode(value);
+    // The last digit is the shopper's intent; no extra tap to confirm it.
+    if (value.length === SIGN_UP_CODE_LENGTH) void verify(value);
+  };
+
+  const resend = async () => {
+    if (!canResend) return;
+
+    setBusy('resend');
+    setCode('');
+    try {
+      await onResend();
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const resendLabel =
+    secondsLeft > 0
+      ? `Reenviar código em ${secondsLeft}s`
+      : codeIsSpent
+        ? 'Enviar novo código'
+        : 'Reenviar código';
+
   return (
     <View style={styles.container}>
       <SignUpStepHeader
         eyebrow="Etapa 2 de 4 • E-mail"
-        onBack={onBack}
+        onBack={busy ? undefined : onEditEmail}
         step={2}
         title="Confira seu e-mail"
       />
@@ -35,29 +116,79 @@ export function SignUpCodeStep({
             size={22}
           />
         </View>
-        <Text style={styles.title}>E-mail da sua conta</Text>
+        <Text style={styles.title}>Digite o código</Text>
         <Text style={styles.description}>
-          Etapa simulada: a API atual ainda não disponibiliza o envio nem a
-          validação de código. Este endereço será enviado à API ao criar a
-          conta.
+          {`Enviamos um código de ${SIGN_UP_CODE_LENGTH} dígitos para o seu e-mail. Ele vale por ${SIGN_UP_CODE_VALIDITY_MINUTES} minutos.`}
         </Text>
         <View style={styles.emailPill}>
           <Text numberOfLines={1} style={styles.email}>
             {email}
           </Text>
-          <Pressable accessibilityRole="link" hitSlop={8} onPress={onBack}>
+          <Pressable
+            accessibilityLabel="Editar e-mail"
+            accessibilityRole="button"
+            disabled={Boolean(busy)}
+            hitSlop={8}
+            onPress={onEditEmail}
+          >
             <Text style={styles.edit}>Editar</Text>
           </Pressable>
         </View>
       </View>
 
-      <Button
-        fullWidth
-        onPress={onValidated}
-        size="large"
-        title="Continuar para o orçamento"
-        variant="accent"
+      <SignUpCodeInput
+        editable={!busy && !codeIsSpent}
+        errorMessage={errorMessage}
+        label="Código do e-mail"
+        length={SIGN_UP_CODE_LENGTH}
+        onChangeText={changeCode}
+        value={code}
       />
+
+      {notice && !errorMessage ? (
+        <Text accessibilityLiveRegion="polite" style={styles.notice}>
+          {notice}
+        </Text>
+      ) : null}
+
+      {codeIsSpent ? (
+        <Button
+          disabled={!canResend}
+          fullWidth
+          loading={busy === 'resend'}
+          onPress={() => void resend()}
+          size="large"
+          title={resendLabel}
+          variant="accent"
+        />
+      ) : (
+        <>
+          <Button
+            disabled={code.length < SIGN_UP_CODE_LENGTH || busy === 'resend'}
+            fullWidth
+            loading={busy === 'verify'}
+            onPress={() => void verify(code)}
+            size="large"
+            title="Verificar código"
+            variant="accent"
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{
+              disabled: !canResend,
+              busy: busy === 'resend',
+            }}
+            disabled={!canResend}
+            hitSlop={8}
+            onPress={() => void resend()}
+            style={styles.resend}
+          >
+            <Text style={[styles.resendLabel, !canResend && styles.muted]}>
+              {busy === 'resend' ? 'Enviando...' : resendLabel}
+            </Text>
+          </Pressable>
+        </>
+      )}
     </View>
   );
 }
@@ -115,4 +246,19 @@ const styles = StyleSheet.create({
     fontWeight: typography.weight.semibold,
     textDecorationLine: 'underline',
   },
+  notice: {
+    color: colors.gold.champagne,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    textAlign: 'center',
+  },
+  resend: { alignSelf: 'center', paddingVertical: spacing.xs },
+  resendLabel: {
+    color: colors.gold.action,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.bodySmall,
+    fontWeight: typography.weight.semibold,
+    textDecorationLine: 'underline',
+  },
+  muted: { color: colors.surface.canvas + '80', textDecorationLine: 'none' },
 });

@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AdSlot } from '@/components/ui/ads';
 import { PurchaseResultSummary } from '@/components/ui/basket';
 import { Button } from '@/components/ui/shared';
 import { colors } from '@/theme/colors';
@@ -79,6 +80,21 @@ export default function CompletedScreen() {
             totalAmount={totalAmount}
           />
 
+          <AdSlot slot="purchaseCompleted" />
+
+          <Button
+            fullWidth
+            onPress={() =>
+              router.push({
+                pathname: '/history',
+                params: { purchaseId: params.purchaseId },
+              })
+            }
+            size="large"
+            style={styles.history}
+            title="Ver recibo"
+            variant="secondary"
+          />
           <Button
             fullWidth
             onPress={() => router.replace('/home')}
@@ -128,5 +144,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     textAlign: 'center',
   },
-  home: { marginTop: spacing.lg },
+  history: { marginTop: spacing.lg },
+  home: { marginTop: spacing.sm },
 });

@@ -9,12 +9,15 @@ jest.mock('@/services/device/labelImage', () => ({
 jest.mock('@/services/domains/labelReading', () => ({
   readLabel: jest.fn(),
 }));
-jest.mock('@/services/domains/catalog', () => ({
-  lookUpBarcode: jest.fn(),
+jest.mock('@/services/device/produceRecognizer', () => ({
+  recognizeProduce: jest.fn(),
+}));
+jest.mock('@/services/device/temporaryFiles', () => ({
+  deleteQuietly: jest.fn(),
 }));
 
 const photo = {
-  photo: { uri: 'file:///photo.jpg', width: 3000, height: 4000 },
+  photo: { source: 'file:///photo.jpg', width: 3000, height: 4000 },
   frame: { x: 0, y: 0, width: 300, height: 168 },
   preview: { width: 300, height: 168 },
 };
@@ -35,17 +38,28 @@ const lines = [
 
 const coffee = { id: 'sku-cafe', name: 'Café Pilão Tradicional' };
 
-async function setUp(barcode?: string) {
+const tomato = {
+  label: 'tomate',
+  probability: 0.87,
+  modelVersion: 'produce-v1',
+};
+
+async function setUp(
+  barcode?: string,
+  guess: typeof tomato | null = null,
+  answer: LabelReading = reading,
+) {
   const prepare = jest
     .fn()
     .mockResolvedValue(barcode ? { lines, barcode } : { lines });
-  const read = jest.fn().mockResolvedValue(reading);
-  const lookUp = jest.fn().mockResolvedValue(coffee);
+  const read = jest.fn().mockResolvedValue(answer);
+  const recognize = jest.fn().mockResolvedValue(guess);
+  const discard = jest.fn();
   const hook = await renderHook(() =>
-    useLabelReading({ prepare, read, lookUp }),
+    useLabelReading({ prepare, read, recognize, discard }),
   );
 
-  return { prepare, read, lookUp, hook };
+  return { prepare, read, recognize, discard, hook };
 }
 
 async function photograph(
@@ -90,7 +104,7 @@ describe('useLabelReading', () => {
     expect(hook.result.current.state.status).toBe('idle');
   });
 
-  it('sends no context when there is no scanned product', async () => {
+  it('lets the API tell the kind, without context, when there is no scanned product', async () => {
     const { read, hook } = await setUp();
 
     await act(async () => hook.result.current.start());
@@ -98,19 +112,20 @@ describe('useLabelReading', () => {
       await hook.result.current.capture(photo);
     });
 
+    expect(read.mock.calls[0][0].kind).toBe('AUTO');
     expect(read.mock.calls[0][0].context).toBeUndefined();
   });
 
-  it('takes no photo outside the framing step', async () => {
-    const { prepare, hook } = await setUp();
+  it('reads a photo taken without framing first, as whatever the camera sees', async () => {
+    const { read, hook } = await setUp();
     let outcome: LabelOutcome | undefined;
 
     await act(async () => {
       outcome = await hook.result.current.capture(photo);
     });
 
-    expect(outcome).toEqual({ status: 'cancelled' });
-    expect(prepare).not.toHaveBeenCalled();
+    expect(read.mock.calls[0][0].kind).toBe('AUTO');
+    expect(outcome).toEqual({ status: 'done', target: {}, reading });
   });
 
   it('keeps the camera framed after a failure, so the next photo retries', async () => {
@@ -164,13 +179,22 @@ describe('useLabelReading', () => {
   });
 
   describe('with a code printed on the label', () => {
-    it('checks the label against the catalog product the code names', async () => {
-      const { read, lookUp, hook } = await setUp('7896005800010');
+    const named = (
+      sku: { id: string; name: string },
+      source: 'PRINTED_CODE' | 'LABEL_TEXT' = 'PRINTED_CODE',
+    ): LabelReading => ({
+      ...reading,
+      catalogProduct: { barcode: '7896005800010', source, sku },
+    });
+
+    it('sends the code with the text and takes its product from the reading', async () => {
+      const { read, hook } = await setUp('7896005800010', null, named(coffee));
 
       const outcome = await photograph(hook);
 
-      expect(lookUp).toHaveBeenCalledWith('7896005800010');
-      expect(read.mock.calls[0][0].context).toEqual({ skuId: 'sku-cafe' });
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(read.mock.calls[0][0].printedBarcode).toBe('7896005800010');
+      expect(read.mock.calls[0][0].context).toBeUndefined();
       expect(outcome).toMatchObject({
         status: 'done',
         printedCode: { barcode: '7896005800010', sku: coffee },
@@ -178,8 +202,8 @@ describe('useLabelReading', () => {
     });
 
     it('keeps checking against the scanned product, reporting the code', async () => {
-      const { read, lookUp, hook } = await setUp('7896005800010');
-      lookUp.mockResolvedValue({ id: 'sku-outro', name: 'Outro' });
+      const other = { id: 'sku-outro', name: 'Outro' };
+      const { read, hook } = await setUp('7896005800010', null, named(other));
 
       const outcome = await photograph(hook, { skuId: 'sku-cafe' });
 
@@ -189,56 +213,254 @@ describe('useLabelReading', () => {
       });
     });
 
-    it('does not look up again the unknown code the shopper scanned', async () => {
-      const { lookUp, hook } = await setUp('7896005800010');
+    it('reports a code the catalog does not know without a product', async () => {
+      const { hook } = await setUp('7896005800010');
 
       const outcome = await photograph(hook, { barcode: '7896005800010' });
 
-      expect(lookUp).not.toHaveBeenCalled();
       expect(outcome).toMatchObject({
         printedCode: { barcode: '7896005800010', sku: null },
       });
     });
 
-    it('reads the label without the product when the lookup fails', async () => {
-      const { read, lookUp, hook } = await setUp('7896005800010');
-      lookUp.mockRejectedValue(new Error('network'));
+    it('does not take a product found by the text for the printed code', async () => {
+      const { hook } = await setUp(
+        '7896005800010',
+        null,
+        named(coffee, 'LABEL_TEXT'),
+      );
 
       const outcome = await photograph(hook);
 
-      expect(read.mock.calls[0][0].context).toBeUndefined();
       expect(outcome).toMatchObject({
-        status: 'done',
         printedCode: { barcode: '7896005800010', sku: null },
       });
     });
 
-    it('drops the reading when the shopper cancels during the lookup', async () => {
-      const { read, lookUp, hook } = await setUp('7896005800010');
-      let found: (value: unknown) => void = () => {};
+    it('sends no code when the photo has none', async () => {
+      const { read, hook } = await setUp();
+
+      await photograph(hook);
+
+      expect(read.mock.calls[0][0]).not.toHaveProperty('printedBarcode');
+    });
+  });
+
+  describe('the price the device reads first', () => {
+    async function readScannedProduct(answer: Promise<LabelReading>) {
+      const { read, hook } = await setUp();
+      const onProvisional = jest.fn();
       let inFlight: Promise<LabelOutcome> = Promise.resolve({
         status: 'cancelled',
       });
 
-      lookUp.mockImplementationOnce(
-        () => new Promise((resolve) => (found = resolve)),
+      read.mockReturnValueOnce(answer);
+      await act(async () => hook.result.current.start({ skuId: 'sku-cafe' }));
+      await act(async () => {
+        inFlight = hook.result.current.capture(photo, { onProvisional });
+      });
+
+      return { hook, onProvisional, inFlight: () => inFlight };
+    }
+
+    it('hands over the single price it read before the API answers', async () => {
+      let answer: (value: LabelReading) => void = () => {};
+      const { hook, onProvisional, inFlight } = await readScannedProduct(
+        new Promise((resolve) => (answer = resolve)),
       );
 
-      await act(async () => hook.result.current.start());
+      expect(onProvisional).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provisional: true,
+          prices: [{ amount: '13.90', type: 'REGULAR', selected: true }],
+        }),
+        { skuId: 'sku-cafe' },
+      );
+      expect(hook.result.current.state.status).toBe('checking');
+
+      let outcome: LabelOutcome | undefined;
+
       await act(async () => {
-        inFlight = hook.result.current.capture(photo);
+        answer(reading);
+        outcome = await inFlight();
       });
+
+      expect(outcome).toMatchObject({ status: 'done', reading });
+      expect(hook.result.current.state.status).toBe('idle');
+    });
+
+    it('drops the API answer once the shopper leaves the card', async () => {
+      let answer: (value: LabelReading) => void = () => {};
+      const { hook, inFlight } = await readScannedProduct(
+        new Promise((resolve) => (answer = resolve)),
+      );
+
       await act(async () => hook.result.current.cancel());
 
       let outcome: LabelOutcome | undefined;
 
       await act(async () => {
-        found(coffee);
-        outcome = await inFlight;
+        answer(reading);
+        outcome = await inFlight();
       });
 
       expect(outcome).toEqual({ status: 'cancelled' });
-      expect(read).not.toHaveBeenCalled();
+    });
+
+    it('hands over nothing when the text shows more than one price', async () => {
+      const { prepare, hook } = await setUp();
+      const onProvisional = jest.fn();
+
+      prepare.mockResolvedValue({
+        lines: [
+          ...lines,
+          {
+            text: 'R$ 15,90',
+            box: { left: 0, top: 60, width: 100, height: 38 },
+          },
+        ],
+      });
+      await act(async () => hook.result.current.start({ skuId: 'sku-cafe' }));
+      await act(async () => {
+        await hook.result.current.capture(photo, { onProvisional });
+      });
+
+      expect(onProvisional).not.toHaveBeenCalled();
+    });
+
+    it('hands over nothing for a photo of no product in particular', async () => {
+      const { hook } = await setUp();
+      const onProvisional = jest.fn();
+
+      await act(async () => {
+        await hook.result.current.capture(photo, { onProvisional });
+      });
+
+      expect(onProvisional).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('produce recognition', () => {
+    it('recognizes produce on the same photo, then deletes it', async () => {
+      const { prepare, recognize, discard, hook } = await setUp(
+        undefined,
+        tomato,
+      );
+      let outcome: LabelOutcome | undefined;
+
+      await act(async () => {
+        outcome = await hook.result.current.capture(photo);
+      });
+
+      expect(prepare).toHaveBeenCalledWith(photo, { keepPhoto: true });
+      expect(recognize).toHaveBeenCalledWith('file:///photo.jpg', {
+        source: 'file:///photo.jpg',
+        width: 3000,
+        height: 4000,
+      });
+      expect(outcome).toEqual({
+        status: 'done',
+        target: {},
+        reading,
+        guess: tomato,
+      });
+      expect(discard).toHaveBeenCalledTimes(1);
+      expect(discard).toHaveBeenCalledWith('file:///photo.jpg');
+    });
+
+    it('lets go of the photo only once the crop and the model are done', async () => {
+      const { prepare, recognize, discard, hook } = await setUp();
+      let cropped: (value: { lines: typeof lines }) => void = () => {};
+      let recognized: (value: null) => void = () => {};
+
+      prepare.mockImplementationOnce(
+        () => new Promise((resolve) => (cropped = resolve)),
+      );
+      recognize.mockImplementationOnce(
+        () => new Promise((resolve) => (recognized = resolve)),
+      );
+
+      let inFlight: Promise<LabelOutcome> = Promise.resolve({
+        status: 'cancelled',
+      });
+
+      await act(async () => {
+        inFlight = hook.result.current.capture(photo);
+      });
+      await act(async () => recognized(null));
+      expect(discard).not.toHaveBeenCalled();
+
+      await act(async () => {
+        cropped({ lines });
+        await inFlight;
+      });
+      expect(discard).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not run the model on the label of a product on screen', async () => {
+      const { recognize, discard, hook } = await setUp(undefined, tomato);
+
+      const outcome = await photograph(hook, { skuId: 'sku-cafe' });
+
+      expect(recognize).not.toHaveBeenCalled();
+      expect(outcome).not.toHaveProperty('guess');
+      expect(discard).toHaveBeenCalledWith('file:///photo.jpg');
+    });
+
+    it('answers with the model alone when the text cannot be read', async () => {
+      const { prepare, hook } = await setUp(undefined, tomato);
+      let outcome: LabelOutcome | undefined;
+
+      prepare.mockRejectedValue(new Error('No text recognition'));
+      await act(async () => {
+        outcome = await hook.result.current.capture(photo);
+      });
+
+      expect(outcome).toEqual({ status: 'done', target: {}, guess: tomato });
+      expect(hook.result.current.state.status).toBe('idle');
+    });
+
+    it('does not wait for the model when the text names a product', async () => {
+      const shelfLabel: LabelReading = {
+        ...reading,
+        gtin: '7896005800010',
+        product: { name: 'Café Pilão Tradicional' },
+      };
+      const { recognize, hook } = await setUp(undefined, null, shelfLabel);
+      recognize.mockImplementation(
+        () => new Promise((resolve) => setTimeout(() => resolve(tomato), 100)),
+      );
+
+      const outcome = await photograph(hook);
+
+      expect(outcome).toEqual({
+        status: 'done',
+        target: {},
+        reading: shelfLabel,
+      });
+    });
+
+    it('waits for the model when the text does not decide the photo', async () => {
+      const { recognize, hook } = await setUp();
+      recognize.mockImplementation(
+        () => new Promise((resolve) => setTimeout(() => resolve(tomato), 100)),
+      );
+
+      const outcome = await photograph(hook);
+
+      expect(outcome).toMatchObject({ status: 'done', guess: tomato });
+    });
+
+    it('goes on without a model that fails', async () => {
+      const { recognize, hook } = await setUp();
+      let outcome: LabelOutcome | undefined;
+
+      recognize.mockRejectedValue(new Error('Session failed'));
+      await act(async () => {
+        outcome = await hook.result.current.capture(photo);
+      });
+
+      expect(outcome).toEqual({ status: 'done', target: {}, reading });
     });
   });
 });

@@ -11,7 +11,9 @@ export type EntryMethod =
   | 'CATALOG_SEARCH'
   | 'HISTORY'
   | 'SHELF_LABEL'
-  | 'PRODUCE_SIGN';
+  | 'PRODUCE_SIGN'
+  | 'PRODUCE_LIST'
+  | 'PRODUCE_CAMERA';
 
 /** How a line's price was filled in: typed, or read from a label or sign. */
 export type CartPriceSource = 'MANUAL' | 'SHELF_LABEL' | 'PRODUCE_SIGN';
@@ -51,6 +53,8 @@ export type CartItem = {
   lineTotal: string;
   comparablePrice?: ComparablePrice;
   source?: CartItemSource;
+  /** The produce item a line without a SKU is named after. */
+  produce?: { slug: string; name: string; species: string };
   contributedByShoppers?: boolean;
   addedAt: string;
   updatedAt: string;
@@ -126,6 +130,24 @@ export type AddCartItemInput = {
   priceSource: CartPriceSource;
   /** The checklist entry the line is bought for. */
   sessionListItemId?: string;
+  /**
+   * The produce item a line without a SKU names; the server names the line
+   * after it when `name` is absent and keeps its category in history.
+   */
+  produceSlug?: string;
+  /**
+   * What the produce model answered for the photo behind a line added from a
+   * camera reading. Without `produceSlug`, it records a rejected suggestion.
+   */
+  captureFeedback?: CaptureFeedback;
+};
+
+/** The produce model's top answer for a photo; stored without the shopper. */
+export type CaptureFeedback = {
+  modelVersion: string;
+  suggestedLabel: string;
+  /** From 0 to 1, as a decimal string with four places. */
+  confidence: string;
 };
 
 /**
@@ -214,6 +236,24 @@ export async function addCartItem(
   return data;
 }
 
+/**
+ * Replaces a line with the product the shopper chose in a comparison. The
+ * replacement is a line like any other (catalog, barcode or typed); the API
+ * keeps the original as replaced and answers with the whole session.
+ */
+export async function substituteCartItem(
+  sessionId: string,
+  itemId: string,
+  replacement: AddCartItemInput,
+): Promise<ShoppingSession> {
+  const { data } = await api.post<ShoppingSession>(
+    `/api/shopping-sessions/${sessionId}/cart-items/${itemId}/substitutions`,
+    { replacement },
+  );
+
+  return data;
+}
+
 export async function updateCartItem(
   sessionId: string,
   itemId: string,
@@ -242,6 +282,46 @@ export type PurchaseResponse = {
   remainingAmount: string | null;
   /** How many cart lines the purchase holds, as the server counts them. */
   lineCount: number;
+  budgetResult?: BudgetResult;
+  shoppingListId?: string;
+  shoppingListName?: string;
+  lines?: PurchaseLine[];
+  checklist?: PurchaseChecklistItem[];
+};
+
+export type BudgetResult = {
+  status: 'WITHIN_BUDGET' | 'OVER_BUDGET';
+  overBudget: boolean;
+  amount: string;
+};
+
+export type PurchaseLine = {
+  id: string;
+  skuId?: string;
+  name: string;
+  brand?: string;
+  variant?: string;
+  packageContent?: Quantity;
+  quantity: string;
+  unit: string;
+  priceAmount: string;
+  priceUnit?: string;
+  lineTotal: string;
+  categoryName?: string;
+  categoryPath?: string;
+};
+
+export type PurchaseChecklistItem = {
+  id: string;
+  name: string;
+  brand?: string;
+  variant?: string;
+  packageContent?: Quantity;
+  plannedQuantity: string;
+  plannedUnit: string;
+  position: number;
+  status: ChecklistStatus;
+  purchasedLineIds: string[];
 };
 
 /** Conflicts the completion answers with, each one needing its own copy. */

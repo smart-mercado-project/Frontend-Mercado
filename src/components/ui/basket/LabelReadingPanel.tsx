@@ -33,6 +33,9 @@ const money = (amount: string) => formatCurrencyBRL(Number(amount));
 function status(
   reading: LabelReading,
 ): { text: string; check: boolean } | null {
+  // Read on the device a moment ago; the API's answer replaces it shortly.
+  if (reading.provisional)
+    return { text: captureCopy.label.checking, check: false };
   if (reading.interpreter === 'LOCAL') {
     return { text: captureCopy.label.offline, check: true };
   }

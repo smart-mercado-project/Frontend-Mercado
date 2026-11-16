@@ -17,6 +17,7 @@ import {
   EntryHeader,
 } from '@/components/ui/basket';
 import { ChecklistSheet } from '@/components/ui/basket/ChecklistSheet';
+import { AdSlot } from '@/components/ui/ads';
 import { Skeleton } from '@/components/ui/shared';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 import type { MeasurementUnit } from '@/services/domains/referenceData';
@@ -38,6 +39,7 @@ import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { requestErrorCode } from '@/utils/errors/requestErrorCode';
+import { compareCartLine } from '@/utils/compare/compareCartLine';
 import { checklistProgress } from '@/utils/shopping/checklist';
 import { goBack } from '@/utils/navigation/goBack';
 
@@ -128,7 +130,7 @@ export default function BasketScreen() {
           fallback: 'Não foi possível salvar o item. Tente novamente.',
           httpStatusMessages: {
             400: 'Os dados do item não foram aceitos. Revise e tente novamente.',
-            409: 'A compra mudou enquanto você editava. Recarregue e tente de novo.',
+            409: 'A compra mudou enquanto você editava. Recarregue e tente novamente.',
           },
         }),
       );
@@ -353,6 +355,8 @@ export default function BasketScreen() {
                     {progress ? 'Ver checklist' : 'Trazer de uma lista'}
                   </Text>
                 </Pressable>
+
+                <AdSlot slot="emptyCart" />
               </View>
             ) : (
               items.map((item) => (
@@ -362,10 +366,10 @@ export default function BasketScreen() {
                   item={item}
                   key={item.id}
                   onCompare={() =>
-                    router.push({
-                      pathname: '/basket/compare',
-                      params: { itemId: item.id },
-                    })
+                    session &&
+                    compareCartLine(item, session.id, () =>
+                      router.push('/basket/add-item'),
+                    )
                   }
                   onEdit={() => setEditing(item)}
                   onRemove={() => void remove(item)}

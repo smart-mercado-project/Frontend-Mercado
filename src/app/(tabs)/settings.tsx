@@ -153,11 +153,29 @@ export default function ProfileScreen() {
                 onPress={() => router.push('/lists')}
                 title="Minhas Listas"
               />
-              {/* Holds the place of the purchase history screen (#50). */}
               <ProfileLink
                 description="Recibos anteriores e totais apurados"
                 icon="receipt-outline"
+                onPress={() => router.push('/history')}
                 title="Histórico de Compras"
+              />
+            </View>
+          </View>
+
+          <View style={styles.section}>
+            <SectionLabel>Privacidade</SectionLabel>
+            <View style={styles.cards}>
+              <ProfileLink
+                description="O que guardamos e o que sai do aparelho"
+                icon="shield-checkmark-outline"
+                onPress={() => router.push('/legal/privacy')}
+                title="Política de Privacidade"
+              />
+              <ProfileLink
+                description="As regras de uso que você aceitou"
+                icon="document-text-outline"
+                onPress={() => router.push('/legal/terms')}
+                title="Termos de Uso"
               />
             </View>
           </View>

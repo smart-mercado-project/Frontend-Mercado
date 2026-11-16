@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import CompletedScreen from '@/app/basket/completed';
 
 const mockReplace = jest.fn();
+const mockPush = jest.fn();
 let mockParams: Record<string, string | undefined> = {};
 
 jest.mock('expo-router', () => {
@@ -15,13 +16,14 @@ jest.mock('expo-router', () => {
     ),
     Stack: { Screen: () => null },
     useLocalSearchParams: () => mockParams,
-    useRouter: () => ({ replace: mockReplace }),
+    useRouter: () => ({ push: mockPush, replace: mockReplace }),
   };
 });
 
 describe('CompletedScreen', () => {
   beforeEach(() => {
     mockReplace.mockClear();
+    mockPush.mockClear();
     mockParams = {
       purchaseId: 'purchase-1',
       totalAmount: '85.44',
@@ -83,9 +85,14 @@ describe('CompletedScreen', () => {
     expect(mockReplace).toHaveBeenCalledWith('/home');
   });
 
-  it('offers only the way home, with no receipt to open yet', async () => {
+  it('opens the receipt from the completed purchase screen', async () => {
     await render(<CompletedScreen />);
 
-    expect(screen.queryByText('Ver recibo')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Ver recibo'));
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/history',
+      params: { purchaseId: 'purchase-1' },
+    });
   });
 });
