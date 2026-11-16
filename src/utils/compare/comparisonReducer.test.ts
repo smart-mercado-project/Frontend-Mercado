@@ -69,13 +69,6 @@ describe('comparisonReducer', () => {
     expect(late?.entries[0].price).toBe('24,90');
   });
 
-  it('remembers the planned item the product taken counts for', () => {
-    expect(
-      comparisonReducer(started, { type: 'setListItem', listItemId: 'plan-1' })
-        ?.listItemId,
-    ).toBe('plan-1');
-  });
-
   it('ends on clear, and nothing changes what is not there', () => {
     expect(comparisonReducer(started, { type: 'clear' })).toBeNull();
     expect(comparisonReducer(null, { type: 'add', entry: rice })).toBeNull();

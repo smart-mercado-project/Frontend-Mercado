@@ -29,8 +29,10 @@ type ChecklistSheetProps = {
   savingId?: string;
   errorMessage?: string;
   onSetStatus: (item: ChecklistItem, status: ChecklistStatus) => void;
-  /** Opens the add screen to buy this item. */
+  /** Adds this item with what the list planned for it. */
   onAddFor: (item: ChecklistItem) => void;
+  /** What tapping an item does: 'Adicionar', or 'Comparar' while comparing. */
+  actionLabel?: string;
   onClose: () => void;
 };
 
@@ -79,6 +81,7 @@ export function ChecklistSheet({
   errorMessage,
   onSetStatus,
   onAddFor,
+  actionLabel = 'Adicionar',
   onClose,
 }: ChecklistSheetProps) {
   const progress = checklistProgress({ checklist, items: cart });
@@ -138,8 +141,8 @@ export function ChecklistSheet({
               </Pressable>
 
               <Pressable
-                accessibilityHint="Abre a câmera para adicionar este item"
-                accessibilityLabel={`Adicionar ${item.name}`}
+                accessibilityHint="Com o que a lista planejou; falta só o preço"
+                accessibilityLabel={`${actionLabel} ${item.name}`}
                 accessibilityRole="button"
                 disabled={skipped}
                 onPress={() => onAddFor(item)}
@@ -161,6 +164,9 @@ export function ChecklistSheet({
                       : `${bought.count} ${bought.count === 1 ? 'item' : 'itens'}`
                   }`}
                 </Text>
+                {skipped ? null : (
+                  <Text style={styles.action}>{actionLabel}</Text>
+                )}
                 {canSkip ? (
                   <Pressable
                     accessibilityLabel={`Não vou levar ${item.name}`}
@@ -239,6 +245,13 @@ const styles = StyleSheet.create({
     lineHeight: typography.lineHeight.caption,
   },
   skip: { alignSelf: 'flex-start', paddingTop: spacing.xs },
+  // Says what tapping the item does, which a name alone does not.
+  action: {
+    color: colors.brand.secondary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.heavy,
+  },
   skipLabel: {
     color: colors.text.label,
     fontFamily: typography.family.body,

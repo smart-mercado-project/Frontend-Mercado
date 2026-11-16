@@ -35,8 +35,10 @@ From inside the comparison:
   its price and contents.
 - **Do histórico**: only what the shopper picks goes in, its last price shown as a dated suggestion
   ("visto há 3 dias, confira") until it is edited.
-- **Da minha lista**: links the comparison to a planned item, which the product taken counts for. A
-  planned item has no brand, contents or price, so it is not a row.
+- **Da minha lista**: a planned item goes in as a card with what the list planned (name, brand,
+  contents, product) and its last price as a suggestion, open at the price.
+- **Para a lista**, under the title, says which planned item the product taken counts for, and lets
+  the shopper pick another or none (see [The add screen](add-screen.md#the-list)).
 
 A code nobody knows goes in as _Produto sem nome_, open for its name. The code itself is never shown.
 

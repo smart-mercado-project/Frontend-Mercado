@@ -15,6 +15,7 @@ import { prepareLabelImage } from '@/services/device/labelImage';
 import { lookUpBarcode, searchSkus } from '@/services/domains/catalog';
 import { readLabel, type LabelReading } from '@/services/domains/labelReading';
 import { addCartItem, getActiveSession } from '@/services/domains/shopping';
+import { listItemHistory } from '@/services/domains/itemHistory';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 
 const mockSearchParams = jest.fn(
@@ -914,7 +915,9 @@ describe('AddCartItemScreen with the list the purchase started from', () => {
     await renderScreen();
     await scanCode();
 
-    expect(await screen.findByText('Da sua lista: Café torrado')).toBeTruthy();
+    expect(
+      await screen.findByLabelText('Para a lista: Café torrado'),
+    ).toBeTruthy();
 
     await fireEvent.changeText(
       screen.getByLabelText('Preço na prateleira'),
@@ -925,43 +928,119 @@ describe('AddCartItemScreen with the list the purchase started from', () => {
     expect((await addedLine()).sessionListItemId).toBe('plan-coffee');
   });
 
-  it('buys for the item the checklist opened the screen with', async () => {
+  it('opens with the item the checklist was tapped for, ready for its price', async () => {
     mockSearchParams.mockReturnValue({ listItem: 'plan-soap' });
 
     await renderScreen();
 
-    expect(await screen.findByText(/Sabão em pó/)).toBeTruthy();
+    // Planned by the kilo, with no package: the card asks for the weight.
+    expect(await screen.findByLabelText('Peso (kg)')).toBeTruthy();
+    expect(screen.getByLabelText('Para a lista: Sabão em pó')).toBeTruthy();
+  });
 
+  it('keeps the item the checklist was tapped for when another product is read', async () => {
+    mockSearchParams.mockReturnValue({ listItem: 'plan-soap' });
+    mockLookUpBarcode.mockResolvedValue({ ...coffee, id: 'sku-other' });
+
+    await renderScreen();
+    await screen.findByLabelText('Para a lista: Sabão em pó');
+    // The card waits for its price; reading another product means leaving it.
+    await fireEvent.press(screen.getByLabelText('Cancelar'));
     await addScannedCoffee();
 
     expect((await addedLine()).sessionListItemId).toBe('plan-soap');
   });
 
-  it('picks the item from the list with "Da minha lista"', async () => {
-    mockLookUpBarcode.mockResolvedValue({ ...coffee, id: 'sku-other' });
+  it('adds a planned item with what the list planned, and its last price', async () => {
+    jest.mocked(listItemHistory).mockImplementation(async ({ q } = {}) =>
+      q === 'Café torrado'
+        ? [
+            {
+              skuId: 'sku-cafe',
+              name: 'Café torrado',
+              lastPrice: {
+                amount: '12.50',
+                unit: 'PACKAGE',
+                observedAt: '2026-11-01T10:00:00.000Z',
+              },
+              timesPurchased: 3,
+              lastPurchasedAt: '2026-11-01T10:00:00.000Z',
+            },
+          ]
+        : [],
+    );
 
     await renderScreen();
     await fireEvent.press(await screen.findByLabelText('Da minha lista'));
-    await fireEvent.press(screen.getByLabelText('Adicionar Sabão em pó'));
+    await fireEvent.press(screen.getByLabelText('Adicionar Café torrado'));
 
+    // The last price paid comes as a suggestion to confirm.
     expect(
-      screen.getByLabelText('Não adicionar para Sabão em pó'),
-    ).toBeTruthy();
+      (await screen.findByLabelText('Preço na prateleira')).props.value,
+    ).toBe('12,50');
+    expect(screen.getByText('Comprado antes')).toBeTruthy();
+    expect(screen.getByLabelText('Para a lista: Café torrado')).toBeTruthy();
 
-    await addScannedCoffee();
+    await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
 
-    expect((await addedLine()).sessionListItemId).toBe('plan-soap');
+    expect(await addedLine()).toMatchObject({
+      skuId: 'sku-cafe',
+      priceAmount: '12.50',
+      sessionListItemId: 'plan-coffee',
+      entryMethod: 'CATALOG_SEARCH',
+    });
   });
 
-  it('lets go of the chosen item, and the product joins the cart alone', async () => {
+  it('ties a product typed in to the planned item chosen in the form', async () => {
+    await renderScreen();
+    await fireEvent.press(
+      await screen.findByLabelText('Adicionar manualmente'),
+    );
+    await fireEvent.changeText(
+      await screen.findByLabelText('Nome do produto *'),
+      'Sabão líquido',
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText('Preço por embalagem (R$) *'),
+      '19,90',
+    );
+    await fireEvent.press(screen.getByLabelText('Item da lista: nenhum'));
+    await fireEvent.press(screen.getByLabelText('Sabão em pó'));
+    await fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
+
+    expect(await addedLine()).toMatchObject({
+      name: 'Sabão líquido',
+      sessionListItemId: 'plan-soap',
+    });
+  });
+
+  it('says what tapping a planned item does', async () => {
+    await renderScreen();
+    await fireEvent.press(await screen.findByLabelText('Da minha lista'));
+
+    expect(screen.getAllByText('Adicionar').length).toBeGreaterThan(0);
+  });
+
+  it('lets the shopper say a product is for no planned item', async () => {
     mockSearchParams.mockReturnValue({ listItem: 'plan-soap' });
     mockLookUpBarcode.mockResolvedValue({ ...coffee, id: 'sku-other' });
 
     await renderScreen();
+    await screen.findByLabelText('Para a lista: Sabão em pó');
+    await fireEvent.press(screen.getByLabelText('Cancelar'));
+    await scanCode();
     await fireEvent.press(
-      await screen.findByLabelText('Não adicionar para Sabão em pó'),
+      await screen.findByLabelText('Para a lista: Sabão em pó'),
     );
-    await addScannedCoffee();
+    await fireEvent.press(screen.getByLabelText('Nenhum'));
+
+    expect(screen.getByLabelText('Item da lista: nenhum')).toBeTruthy();
+
+    await fireEvent.changeText(
+      screen.getByLabelText('Preço na prateleira'),
+      '13,90',
+    );
+    await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
 
     expect((await addedLine()).sessionListItemId).toBeUndefined();
   });

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useImperativeHandle, type Ref } from 'react';
+import { useImperativeHandle, type ReactNode, type Ref } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -127,6 +127,8 @@ type CartItemFormProps = {
   onSubmit: (values: CartItemValues) => void;
   /** Follows the price field, for a caller that shows what it matches. */
   onPriceChange?: (price: string) => void;
+  /** Shown above the button, such as the list item the line is bought for. */
+  beforeSubmit?: ReactNode;
   ref?: Ref<CartItemFormHandle>;
 };
 
@@ -139,6 +141,7 @@ export function CartItemForm({
   showSummary = true,
   onSubmit,
   onPriceChange,
+  beforeSubmit,
   ref,
 }: CartItemFormProps) {
   const {
@@ -420,6 +423,8 @@ export function CartItemForm({
           unitPrice={unitPrice}
         />
       </View>
+
+      {beforeSubmit}
 
       <Pressable
         accessibilityHint={missingLabel ?? undefined}

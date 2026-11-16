@@ -456,9 +456,11 @@ describe('AddCartItemScreen comparing products', () => {
     await renderScreen();
     await fireEvent.press(await screen.findByLabelText('Comparar produtos'));
     await fireEvent.press(await screen.findByLabelText('Da minha lista'));
-    await fireEvent.press(screen.getByLabelText('Adicionar Café'));
+    // In a comparison, the planned item goes in as a card to price.
+    await fireEvent.press(screen.getByLabelText('Comparar Café'));
 
-    expect(screen.getByLabelText('Não adicionar para Café')).toBeTruthy();
+    expect(await screen.findByLabelText('Preço — Café')).toBeTruthy();
+    expect(screen.getByLabelText('Para a lista: Café')).toBeTruthy();
 
     await read('1000', '24.90');
     await waitFor(() => expect(rankedNames()).toEqual(['Café 1 kg']));

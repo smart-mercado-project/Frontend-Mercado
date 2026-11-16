@@ -46,7 +46,7 @@ import { ComparisonList } from '@/components/ui/basket/ComparisonList';
 import { EntryOptionRow } from '@/components/ui/basket/EntryOptionRow';
 import { EntrySearchField } from '@/components/ui/basket/EntrySearchField';
 import { LabelPrompt } from '@/components/ui/basket/LabelPrompt';
-import { ListTarget } from '@/components/ui/basket/ListTarget';
+import { ListLinkField } from '@/components/ui/basket/ListLinkField';
 import { LabelReadingPanel } from '@/components/ui/basket/LabelReadingPanel';
 import {
   useLabelReading,
@@ -65,7 +65,10 @@ import {
   searchSkus,
   type CatalogSku,
 } from '@/services/domains/catalog';
-import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
+import {
+  listItemHistory,
+  type ItemHistoryEntry,
+} from '@/services/domains/itemHistory';
 import type { LabelReading } from '@/services/domains/labelReading';
 import {
   nameFromSlug,
@@ -203,6 +206,14 @@ function feedbackFor(guess: ProduceGuess): CaptureFeedback {
   };
 }
 
+/** Whole days since a date, never negative. */
+function daysSince(isoDate: string): number {
+  return Math.max(
+    0,
+    Math.floor((Date.now() - new Date(isoDate).getTime()) / 86_400_000),
+  );
+}
+
 /** Scales the API stores: money with two decimals, amounts with six. */
 const MONEY_SCALE = 2;
 const QUANTITY_SCALE = 6;
@@ -310,7 +321,12 @@ export default function AddCartItemScreen() {
   const [listName, setListName] = useState<string>();
   const [cartLines, setCartLines] = useState<CartItem[]>([]);
   /** The planned item the next product is bought for, chosen by the shopper. */
-  const [listTargetId, setListTargetId] = useState(listItem);
+  /**
+   * The planned item the product being added is bought for: unset, it is the
+   * one planned as this very product; `none`, a product the list did not
+   * plan. The checklist that opened the screen sets it from the start.
+   */
+  const [listLink, setListLink] = useState<string | undefined>(listItem);
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [checklistError, setChecklistError] = useState<string>();
   const scannerRef = useRef<BarcodeScannerHandle>(null);
@@ -406,6 +422,11 @@ export default function AddCartItemScreen() {
         setUnits(loadedUnits);
         setSessionId(loaded?.id ?? null);
         if (loaded) keepList(loaded);
+
+        // The checklist that opened the screen adds its item at once.
+        const planned = loaded?.checklist?.find((item) => item.id === listItem);
+
+        if (planned) void addFromList(planned);
       } catch (error) {
         if (!active) return;
 
@@ -654,13 +675,7 @@ export default function AddCartItemScreen() {
           catalogPackage: entry.skuId ? packageKey(contents) : undefined,
           priceHint: {
             observedAt: entry.lastPrice.observedAt,
-            daysAgo: Math.max(
-              0,
-              Math.floor(
-                (Date.now() - new Date(entry.lastPrice.observedAt).getTime()) /
-                  86_400_000,
-              ),
-            ),
+            daysAgo: daysSince(entry.lastPrice.observedAt),
           },
           origin: 'history',
         },
@@ -1192,9 +1207,21 @@ export default function AddCartItemScreen() {
    * one planned as this very catalog product, without asking.
    */
   const listItemFor = (skuId: string | undefined) =>
-    listTargetId
-      ? checklist.find((item) => item.id === listTargetId)
-      : checklistItemForSku(checklist, skuId);
+    listLink === 'none'
+      ? undefined
+      : listLink
+        ? checklist.find((item) => item.id === listLink)
+        : checklistItemForSku(checklist, skuId);
+
+  /** The field that ties the product being added to the list, if any. */
+  const listField = (skuId: string | undefined) =>
+    checklist.length > 0 ? (
+      <ListLinkField
+        checklist={checklist}
+        onChange={setListLink}
+        selected={listItemFor(skuId)}
+      />
+    ) : null;
 
   const setChecklistStatus = async (
     item: ChecklistItem,
@@ -1287,7 +1314,7 @@ export default function AddCartItemScreen() {
     const added = quickAdd?.name ?? pending.name ?? 'Item';
 
     setQuickAddError(undefined);
-    setListTargetId(undefined);
+    setListLink(undefined);
     closeQuickAdd();
     clearSearch();
     setConfirmation(added);
@@ -1375,7 +1402,7 @@ export default function AddCartItemScreen() {
       });
 
       keepList(updated);
-      setListTargetId(undefined);
+      setListLink(undefined);
       setDraft(EMPTY_DRAFT);
       setReading(null);
       setProduce(null);
@@ -1577,7 +1604,7 @@ export default function AddCartItemScreen() {
     live.current = null;
     setOpenEntry(null);
     setCompareSearch(false);
-    setListTargetId(undefined);
+    setListLink(undefined);
   };
 
   /**
@@ -1609,7 +1636,7 @@ export default function AddCartItemScreen() {
 
     const line = lineForEntry(entry, {
       replacing,
-      listItemId: comparison.listItemId ?? listItemFor(entry.skuId)?.id,
+      listItemId: listItemFor(entry.skuId)?.id,
     });
 
     if (!line) {
@@ -1644,6 +1671,107 @@ export default function AddCartItemScreen() {
       );
     } finally {
       setBusy(false);
+    }
+  };
+
+  /** The last price paid for a planned item, if it was bought before. */
+  const lastPriceFor = async (item: ChecklistItem) => {
+    try {
+      const found = await queryClient.fetchQuery({
+        queryKey: ['item-history', item.name],
+        queryFn: () => listItemHistory({ q: item.name }),
+        staleTime: 60_000,
+      });
+      const name = item.name.trim().toLowerCase();
+      const match = found.find((entry) =>
+        item.skuId
+          ? entry.skuId === item.skuId
+          : !entry.skuId && entry.name.trim().toLowerCase() === name,
+      );
+
+      return match?.lastPrice;
+    } catch {
+      // A suggestion only: without history, the price is typed.
+      return undefined;
+    }
+  };
+
+  /**
+   * A planned item, added with what the list planned for it (name, brand,
+   * contents, product), tied to that item, and the last price paid for it as
+   * a suggestion to confirm. Only the shelf price is left to the shopper.
+   */
+  const addFromList = async (item: ChecklistItem) => {
+    setChecklistOpen(false);
+    setListLink(item.id);
+
+    const last = await lastPriceFor(item);
+    const byWeight =
+      !item.packageContent && item.plannedUnit === UNIT_CODES.kilogram;
+    const unit = byWeight ? UNIT_CODES.kilogram : UNIT_CODES.package;
+    const path: AddPath = item.skuId ? 'catalogSearch' : 'manual';
+
+    if (comparingRef.current) {
+      const contents = {
+        packageQuantity: formatStoredDecimal(item.packageContent?.quantity),
+        packageUnit: item.packageContent?.unit ?? '',
+      };
+      const entry: CompareEntry = {
+        id: comparisonStore.nextId(),
+        skuId: item.skuId,
+        name: item.name,
+        brand: item.brand,
+        variant: item.variant,
+        price: last ? toPriceField(last.amount) : '',
+        ...contents,
+        priceUnit: byWeight ? UNIT_CODES.kilogram : undefined,
+        catalogPackage: item.skuId ? packageKey(contents) : undefined,
+        priceHint: last
+          ? { observedAt: last.observedAt, daysAgo: daysSince(last.observedAt) }
+          : undefined,
+        origin: path,
+      };
+      const rated = rateOf(entry);
+
+      comparisonStore.dispatch({ type: 'add', entry });
+      setHighlightId(entry.id);
+      // The shelf price is what is left to give, or to confirm.
+      setOpenEntry({
+        id: entry.id,
+        focus: rated.kind === 'missing' ? rated.missing : 'price',
+      });
+
+      return;
+    }
+
+    offer(
+      {
+        name: item.name,
+        brand: item.brand,
+        variant: item.variant,
+        packageContent: item.packageContent,
+        unit,
+        suggestedPrice: last ? toPriceField(last.amount) : undefined,
+        origin: last ? 'history' : item.skuId ? 'catalog' : 'unknown',
+      },
+      {
+        skuId: item.skuId,
+        name: item.name,
+        brand: item.brand,
+        variant: item.variant,
+        packageContent: item.packageContent,
+        quantity: '1.000000',
+        unit,
+        priceAmount: last?.amount ?? '0.00',
+      },
+      path,
+    );
+
+    // Bought by the package, the list says how many.
+    const planned = Number(item.plannedQuantity);
+
+    if (!byWeight && Number.isInteger(planned) && planned > 1) {
+      setQuickQuantity(planned);
     }
   };
 
@@ -1800,16 +1928,6 @@ export default function AddCartItemScreen() {
             </>
           )}
 
-          {listTargetId &&
-          checklist.some((item) => item.id === listTargetId) ? (
-            <ListTarget
-              name={
-                checklist.find((item) => item.id === listTargetId)?.name ?? ''
-              }
-              onClear={() => setListTargetId(undefined)}
-            />
-          ) : null}
-
           {errorMessage ? (
             <Text accessibilityRole="alert" style={styles.error}>
               {errorMessage}
@@ -1832,6 +1950,7 @@ export default function AddCartItemScreen() {
           {cardView === 'comparison' && comparison ? (
             <ComparisonList
               busy={busy}
+              listLink={listField(cheapest?.skuId)}
               count={comparison.entries.length}
               onChange={(id, patch) =>
                 comparisonStore.dispatch({ type: 'update', id, patch })
@@ -1879,6 +1998,7 @@ export default function AddCartItemScreen() {
                 />
               ) : null}
               <CartItemForm
+                beforeSubmit={listField(sku?.id)}
                 draft={draft}
                 onPriceChange={setFormPrice}
                 onSubmit={(values) => void submitItem(values)}
@@ -2018,7 +2138,7 @@ export default function AddCartItemScreen() {
               ? () => readLabelFor({ skuId: pending.skuId })
               : undefined
           }
-          listItemName={listItemFor(pending?.skuId)?.name}
+          listLink={listField(pending?.skuId)}
           productCheck={productCheck}
           reading={reading}
           onAdd={(values) => void addQuickly(values)}
@@ -2037,17 +2157,8 @@ export default function AddCartItemScreen() {
         checklist={checklist}
         errorMessage={checklistError}
         listName={listName}
-        onAddFor={(item) => {
-          setListTargetId(item.id);
-          // In a comparison, the product taken counts for this planned item.
-          if (comparingRef.current) {
-            comparisonStore.dispatch({
-              type: 'setListItem',
-              listItemId: item.id,
-            });
-          }
-          setChecklistOpen(false);
-        }}
+        actionLabel={comparing ? COMPARE.enter : 'Adicionar'}
+        onAddFor={(item) => void addFromList(item)}
         onClose={() => setChecklistOpen(false)}
         onSetStatus={(item, status) => void setChecklistStatus(item, status)}
         units={units}

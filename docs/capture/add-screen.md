@@ -51,6 +51,22 @@ added say **Comparar produtos**.
 The sheet after an item is added (from the form) offers **Ir para o carrinho**, **Adicionar outro
 produto**, which goes back to the camera where every way to add is, and **Comparar produtos**.
 
+## The list
+
+When the purchase has a list, every product being added says which planned item it is bought for:
+**Para a lista: Arroz**, on the quick-add card, in the form, and under the comparison's title. It
+starts at the item planned as this very product (same SKU); the shopper may pick another, or
+**Nenhum**, and that choice wins until the product is added.
+
+**Da minha lista** opens the checklist, where tapping an item (**Adicionar**, or **Comparar** while
+comparing) adds it with what the list planned: name, brand, variant, contents and product, tied to
+that item, with the last price paid for it, from history, as a suggestion to confirm. Only the shelf
+price is left. An item planned by the kilo without a package asks for the weight; one planned by
+name only offers **Preencher mais detalhes**. The cart's checklist opens the add screen with that
+item's card already up; reading another product instead (after **Cancelar**) keeps the tie.
+
+A line added this way records `CATALOG_SEARCH` when the item names a product, `MANUAL` otherwise.
+
 ## Scrolling and the dock
 
 The whole screen scrolls, camera included; only the dock stays put.

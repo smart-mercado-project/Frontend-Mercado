@@ -36,6 +36,16 @@ export const captureCopy = {
     unreadable: 'Não foi possível ler. Aproxime a câmera e tente novamente.',
   },
 
+  /** Which planned item of the purchase's list a product is bought for. */
+  listLink: {
+    linked: (name: string) => `Para a lista: ${name}`,
+    none: 'Item da lista: nenhum',
+    hint: 'Escolhe o item da lista que este produto atende',
+    sheetTitle: 'Para qual item da lista?',
+    sheetDescription: 'O produto conta para o item escolhido.',
+    noneOption: 'Nenhum',
+  },
+
   /** Comparing products side by side, inside the add screen. */
   compare: {
     enter: 'Comparar',

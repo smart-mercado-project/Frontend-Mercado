@@ -9,8 +9,6 @@ export type Comparison = {
   entries: CompareEntry[];
   /** The cart line this comparison may swap out; set when opened from it. */
   replacingItemId?: string;
-  /** The planned list item the product taken counts for. */
-  listItemId?: string;
 };
 
 export type ComparisonAction =
@@ -32,7 +30,6 @@ export type ComparisonAction =
       fromReading?: boolean;
     }
   | { type: 'remove'; id: string }
-  | { type: 'setListItem'; listItemId: string | undefined }
   | { type: 'clear' };
 
 /** No comparison is `null`: there is nothing in progress to show. */
@@ -75,7 +72,5 @@ export function comparisonReducer(
         ...state,
         entries: state.entries.filter((entry) => entry.id !== action.id),
       };
-    case 'setListItem':
-      return { ...state, listItemId: action.listItemId };
   }
 }

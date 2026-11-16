@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,7 +64,8 @@ type QuickAddCardProps = {
    */
   productCheck?: 'same' | 'other';
   /** The item of the purchase's list this product joins, if any. */
-  listItemName?: string;
+  /** The field that ties the product to an item of the purchase's list. */
+  listLink?: ReactNode;
   /** Offered only where the device can read a label. */
   onReadLabel?: () => void;
   /** The quantity to start from, so reading a label again keeps it. */
@@ -95,7 +96,7 @@ export function QuickAddCard({
   onAdd,
   reading = null,
   productCheck,
-  listItemName,
+  listLink,
   onReadLabel,
   initialQuantity = 1,
   initialWeight = '',
@@ -189,11 +190,6 @@ export function QuickAddCard({
             {identity ? (
               <Text numberOfLines={1} style={styles.identity}>
                 {identity}
-              </Text>
-            ) : null}
-            {listItemName ? (
-              <Text numberOfLines={1} style={styles.listItem}>
-                Da sua lista: {listItemName}
               </Text>
             ) : null}
           </View>
@@ -321,6 +317,8 @@ export function QuickAddCard({
           </Text>
         ) : null}
 
+        {listLink}
+
         <View style={styles.actions}>
           {onCompare ? (
             <Pressable
@@ -442,12 +440,6 @@ const styles = StyleSheet.create({
     fontFamily: typography.family.display,
     fontSize: typography.size.bodySmall,
     fontWeight: typography.weight.heavy,
-  },
-  listItem: {
-    color: colors.brand.secondary,
-    fontFamily: typography.family.body,
-    fontSize: typography.size.caption,
-    fontWeight: typography.weight.bold,
   },
   identity: {
     color: colors.text.subtle,

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
 import {
   Animated,
   LayoutAnimation,
@@ -72,6 +78,8 @@ type ComparisonListProps = {
   onHistory?: () => void;
   /** Absent when the purchase has no list. */
   onList?: () => void;
+  /** The list item the product taken counts for, under the title. */
+  listLink?: ReactNode;
 };
 
 /**
@@ -97,6 +105,7 @@ export function ComparisonList({
   onSearch,
   onHistory,
   onList,
+  listLink,
 }: ComparisonListProps) {
   const card = (
     entry: CompareEntry,
@@ -152,6 +161,8 @@ export function ComparisonList({
           <Text style={styles.exitLabel}>{COPY.exit}</Text>
         </Pressable>
       </View>
+
+      {listLink}
 
       {count === 0 ? <Text style={styles.hint}>{COPY.empty}</Text> : null}
 
