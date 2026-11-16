@@ -1,7 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, type ComponentRef } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import HistoryIcon from '@assets/svg/basket/history.svg';
 import ListTodoIcon from '@assets/svg/basket/list-todo.svg';
+import PenLineIcon from '@assets/svg/basket/pen-line.svg';
 import SearchIcon from '@assets/svg/basket/search.svg';
 import { EntryField } from '@/components/ui/basket/EntryField';
 import { EntryOptionRow } from '@/components/ui/basket/EntryOptionRow';
@@ -12,7 +14,7 @@ import type {
   MeasurementUnit,
 } from '@/services/domains/referenceData';
 import { colors } from '@/theme/colors';
-import { radii, spacing, typography } from '@/theme/tokens';
+import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import type {
   CompareEntry,
   Missing,
@@ -40,10 +42,11 @@ type ComparisonListProps = {
   ranking: Ranking;
   count: number;
   units: MeasurementUnit[];
-  /** The product open for editing, one at a time. */
-  openId: string | null;
+  /** The product open for editing, one at a time, and the field to start at. */
+  open: { id: string; focus?: Missing } | null;
   busy?: boolean;
-  onToggle: (id: string) => void;
+  onOpen: (id: string, focus?: Missing) => void;
+  onClose: () => void;
   onChange: (id: string, patch: Partial<CompareEntry>) => void;
   onTake: (entry: CompareEntry) => void;
   onRemove: (id: string) => void;
@@ -64,9 +67,10 @@ export function ComparisonList({
   ranking,
   count,
   units,
-  openId,
+  open,
   busy = false,
-  onToggle,
+  onOpen,
+  onClose,
   onChange,
   onTake,
   onRemove,
@@ -90,8 +94,10 @@ export function ComparisonList({
       onChange={(patch) => onChange(entry.id, patch)}
       onRemove={() => onRemove(entry.id)}
       onTake={() => onTake(entry)}
-      onToggle={() => onToggle(entry.id)}
-      open={openId === entry.id}
+      focus={open?.id === entry.id ? open.focus : undefined}
+      onClose={onClose}
+      onOpen={(focus) => onOpen(entry.id, focus)}
+      open={open?.id === entry.id}
       rank={rated && ranking.ranked.includes(rated) ? index + 1 : undefined}
       rated={rated}
       units={units}
@@ -174,10 +180,13 @@ type ComparisonRowProps = {
   /** Position in the ranking; absent outside it. */
   rank?: number;
   open: boolean;
+  /** The field the cursor starts at when the row opens for what it lacks. */
+  focus?: Missing;
   divider: boolean;
   busy: boolean;
   units: MeasurementUnit[];
-  onToggle: () => void;
+  onOpen: (focus?: Missing) => void;
+  onClose: () => void;
   onChange: (patch: Partial<CompareEntry>) => void;
   onTake: () => void;
   onRemove: () => void;
@@ -189,10 +198,12 @@ function ComparisonRow({
   missing,
   rank,
   open,
+  focus,
   divider,
   busy,
   units,
-  onToggle,
+  onOpen,
+  onClose,
   onChange,
   onTake,
   onRemove,
@@ -213,6 +224,21 @@ function ComparisonRow({
   const winner = rank === 1;
   const seenDays = entry.priceHint?.daysAgo ?? null;
 
+  const nameRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const priceRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const contentRef = useRef<ComponentRef<typeof TextInput>>(null);
+
+  // Opened for what it lacks, the row puts the cursor there.
+  useEffect(() => {
+    if (!open || !focus) return;
+
+    const field = { name: nameRef, price: priceRef, content: contentRef }[
+      focus
+    ];
+
+    field.current?.focus();
+  }, [focus, open]);
+
   return (
     <View
       style={[
@@ -222,7 +248,9 @@ function ComparisonRow({
       ]}
     >
       <Pressable
-        accessibilityHint="Abre o preço e o conteúdo"
+        accessibilityHint={
+          open ? 'Fecha o produto' : 'Abre o preço e o conteúdo'
+        }
         accessibilityLabel={[
           rank ? `${rank}º` : null,
           entry.name || COPY.unnamed,
@@ -232,7 +260,7 @@ function ComparisonRow({
           .join(', ')}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        onPress={onToggle}
+        onPress={() => (open ? onClose() : onOpen())}
         style={({ pressed }) => [styles.summary, pressed && styles.pressed]}
       >
         <Text style={[styles.rank, winner && styles.rankWinner]}>
@@ -258,11 +286,36 @@ function ComparisonRow({
                 <Text style={styles.above}>+{rated.abovePercent}%</Text>
               ) : null}
             </>
-          ) : missing ? (
-            <Text style={styles.missing}>{COPY.missing[missing]}</Text>
           ) : null}
         </View>
       </Pressable>
+
+      {/* Saying it: a row that opens shows a button that says so, and one
+          that lacks something shows the very thing to do. */}
+      {open ? null : (
+        <View style={styles.rowAction}>
+          {missing ? (
+            <Pressable
+              accessibilityLabel={`${COPY.fix[missing]}: ${entry.name || COPY.unnamed}`}
+              accessibilityRole="button"
+              onPress={() => onOpen(missing)}
+              style={({ pressed }) => [styles.fix, pressed && styles.pressed]}
+            >
+              <Text style={styles.fixLabel}>{COPY.fix[missing]}</Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              accessibilityLabel={`${COPY.edit}: ${entry.name}`}
+              accessibilityRole="button"
+              onPress={() => onOpen()}
+              style={({ pressed }) => [styles.edit, pressed && styles.pressed]}
+            >
+              <PenLineIcon />
+              <Text style={styles.editLabel}>{COPY.edit}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
 
       {open ? (
         <View style={styles.editor}>
@@ -274,6 +327,7 @@ function ComparisonRow({
               label="Nome do produto"
               onChangeText={(name) => onChange({ name })}
               placeholder="Ex.: Arroz branco"
+              ref={nameRef}
               size="small"
               value={entry.name}
             />
@@ -293,6 +347,7 @@ function ComparisonRow({
               }
               placeholder="0,00"
               prefix="R$"
+              ref={priceRef}
               size="small"
               value={entry.price}
             />
@@ -305,6 +360,7 @@ function ComparisonRow({
                   label="Conteúdo"
                   onChangeText={(text) => onChange({ packageQuantity: text })}
                   placeholder="500"
+                  ref={contentRef}
                   size="small"
                   value={entry.packageQuantity}
                 />
@@ -345,6 +401,14 @@ function ComparisonRow({
                 <Text style={styles.takeLabel}>{COPY.takeThis}</Text>
               </Pressable>
             ) : null}
+            <Pressable
+              accessibilityLabel={`${COPY.done}: ${entry.name || COPY.unnamed}`}
+              accessibilityRole="button"
+              onPress={onClose}
+              style={({ pressed }) => [styles.edit, pressed && styles.pressed]}
+            >
+              <Text style={styles.editLabel}>{COPY.done}</Text>
+            </Pressable>
             <Pressable
               accessibilityLabel={`${COPY.remove}: ${entry.name || COPY.unnamed}`}
               accessibilityRole="button"
@@ -456,10 +520,42 @@ const styles = StyleSheet.create({
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
   },
-  missing: {
-    color: colors.status.warning,
-    fontFamily: typography.family.body,
+  rowAction: {
+    alignItems: 'flex-end',
+    paddingBottom: spacing.sm,
+    paddingHorizontal: spacing.sm,
+  },
+  // A quiet outline: there, but lighter than the product it belongs to.
+  edit: {
+    alignItems: 'center',
+    borderColor: colors.border.field,
+    borderRadius: radii.md,
+    borderWidth: borderWidths.thin,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    minHeight: 36,
+    paddingHorizontal: spacing.md,
+  },
+  editLabel: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
     fontSize: typography.size.caption,
+    fontWeight: typography.weight.bold,
+  },
+  // What is missing is the next thing to do, so it stands out.
+  fix: {
+    alignItems: 'center',
+    backgroundColor: colors.gold.action,
+    borderRadius: radii.md,
+    justifyContent: 'center',
+    minHeight: 36,
+    paddingHorizontal: spacing.md,
+  },
+  fixLabel: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.heavy,
   },
   editor: {
     gap: spacing.sm,

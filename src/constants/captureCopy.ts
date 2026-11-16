@@ -47,10 +47,13 @@ export const captureCopy = {
     takeThis: 'Levar este',
     remove: 'Tirar da lista',
     search: 'Buscar ou digitar',
-    missing: {
-      name: 'Falta o nome',
-      price: 'Falta o preço',
-      content: 'Falta o conteúdo',
+    edit: 'Editar',
+    done: 'Pronto',
+    /** What a product lacks, said as the thing to do about it. */
+    fix: {
+      name: 'Dar nome',
+      price: 'Informar preço',
+      content: 'Informar conteúdo',
     },
     otherMeasure: 'Use a mesma medida para comparar.',
     seen: (days: number) =>

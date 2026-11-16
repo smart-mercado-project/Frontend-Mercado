@@ -115,7 +115,12 @@ import {
   observationsFor,
   packageKey,
 } from '@/utils/compare/entries';
-import { rankEntries, type CompareEntry } from '@/utils/compare/ranking';
+import {
+  rankEntries,
+  rateOf,
+  type CompareEntry,
+  type Missing,
+} from '@/utils/compare/ranking';
 import { describePackage } from '@/utils/format/measurement';
 import {
   formatStoredDecimal,
@@ -331,7 +336,10 @@ export default function AddCartItemScreen() {
     [comparison],
   );
   /** The product open for editing in the comparison, one at a time. */
-  const [openEntryId, setOpenEntryId] = useState<string | null>(null);
+  const [openEntry, setOpenEntry] = useState<{
+    id: string;
+    focus?: Missing;
+  } | null>(null);
   /** The search, opened from inside the comparison to put a product in. */
   const [compareSearch, setCompareSearch] = useState(false);
   /**
@@ -1490,7 +1498,13 @@ export default function AddCartItemScreen() {
 
     comparisonStore.dispatch({ type: 'add', entry });
     live.current = null;
-    setOpenEntryId(entry.id);
+    // Nothing else is coming for this product: it opens at what it lacks.
+    const rated = rateOf(entry);
+
+    setOpenEntry({
+      id: entry.id,
+      focus: rated.kind === 'missing' ? rated.missing : undefined,
+    });
     setManualOpen(false);
     setNotice(null);
     setCompareSearch(false);
@@ -1537,7 +1551,7 @@ export default function AddCartItemScreen() {
   /** Starts comparing with nothing in yet: the next product read goes in. */
   const startComparing = () => {
     comparisonStore.dispatch({ type: 'start', sessionId, entries: [] });
-    setOpenEntryId(null);
+    setOpenEntry(null);
     scrollToCamera();
   };
 
@@ -1553,7 +1567,7 @@ export default function AddCartItemScreen() {
     comparisonStore.clear();
     closeQuickAdd();
     live.current = null;
-    setOpenEntryId(null);
+    setOpenEntry(null);
     setCompareSearch(false);
     setListTargetId(undefined);
   };
@@ -1591,7 +1605,7 @@ export default function AddCartItemScreen() {
     });
 
     if (!line) {
-      setOpenEntryId(entry.id);
+      setOpenEntry({ id: entry.id, focus: 'price' });
 
       return;
     }
@@ -1817,10 +1831,9 @@ export default function AddCartItemScreen() {
                 scrollToCard();
               }}
               onTake={(entry) => void takeEntry(entry)}
-              onToggle={(id) =>
-                setOpenEntryId((current) => (current === id ? null : id))
-              }
-              openId={openEntryId}
+              onClose={() => setOpenEntry(null)}
+              onOpen={(id, focus) => setOpenEntry({ id, focus })}
+              open={openEntry}
               ranking={ranking}
               units={units}
             />

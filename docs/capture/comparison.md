@@ -48,12 +48,20 @@ produce sign). The cheapest comes first; the others show how far above it they a
 
 - Only one measure ranks: the one of the first complete product. Products in another measure are
   kept apart ("Use a mesma medida para comparar"): nothing turns rolls into metres.
-- A product missing its name, price or contents waits below, saying which.
+- A product missing its name, price or contents waits below, with the button that fixes it.
 - Rates are shown with cents; ranking uses the full value, so R$ 0,066 and R$ 0,074 per wash rank in
   their order. Ties keep the order the products came in.
 
-Tapping a row opens its price and contents, with the division that proves the rate
-("R$ 25,90 ÷ 5 kg = R$ 5,18 por kg"), **Levar este** and **Tirar da lista**.
+Nothing about a row is left to guess. A complete row shows **Editar**; one that lacks something
+shows the thing to do instead (**Informar preço**, **Informar conteúdo**, **Dar nome**), which opens
+it with the cursor on that field. Tapping the row itself also opens it. Open, it shows its price and
+contents with the division that proves the rate ("R$ 25,90 ÷ 5 kg = R$ 5,18 por kg"), and
+**Levar este**, **Pronto** (which closes it) and **Tirar da lista**.
+
+A product for which nothing else is coming (a code nobody knows, a searched term, one typed in, a
+sign without a price) goes in already open at what it lacks. One read by its code is not: its
+label, read with the same tap, may still bring the price, and opening it would raise the keyboard
+over Ler at every read.
 
 ## Leaving
 

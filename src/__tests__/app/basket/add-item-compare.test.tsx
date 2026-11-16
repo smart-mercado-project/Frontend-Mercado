@@ -6,6 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import type { PropsWithChildren } from 'react';
+import { TextInput } from 'react-native';
 
 import AddCartItemScreen from '@/app/basket/add-item';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
@@ -183,6 +184,18 @@ async function read(code: string, price?: string) {
   mockPhotoFails = false;
 }
 
+/**
+ * The field that took the cursor last. The TextInput mock shares one `focus`
+ * across instances, so the instance it was called on tells the field.
+ */
+const focusMock = () =>
+  (TextInput as unknown as { prototype: { focus: jest.Mock } }).prototype.focus;
+const lastFocused = () =>
+  (
+    focusMock().mock.contexts.at(-1) as
+      { props: { accessibilityLabel?: string } } | undefined
+  )?.props.accessibilityLabel;
+
 /** The ranked rows, in order, by what they say first. */
 const rankedNames = () =>
   screen
@@ -191,6 +204,7 @@ const rankedNames = () =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  focusMock().mockClear();
   comparisonStore.clear();
   mockNextCode = undefined;
   mockPhotoFails = false;
@@ -254,7 +268,13 @@ describe('AddCartItemScreen comparing products', () => {
     await fireEvent.press(screen.getByLabelText('Comparar produtos'));
     await read('500');
 
-    expect(await screen.findByText('Falta o preço')).toBeTruthy();
+    // What is missing is said as the thing to do.
+    await fireEvent.press(
+      await screen.findByLabelText('Informar preço: Café 500 g'),
+    );
+
+    await waitFor(() => expect(lastFocused()).toBe('Preço — Café 500 g'));
+    expect(screen.getByLabelText('Pronto: Café 500 g')).toBeTruthy();
   });
 
   it('starts from the product on the card, with its price', async () => {
@@ -335,9 +355,10 @@ describe('AddCartItemScreen comparing products', () => {
     await fireEvent.press(screen.getByLabelText('Comparar produtos'));
     await read('7891234567895');
 
-    expect(await screen.findByText('Falta o nome')).toBeTruthy();
-    expect(screen.getByText('Produto sem nome')).toBeTruthy();
+    // Nothing else is coming for it: it opens with the cursor on the name.
+    expect(await screen.findByText('Produto sem nome')).toBeTruthy();
     expect(screen.getByLabelText('Nome do produto')).toBeTruthy();
+    await waitFor(() => expect(lastFocused()).toBe('Nome do produto'));
     expect(screen.queryByText(/7891234567895/)).toBeNull();
   });
 
@@ -483,5 +504,22 @@ describe('AddCartItemScreen comparing products', () => {
 
     expect(screen.queryByText('Item adicionado')).toBeNull();
     expect(screen.getByText('Comparando 0')).toBeTruthy();
+  });
+
+  it('says a product can be edited, and closes with Pronto', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+    await read('500', '13.90');
+
+    await fireEvent.press(await screen.findByLabelText('Editar: Café 500 g'));
+
+    expect(screen.getByLabelText('Preço — Café 500 g')).toBeTruthy();
+    expect(screen.getByLabelText('Levar este: Café 500 g')).toBeTruthy();
+    expect(screen.queryByLabelText('Editar: Café 500 g')).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText('Pronto: Café 500 g'));
+
+    expect(screen.queryByLabelText('Preço — Café 500 g')).toBeNull();
+    expect(screen.getByLabelText('Editar: Café 500 g')).toBeTruthy();
   });
 });
