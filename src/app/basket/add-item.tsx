@@ -470,7 +470,7 @@ export default function AddCartItemScreen() {
         'manual',
         describeRequestError(error, {
           fallback: LOOKUP.failed,
-          networkMessage: LOOKUP.failed,
+          networkMessage: LOOKUP.offline,
         }) ?? LOOKUP.failed,
       );
     } finally {
@@ -675,7 +675,7 @@ export default function AddCartItemScreen() {
         'manual',
         describeRequestError(error, {
           fallback: LOOKUP.failed,
-          networkMessage: LOOKUP.failed,
+          networkMessage: LOOKUP.offline,
         }) ?? LOOKUP.failed,
       );
 
@@ -1443,7 +1443,9 @@ export default function AddCartItemScreen() {
             </>
           ) : searched ? (
             <View style={styles.status}>
-              <Text style={styles.emptyTitle}>{SEARCH.emptyTitle}</Text>
+              <Text style={styles.emptyTitle}>
+                {errorMessage ? SEARCH.unavailableTitle : SEARCH.emptyTitle}
+              </Text>
               <Text style={styles.statusText}>{SEARCH.emptyBody}</Text>
               <Pressable
                 accessibilityLabel="Preencher manualmente"

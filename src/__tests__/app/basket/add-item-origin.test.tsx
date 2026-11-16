@@ -455,3 +455,42 @@ describe('AddCartItemScreen adding from the quick card', () => {
     expect(mockAddCartItem.mock.calls[0][0]).toBe('session-elsewhere');
   });
 });
+
+describe('AddCartItemScreen without a connection', () => {
+  const offline = () =>
+    new AxiosError('offline', 'ERR_NETWORK', { headers: new AxiosHeaders() });
+
+  // A search that failed found nothing out: saying "none found" would send
+  // the shopper away from a product the catalog may well have.
+  it('does not call a failed search an empty one, and keeps typing it in', async () => {
+    mockSearchSkus.mockRejectedValue(offline());
+
+    await renderScreen();
+    await fireEvent.changeText(
+      screen.getByLabelText('Nome ou código de barras'),
+      'café',
+    );
+    await fireEvent.press(screen.getByLabelText('Buscar'));
+
+    expect(await screen.findByText('Busca indisponível agora')).toBeTruthy();
+    expect(screen.queryByText('Nenhum produto encontrado')).toBeNull();
+    expect(screen.getByLabelText('Preencher manualmente')).toBeTruthy();
+  });
+
+  it('says a code could not be looked up because of the connection', async () => {
+    mockLookUpBarcode.mockRejectedValue(offline());
+
+    await renderScreen();
+    await fireEvent.changeText(
+      screen.getByLabelText('Nome ou código de barras'),
+      '7896089012019',
+    );
+    await fireEvent.press(screen.getByLabelText('Buscar'));
+
+    expect(
+      await screen.findByText(
+        'Sem conexão: não deu para buscar este produto. Preencha os dados para continuar.',
+      ),
+    ).toBeTruthy();
+  });
+});

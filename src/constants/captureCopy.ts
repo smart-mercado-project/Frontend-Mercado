@@ -25,11 +25,15 @@ export const captureCopy = {
     readLabel: 'Ler a etiqueta',
     failed:
       'Não foi possível buscar este produto. Preencha os dados para continuar.',
+    offline:
+      'Sem conexão: não deu para buscar este produto. Preencha os dados para continuar.',
   },
 
   search: {
     searching: 'Buscando...',
     emptyTitle: 'Nenhum produto encontrado',
+    /** A search that failed found nothing out, so it does not say "none found". */
+    unavailableTitle: 'Busca indisponível agora',
     emptyBody: 'Preencha os dados para adicionar.',
     idle: 'Escaneie ou busque um produto',
     failed: 'Não foi possível buscar. Tente novamente.',
