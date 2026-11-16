@@ -39,6 +39,7 @@ import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { requestErrorCode } from '@/utils/errors/requestErrorCode';
+import { compareCartLine } from '@/utils/compare/compareCartLine';
 import { checklistProgress } from '@/utils/shopping/checklist';
 import { goBack } from '@/utils/navigation/goBack';
 
@@ -365,10 +366,10 @@ export default function BasketScreen() {
                   item={item}
                   key={item.id}
                   onCompare={() =>
-                    router.push({
-                      pathname: '/basket/compare',
-                      params: { itemId: item.id },
-                    })
+                    session &&
+                    compareCartLine(item, session.id, () =>
+                      router.push('/basket/add-item'),
+                    )
                   }
                   onEdit={() => setEditing(item)}
                   onRemove={() => void remove(item)}

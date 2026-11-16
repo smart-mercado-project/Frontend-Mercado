@@ -31,6 +31,7 @@ import {
   type ShoppingSession,
 } from '@/services/domains/shopping';
 import { colors } from '@/theme/colors';
+import { comparisonStore } from '@/stores/comparisonStore';
 import {
   borderWidths,
   radii,
@@ -206,6 +207,9 @@ export default function ReviewScreen() {
 
     try {
       const purchase = await completeSession(session.id);
+
+      // A comparison belongs to the purchase that just ended.
+      comparisonStore.clear();
 
       // The trip is over: the home screen must not offer to resume it, and
       // lists it among the recent purchases instead.

@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/shared';
 import { useProfile, useUpdateDefaultBudget } from '@/hooks/useProfile';
 import { logout } from '@/services/domains/auth/auth.service';
 import { colors } from '@/theme/colors';
+import { comparisonStore } from '@/stores/comparisonStore';
 import { spacing, typography } from '@/theme/tokens';
 import { getRequestErrorMessage } from '@/utils/errors/getRequestErrorMessage';
 
@@ -77,6 +78,7 @@ export default function ProfileScreen() {
       // Whatever the server answered, this phone holds no session any more,
       // and nothing of this account may be shown to whoever signs in next.
       queryClient.clear();
+      comparisonStore.clear();
       router.replace('/login');
     }
   };
