@@ -52,11 +52,15 @@ produce sign). The cheapest comes first; the others show how far above it they a
 - Rates are shown with cents; ranking uses the full value, so R$ 0,066 and R$ 0,074 per wash rank in
   their order. Ties keep the order the products came in.
 
-Nothing about a row is left to guess. A complete row shows **Editar**; one that lacks something
-shows the thing to do instead (**Informar preço**, **Informar conteúdo**, **Dar nome**), which opens
-it with the cursor on that field. Tapping the row itself also opens it. Open, it shows its price and
-contents with the division that proves the rate ("R$ 25,90 ÷ 5 kg = R$ 5,18 por kg"), and
-**Levar este**, **Pronto** (which closes it) and **Tirar da lista**.
+Each product is a white card that opens, with a chevron saying so; tapping anywhere on it opens or
+closes it, growing in place. Closed, it shows the rate and how far above the cheapest it is. The
+cheapest is outlined in the brand's wine, with a **Mais barato** badge and its position filled in;
+nothing is filled yellow, which would compete with the camera's gold. A card that lacks something
+has a dashed outline and says what to do where its details go ("Toque para informar o preço"), and
+opens with the cursor on that field; while a label read with the same tap may still bring the price,
+it says "Lendo o preço...". Open, it shows its price and contents with the division that proves the
+rate ("R$ 25,90 ÷ 5 kg = R$ 5,18 por kg"), **Levar este** and **Tirar da lista**. The product that
+just came in pulses its outline once.
 
 A product for which nothing else is coming (a code nobody knows, a searched term, one typed in, a
 sign without a price) goes in already open at what it lacks. One read by its code is not: its

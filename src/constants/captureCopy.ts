@@ -47,14 +47,14 @@ export const captureCopy = {
     takeThis: 'Levar este',
     remove: 'Tirar da lista',
     search: 'Buscar ou digitar',
-    edit: 'Editar',
-    done: 'Pronto',
     /** What a product lacks, said as the thing to do about it. */
-    fix: {
-      name: 'Dar nome',
-      price: 'Informar preço',
-      content: 'Informar conteúdo',
+    prompt: {
+      name: 'Toque para dar nome',
+      price: 'Toque para informar o preço',
+      content: 'Toque para informar o conteúdo',
     },
+    readingPrice: 'Lendo o preço...',
+    cheapest: 'Mais barato',
     otherMeasure: 'Use a mesma medida para comparar.',
     seen: (days: number) =>
       days <= 0

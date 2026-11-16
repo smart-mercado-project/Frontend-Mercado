@@ -268,13 +268,12 @@ describe('AddCartItemScreen comparing products', () => {
     await fireEvent.press(screen.getByLabelText('Comparar produtos'));
     await read('500');
 
-    // What is missing is said as the thing to do.
-    await fireEvent.press(
-      await screen.findByLabelText('Informar preço: Café 500 g'),
-    );
+    // What is missing is said on the card, as the thing to do; the card
+    // opens at that field.
+    expect(await screen.findByText('Toque para informar o preço')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Café 500 g'));
 
     await waitFor(() => expect(lastFocused()).toBe('Preço — Café 500 g'));
-    expect(screen.getByLabelText('Pronto: Café 500 g')).toBeTruthy();
   });
 
   it('starts from the product on the card, with its price', async () => {
@@ -389,7 +388,7 @@ describe('AddCartItemScreen comparing products', () => {
     });
 
     await renderScreen();
-    expect(screen.getByText('No carrinho')).toBeTruthy();
+    expect(screen.getByText(/^No carrinho · /)).toBeTruthy();
 
     await read('1000', '24.90');
     await waitFor(() => expect(rankedNames()[0]).toBe('Café 1 kg'));
@@ -506,20 +505,37 @@ describe('AddCartItemScreen comparing products', () => {
     expect(screen.getByText('Comparando 0')).toBeTruthy();
   });
 
-  it('says a product can be edited, and closes with Pronto', async () => {
+  it('opens and closes a card from the card itself', async () => {
     await renderScreen();
     await fireEvent.press(screen.getByLabelText('Comparar produtos'));
     await read('500', '13.90');
 
-    await fireEvent.press(await screen.findByLabelText('Editar: Café 500 g'));
+    const card = await screen.findByLabelText(/^1º, Café 500 g/);
+
+    expect(card.props.accessibilityState).toMatchObject({ expanded: false });
+    await fireEvent.press(card);
 
     expect(screen.getByLabelText('Preço — Café 500 g')).toBeTruthy();
     expect(screen.getByLabelText('Levar este: Café 500 g')).toBeTruthy();
-    expect(screen.queryByLabelText('Editar: Café 500 g')).toBeNull();
+    expect(
+      screen.getByLabelText(/^1º, Café 500 g/).props.accessibilityState,
+    ).toMatchObject({ expanded: true });
 
-    await fireEvent.press(screen.getByLabelText('Pronto: Café 500 g'));
+    await fireEvent.press(screen.getByLabelText(/^1º, Café 500 g/));
 
     expect(screen.queryByLabelText('Preço — Café 500 g')).toBeNull();
-    expect(screen.getByLabelText('Editar: Café 500 g')).toBeTruthy();
+  });
+
+  it('marks the cheapest and draws the eye to what just came in', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+    await read('500', '13.90');
+    await read('1000', '24.90');
+    await waitFor(() => expect(rankedNames()[0]).toBe('Café 1 kg'));
+
+    expect(screen.getByText('Mais barato')).toBeTruthy();
+    expect(screen.getByText('+12%')).toBeTruthy();
+    // Only the product just read is highlighted.
+    expect(screen.getAllByTestId('comparison-highlight')).toHaveLength(1);
   });
 });

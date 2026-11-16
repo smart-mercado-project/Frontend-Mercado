@@ -1,9 +1,17 @@
-import { useEffect, useRef, type ComponentRef } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  Animated,
+  LayoutAnimation,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
+import ChevronIcon from '@assets/svg/basket/chevron-right.svg';
 import HistoryIcon from '@assets/svg/basket/history.svg';
 import ListTodoIcon from '@assets/svg/basket/list-todo.svg';
-import PenLineIcon from '@assets/svg/basket/pen-line.svg';
 import SearchIcon from '@assets/svg/basket/search.svg';
 import { EntryField } from '@/components/ui/basket/EntryField';
 import { EntryOptionRow } from '@/components/ui/basket/EntryOptionRow';
@@ -38,12 +46,20 @@ const CONTENT_DIMENSIONS = new Set<MeasurementDimension>([
   'WASH',
 ]);
 
+/** A card growing or shrinking in place, so the gesture explains itself. */
+const animateLayout = () =>
+  LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+
 type ComparisonListProps = {
   ranking: Ranking;
   count: number;
   units: MeasurementUnit[];
   /** The product open for editing, one at a time, and the field to start at. */
   open: { id: string; focus?: Missing } | null;
+  /** A product whose price a label read with the same tap may still bring. */
+  readingId?: string | null;
+  /** The product that just came in, which draws the eye once. */
+  highlightId?: string | null;
   busy?: boolean;
   onOpen: (id: string, focus?: Missing) => void;
   onClose: () => void;
@@ -59,15 +75,18 @@ type ComparisonListProps = {
 };
 
 /**
- * The products the shopper put side by side, cheapest by measure first. Each
- * row shows its rate and how far above the cheapest it is; tapping one opens
- * its price and contents, with the division that proves the rate.
+ * The products the shopper put side by side, cheapest by measure first, each
+ * a card that opens. Closed, a card says what the product costs per measure
+ * and how far above the cheapest it is; open, its price and contents, with
+ * the division that proves the rate.
  */
 export function ComparisonList({
   ranking,
   count,
   units,
   open,
+  readingId = null,
+  highlightId = null,
   busy = false,
   onOpen,
   onClose,
@@ -79,30 +98,43 @@ export function ComparisonList({
   onHistory,
   onList,
 }: ComparisonListProps) {
-  const row = (
+  const card = (
     entry: CompareEntry,
-    index: number,
     rated?: RankedEntry,
     missing?: Missing,
-  ) => (
-    <ComparisonRow
-      busy={busy}
-      divider={index > 0}
-      entry={entry}
-      key={entry.id}
-      missing={missing}
-      onChange={(patch) => onChange(entry.id, patch)}
-      onRemove={() => onRemove(entry.id)}
-      onTake={() => onTake(entry)}
-      focus={open?.id === entry.id ? open.focus : undefined}
-      onClose={onClose}
-      onOpen={(focus) => onOpen(entry.id, focus)}
-      open={open?.id === entry.id}
-      rank={rated && ranking.ranked.includes(rated) ? index + 1 : undefined}
-      rated={rated}
-      units={units}
-    />
-  );
+  ) => {
+    const position = rated ? ranking.ranked.indexOf(rated) : -1;
+
+    return (
+      <ComparisonCard
+        busy={busy}
+        entry={entry}
+        focus={open?.id === entry.id ? open.focus : undefined}
+        highlight={highlightId === entry.id}
+        key={entry.id}
+        missing={missing}
+        onChange={(patch) => onChange(entry.id, patch)}
+        onClose={() => {
+          animateLayout();
+          onClose();
+        }}
+        onOpen={(focus) => {
+          animateLayout();
+          onOpen(entry.id, focus);
+        }}
+        onRemove={() => {
+          animateLayout();
+          onRemove(entry.id);
+        }}
+        onTake={() => onTake(entry)}
+        open={open?.id === entry.id}
+        rank={position >= 0 ? position + 1 : undefined}
+        rated={rated}
+        reading={readingId === entry.id}
+        units={units}
+      />
+    );
+  };
 
   return (
     <View style={styles.list}>
@@ -123,28 +155,18 @@ export function ComparisonList({
 
       {count === 0 ? <Text style={styles.hint}>{COPY.empty}</Text> : null}
 
-      {ranking.ranked.length > 0 ? (
-        <View>
-          {ranking.ranked.map((rated, index) => row(rated.entry, index, rated))}
-        </View>
-      ) : null}
+      {ranking.ranked.map((rated) => card(rated.entry, rated))}
 
       {ranking.otherMeasure.length > 0 ? (
-        <View style={styles.group}>
+        <>
           <Text style={styles.groupLabel}>{COPY.otherMeasure}</Text>
-          {ranking.otherMeasure.map((rated, index) =>
-            row(rated.entry, index, rated),
-          )}
-        </View>
+          {ranking.otherMeasure.map((rated) => card(rated.entry, rated))}
+        </>
       ) : null}
 
-      {ranking.incomplete.length > 0 ? (
-        <View style={styles.group}>
-          {ranking.incomplete.map(({ entry, missing }, index) =>
-            row(entry, index, undefined, missing),
-          )}
-        </View>
-      ) : null}
+      {ranking.incomplete.map(({ entry, missing }) =>
+        card(entry, undefined, missing),
+      )}
 
       <View style={styles.sources}>
         <EntryOptionRow
@@ -173,16 +195,17 @@ export function ComparisonList({
   );
 }
 
-type ComparisonRowProps = {
+type ComparisonCardProps = {
   entry: CompareEntry;
   rated?: RankedEntry;
   missing?: Missing;
   /** Position in the ranking; absent outside it. */
   rank?: number;
   open: boolean;
-  /** The field the cursor starts at when the row opens for what it lacks. */
+  /** The field the cursor starts at when the card opens for what it lacks. */
   focus?: Missing;
-  divider: boolean;
+  reading: boolean;
+  highlight: boolean;
   busy: boolean;
   units: MeasurementUnit[];
   onOpen: (focus?: Missing) => void;
@@ -192,14 +215,15 @@ type ComparisonRowProps = {
   onRemove: () => void;
 };
 
-function ComparisonRow({
+function ComparisonCard({
   entry,
   rated,
   missing,
   rank,
   open,
   focus,
-  divider,
+  reading,
+  highlight,
   busy,
   units,
   onOpen,
@@ -207,7 +231,7 @@ function ComparisonRow({
   onChange,
   onTake,
   onRemove,
-}: ComparisonRowProps) {
+}: ComparisonCardProps) {
   const symbol = (code: string) =>
     units.find((unit) => unit.code === code)?.symbol ?? code.toLowerCase();
   const price = parseDecimalInput(entry.price);
@@ -216,19 +240,27 @@ function ComparisonRow({
       ? `${entry.packageQuantity} ${symbol(entry.packageUnit)}`
       : null;
   const detail = [
+    entry.inCart ? COPY.inCart : null,
     price === null ? null : formatCurrencyBRL(price),
     entry.priceUnit ? `por ${symbol(entry.priceUnit)}` : pack,
   ]
     .filter(Boolean)
     .join(' · ');
   const winner = rank === 1;
-  const seenDays = entry.priceHint?.daysAgo ?? null;
+  const name = entry.name || COPY.unnamed;
+  // What the card lacks is said where the details go, as what to do; while a
+  // label may still bring the price, it says so instead.
+  const prompt = missing
+    ? reading && missing === 'price'
+      ? COPY.readingPrice
+      : COPY.prompt[missing]
+    : null;
 
   const nameRef = useRef<ComponentRef<typeof TextInput>>(null);
   const priceRef = useRef<ComponentRef<typeof TextInput>>(null);
   const contentRef = useRef<ComponentRef<typeof TextInput>>(null);
 
-  // Opened for what it lacks, the row puts the cursor there.
+  // Opened for what it lacks, the card puts the cursor there.
   useEffect(() => {
     if (!open || !focus) return;
 
@@ -239,83 +271,100 @@ function ComparisonRow({
     field.current?.focus();
   }, [focus, open]);
 
+  // A product that just came in draws the eye once: its outline pulses.
+  const [pulse] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (!highlight) return;
+
+    pulse.setValue(1);
+    Animated.timing(pulse, {
+      toValue: 0,
+      duration: 900,
+      useNativeDriver: true,
+    }).start();
+  }, [highlight, pulse]);
+
   return (
     <View
       style={[
-        styles.row,
-        divider && styles.divider,
-        winner && styles.rowWinner,
+        styles.card,
+        winner && styles.cardWinner,
+        missing && styles.cardIncomplete,
       ]}
     >
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.pulse, { opacity: pulse }]}
+        testID={highlight ? 'comparison-highlight' : undefined}
+      />
+
       <Pressable
         accessibilityHint={
-          open ? 'Fecha o produto' : 'Abre o preço e o conteúdo'
+          open ? 'Fecha o produto' : (prompt ?? 'Abre o preço e o conteúdo')
         }
         accessibilityLabel={[
           rank ? `${rank}º` : null,
-          entry.name || COPY.unnamed,
+          name,
           rated ? formatUnitRate(rated.rate, rated.unitSymbol) : null,
         ]
           .filter(Boolean)
           .join(', ')}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        onPress={() => (open ? onClose() : onOpen())}
+        onPress={() => (open ? onClose() : onOpen(missing))}
         style={({ pressed }) => [styles.summary, pressed && styles.pressed]}
       >
-        <Text style={[styles.rank, winner && styles.rankWinner]}>
-          {rank ?? ''}
-        </Text>
-        <View style={styles.copy}>
-          <Text numberOfLines={2} style={styles.name}>
-            {entry.name || COPY.unnamed}
-          </Text>
-          {entry.inCart ? <Text style={styles.tag}>{COPY.inCart}</Text> : null}
-          {detail ? <Text style={styles.detail}>{detail}</Text> : null}
-          {seenDays !== null ? (
-            <Text style={styles.hintSmall}>{COPY.seen(seenDays)}</Text>
+        <View
+          style={[
+            styles.rank,
+            rank ? styles.rankShown : null,
+            winner && styles.rankWinner,
+          ]}
+        >
+          {rank ? (
+            <Text style={[styles.rankLabel, winner && styles.rankLabelWinner]}>
+              {rank}
+            </Text>
           ) : null}
         </View>
-        <View style={styles.rate}>
-          {rated ? (
-            <>
-              <Text style={[styles.rateValue, winner && styles.rateWinner]}>
+
+        <View style={styles.copy}>
+          <View style={styles.line}>
+            <Text numberOfLines={2} style={styles.name}>
+              {name}
+            </Text>
+            {rated ? (
+              <Text style={[styles.rate, winner && styles.rateWinner]}>
                 {formatUnitRate(rated.rate, rated.unitSymbol)}
               </Text>
-              {rank && rank > 1 ? (
-                <Text style={styles.above}>+{rated.abovePercent}%</Text>
-              ) : null}
-            </>
+            ) : null}
+          </View>
+          <View style={styles.line}>
+            {prompt ? (
+              <Text style={styles.prompt}>{prompt}</Text>
+            ) : (
+              <Text numberOfLines={1} style={styles.detail}>
+                {detail}
+              </Text>
+            )}
+            {winner ? (
+              <Text style={styles.badge}>{COPY.cheapest}</Text>
+            ) : rated && rank ? (
+              <Text style={styles.above}>+{rated.abovePercent}%</Text>
+            ) : null}
+          </View>
+          {entry.priceHint ? (
+            <Text style={styles.seen}>
+              {COPY.seen(entry.priceHint.daysAgo)}
+            </Text>
           ) : null}
         </View>
-      </Pressable>
 
-      {/* Saying it: a row that opens shows a button that says so, and one
-          that lacks something shows the very thing to do. */}
-      {open ? null : (
-        <View style={styles.rowAction}>
-          {missing ? (
-            <Pressable
-              accessibilityLabel={`${COPY.fix[missing]}: ${entry.name || COPY.unnamed}`}
-              accessibilityRole="button"
-              onPress={() => onOpen(missing)}
-              style={({ pressed }) => [styles.fix, pressed && styles.pressed]}
-            >
-              <Text style={styles.fixLabel}>{COPY.fix[missing]}</Text>
-            </Pressable>
-          ) : (
-            <Pressable
-              accessibilityLabel={`${COPY.edit}: ${entry.name}`}
-              accessibilityRole="button"
-              onPress={() => onOpen()}
-              style={({ pressed }) => [styles.edit, pressed && styles.pressed]}
-            >
-              <PenLineIcon />
-              <Text style={styles.editLabel}>{COPY.edit}</Text>
-            </Pressable>
-          )}
+        <View style={open ? styles.chevronOpen : styles.chevron}>
+          <ChevronIcon height={16} width={16} />
         </View>
-      )}
+      </Pressable>
 
       {open ? (
         <View style={styles.editor}>
@@ -325,7 +374,7 @@ function ComparisonRow({
             <EntryField
               autoCapitalize="sentences"
               label="Nome do produto"
-              onChangeText={(name) => onChange({ name })}
+              onChangeText={(text) => onChange({ name: text })}
               placeholder="Ex.: Arroz branco"
               ref={nameRef}
               size="small"
@@ -385,44 +434,37 @@ function ComparisonRow({
             </Text>
           ) : null}
 
-          <View style={styles.actions}>
-            {rated ? (
-              <Pressable
-                accessibilityLabel={`${COPY.takeThis}: ${entry.name}`}
-                accessibilityRole="button"
-                disabled={busy}
-                onPress={onTake}
-                style={({ pressed }) => [
-                  styles.take,
-                  pressed && styles.pressed,
-                  busy && styles.disabled,
-                ]}
-              >
-                <Text style={styles.takeLabel}>{COPY.takeThis}</Text>
-              </Pressable>
-            ) : null}
+          {rated ? (
             <Pressable
-              accessibilityLabel={`${COPY.done}: ${entry.name || COPY.unnamed}`}
+              accessibilityLabel={`${COPY.takeThis}: ${name}`}
               accessibilityRole="button"
-              onPress={onClose}
-              style={({ pressed }) => [styles.edit, pressed && styles.pressed]}
+              disabled={busy}
+              onPress={onTake}
+              style={({ pressed }) => [
+                styles.take,
+                pressed && styles.pressed,
+                busy && styles.disabled,
+              ]}
             >
-              <Text style={styles.editLabel}>{COPY.done}</Text>
+              <Text style={styles.takeLabel}>{COPY.takeThis}</Text>
             </Pressable>
-            <Pressable
-              accessibilityLabel={`${COPY.remove}: ${entry.name || COPY.unnamed}`}
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={onRemove}
-            >
-              <Text style={styles.removeLabel}>{COPY.remove}</Text>
-            </Pressable>
-          </View>
+          ) : null}
+          <Pressable
+            accessibilityLabel={`${COPY.remove}: ${name}`}
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={onRemove}
+            style={styles.remove}
+          >
+            <Text style={styles.removeLabel}>{COPY.remove}</Text>
+          </Pressable>
         </View>
       ) : null}
     </View>
   );
 }
+
+const RANK_SIZE = 24;
 
 const styles = StyleSheet.create({
   list: { gap: spacing.sm },
@@ -453,114 +495,130 @@ const styles = StyleSheet.create({
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
   },
-  group: { gap: spacing.xs, paddingTop: spacing.sm },
   groupLabel: {
     color: colors.text.subtle,
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
+    paddingTop: spacing.xs,
   },
   sources: { paddingTop: spacing.sm },
-  row: { borderRadius: radii.md },
-  rowWinner: { backgroundColor: colors.surface.selected },
-  divider: {
-    borderTopColor: colors.border.subtle,
-    borderTopWidth: StyleSheet.hairlineWidth,
+  // Each product is a white card on the beige, so it reads as something to
+  // open rather than a line of text.
+  card: {
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.subtle,
+    borderRadius: radii.lg,
+    borderWidth: borderWidths.thin,
+  },
+  // The cheapest is outlined in the brand's wine, never filled: the colour
+  // marks it without shouting over the camera's gold.
+  cardWinner: {
+    borderColor: colors.brand.secondary,
+    borderWidth: 2,
+  },
+  // Not finished yet: a dashed outline says so before any word does.
+  cardIncomplete: {
+    borderColor: colors.border.field,
+    borderStyle: 'dashed',
+  },
+  pulse: {
+    ...StyleSheet.absoluteFill,
+    borderColor: colors.brand.secondary,
+    borderRadius: radii.lg,
+    borderWidth: 2,
+    margin: -1,
   },
   summary: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: spacing.sm,
-    minHeight: 56,
-    paddingHorizontal: spacing.sm,
+    minHeight: 64,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
-  rank: {
-    color: colors.text.subtle,
+  rank: { height: RANK_SIZE, width: RANK_SIZE },
+  rankShown: {
+    alignItems: 'center',
+    borderColor: colors.brand.secondary,
+    borderRadius: RANK_SIZE / 2,
+    borderWidth: borderWidths.thin,
+    justifyContent: 'center',
+  },
+  rankWinner: { backgroundColor: colors.brand.secondary },
+  rankLabel: {
+    color: colors.brand.secondary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.heavy,
+  },
+  rankLabelWinner: { color: colors.text.inverse },
+  copy: { flex: 1, gap: 2 },
+  line: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'space-between',
+  },
+  name: {
+    color: colors.text.primary,
+    flexShrink: 1,
     fontFamily: typography.family.display,
     fontSize: typography.size.bodySmall,
     fontWeight: typography.weight.heavy,
-    minWidth: 16,
   },
-  rankWinner: { color: colors.brand.primary },
-  copy: { flex: 1, gap: 2 },
-  name: {
+  rate: {
     color: colors.text.primary,
     fontFamily: typography.family.display,
     fontSize: typography.size.bodySmall,
     fontWeight: typography.weight.heavy,
   },
-  tag: {
-    color: colors.text.label,
-    fontFamily: typography.family.display,
-    fontSize: typography.size.micro,
-    fontWeight: typography.weight.bold,
-    textTransform: 'uppercase',
-  },
+  rateWinner: { color: colors.brand.secondary },
   detail: {
     color: colors.text.subtle,
+    flexShrink: 1,
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
   },
-  hintSmall: {
-    color: colors.text.subtle,
-    fontFamily: typography.family.body,
-    fontSize: typography.size.micro,
-    fontStyle: 'italic',
-  },
-  rate: { alignItems: 'flex-end', gap: 2 },
-  rateValue: {
-    color: colors.text.primary,
+  prompt: {
+    color: colors.brand.secondary,
+    flexShrink: 1,
     fontFamily: typography.family.display,
-    fontSize: typography.size.bodySmall,
-    fontWeight: typography.weight.heavy,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.bold,
   },
-  rateWinner: { color: colors.brand.primary },
+  badge: {
+    backgroundColor: colors.brand.secondary,
+    borderRadius: radii.pill,
+    color: colors.text.inverse,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.micro,
+    fontWeight: typography.weight.heavy,
+    letterSpacing: typography.letterSpacing.caps,
+    overflow: 'hidden',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    textTransform: 'uppercase',
+  },
   above: {
     color: colors.text.subtle,
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
   },
-  rowAction: {
-    alignItems: 'flex-end',
-    paddingBottom: spacing.sm,
-    paddingHorizontal: spacing.sm,
+  seen: {
+    color: colors.text.subtle,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.micro,
+    fontStyle: 'italic',
   },
-  // A quiet outline: there, but lighter than the product it belongs to.
-  edit: {
-    alignItems: 'center',
-    borderColor: colors.border.field,
-    borderRadius: radii.md,
-    borderWidth: borderWidths.thin,
-    flexDirection: 'row',
-    gap: spacing.xs,
-    minHeight: 36,
-    paddingHorizontal: spacing.md,
-  },
-  editLabel: {
-    color: colors.text.primary,
-    fontFamily: typography.family.display,
-    fontSize: typography.size.caption,
-    fontWeight: typography.weight.bold,
-  },
-  // What is missing is the next thing to do, so it stands out.
-  fix: {
-    alignItems: 'center',
-    backgroundColor: colors.gold.action,
-    borderRadius: radii.md,
-    justifyContent: 'center',
-    minHeight: 36,
-    paddingHorizontal: spacing.md,
-  },
-  fixLabel: {
-    color: colors.text.primary,
-    fontFamily: typography.family.display,
-    fontSize: typography.size.caption,
-    fontWeight: typography.weight.heavy,
-  },
+  chevron: { transform: [{ rotate: '90deg' }] },
+  chevronOpen: { transform: [{ rotate: '-90deg' }] },
   editor: {
+    borderTopColor: colors.border.subtle,
+    borderTopWidth: StyleSheet.hairlineWidth,
     gap: spacing.sm,
+    marginHorizontal: spacing.md,
     paddingBottom: spacing.md,
-    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.md,
   },
   fields: { alignItems: 'flex-start', flexDirection: 'row', gap: spacing.sm },
   field: { flex: 1 },
@@ -570,23 +628,20 @@ const styles = StyleSheet.create({
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
   },
-  actions: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.lg,
-  },
   take: {
-    backgroundColor: colors.brand.primary,
+    alignItems: 'center',
+    backgroundColor: colors.brand.secondary,
     borderRadius: radii.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    justifyContent: 'center',
+    minHeight: 44,
   },
   takeLabel: {
     color: colors.text.inverse,
     fontFamily: typography.family.display,
-    fontSize: typography.size.caption,
+    fontSize: typography.size.bodySmall,
     fontWeight: typography.weight.heavy,
   },
+  remove: { alignSelf: 'center', paddingVertical: spacing.xs },
   removeLabel: {
     color: colors.text.label,
     fontFamily: typography.family.display,

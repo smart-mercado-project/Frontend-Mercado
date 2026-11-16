@@ -340,6 +340,8 @@ export default function AddCartItemScreen() {
     id: string;
     focus?: Missing;
   } | null>(null);
+  /** The product that just came in, which draws the eye once. */
+  const [highlightId, setHighlightId] = useState<string | null>(null);
   /** The search, opened from inside the comparison to put a product in. */
   const [compareSearch, setCompareSearch] = useState(false);
   /**
@@ -632,10 +634,13 @@ export default function AddCartItemScreen() {
         packageUnit: entry.packageContent?.unit ?? '',
       };
 
+      const id = comparisonStore.nextId();
+
+      setHighlightId(id);
       comparisonStore.dispatch({
         type: 'add',
         entry: {
-          id: comparisonStore.nextId(),
+          id,
           skuId: entry.skuId ?? undefined,
           name: entry.name,
           brand: entry.brand,
@@ -1440,6 +1445,7 @@ export default function AddCartItemScreen() {
     const entry = entryFromCard(quickAdd, pending, entryPath, price);
 
     comparisonStore.dispatch({ type: 'add', entry });
+    setHighlightId(entry.id);
     live.current = { id: entry.id, product: quickAdd };
     setCompareSearch(false);
     clearSearch();
@@ -1497,6 +1503,7 @@ export default function AddCartItemScreen() {
     };
 
     comparisonStore.dispatch({ type: 'add', entry });
+    setHighlightId(entry.id);
     live.current = null;
     // Nothing else is coming for this product: it opens at what it lacks.
     const rated = rateOf(entry);
@@ -1543,6 +1550,7 @@ export default function AddCartItemScreen() {
     );
 
     comparisonStore.dispatch({ type: 'start', sessionId, entries: [entry] });
+    setHighlightId(entry.id);
     closeQuickAdd();
     live.current = null;
     scrollToCamera();
@@ -1676,6 +1684,15 @@ export default function AddCartItemScreen() {
     addedLabel === null;
   // The cheapest is one thumb away from Ler while comparing.
   const cheapest = ranking.ranked[0]?.entry;
+  // The product just read, while the label read with the same tap may still
+  // bring its price.
+  const readingId =
+    comparing &&
+    live.current &&
+    quickAdd === live.current.product &&
+    (shooting || labelActive || label.state.status === 'checking')
+      ? live.current.id
+      : null;
 
   return (
     <SafeAreaView edges={[]} style={styles.screen}>
@@ -1831,10 +1848,12 @@ export default function AddCartItemScreen() {
                 scrollToCard();
               }}
               onTake={(entry) => void takeEntry(entry)}
+              highlightId={highlightId}
               onClose={() => setOpenEntry(null)}
               onOpen={(id, focus) => setOpenEntry({ id, focus })}
               open={openEntry}
               ranking={ranking}
+              readingId={readingId}
               units={units}
             />
           ) : cardView === 'form' ? (
