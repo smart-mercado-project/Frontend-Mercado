@@ -5,7 +5,6 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import { AxiosError, AxiosHeaders } from 'axios';
-import { Alert } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import BasketScreen from '@/app/basket/index';
@@ -287,39 +286,6 @@ describe('BasketScreen with the list the purchase started from', () => {
         replacingItemId: 'item-1',
         entries: [expect.objectContaining({ inCart: true })],
       });
-    });
-
-    it('asks before dropping a comparison under way for something else', async () => {
-      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-
-      comparisonStore.dispatch({
-        type: 'start',
-        sessionId: 'session-1',
-        entries: [
-          {
-            id: 'other',
-            name: 'Arroz',
-            price: '5,99',
-            packageQuantity: '1',
-            packageUnit: 'KG',
-            origin: 'barcode',
-          },
-        ],
-      });
-      mockGetActiveSession.mockResolvedValue(session);
-
-      await render(<BasketScreen />);
-      await fireEvent.press(
-        await screen.findByLabelText('Comparar Café torrado e moído'),
-      );
-
-      expect(alert).toHaveBeenCalledWith(
-        'Você tem uma comparação em andamento.',
-        'Começar outra para este item?',
-        expect.any(Array),
-      );
-      expect(mockPush).not.toHaveBeenCalledWith('/basket/add-item');
-      alert.mockRestore();
     });
   });
 });

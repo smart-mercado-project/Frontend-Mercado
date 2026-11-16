@@ -27,6 +27,9 @@ import { entryFromCartItem } from '@/utils/compare/entries';
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({}),
   useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
+  // Focused while mounted: leaving the screen is unmounting it.
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    jest.requireActual('react').useEffect(effect, [effect]),
 }));
 
 jest.mock('@/utils/navigation/goBack', () => ({ goBack: jest.fn() }));
@@ -338,7 +341,7 @@ describe('AddCartItemScreen comparing products', () => {
     expect(screen.queryByText(/7891234567895/)).toBeNull();
   });
 
-  it('is still there after leaving the screen and coming back', async () => {
+  it('ends when the shopper leaves the screen, keeping the prices seen', async () => {
     const first = await renderScreen();
 
     await fireEvent.press(screen.getByLabelText('Comparar produtos'));
@@ -346,10 +349,14 @@ describe('AddCartItemScreen comparing products', () => {
     await waitFor(() => expect(rankedNames()).toEqual(['Café 500 g']));
     await first.unmount();
 
+    expect(comparisonStore.get()).toBeNull();
+    expect(mockRecordObservations).toHaveBeenCalledWith([
+      { skuId: 'sku-500g', amount: '13.90', unit: undefined },
+    ]);
+
     await renderScreen();
 
-    expect(screen.getByText('Comparando 1')).toBeTruthy();
-    expect(rankedNames()).toEqual(['Café 500 g']);
+    expect(screen.queryByText(/^Comparando/)).toBeNull();
   });
 
   it('swaps the cart line it was opened for, keeping the amount', async () => {

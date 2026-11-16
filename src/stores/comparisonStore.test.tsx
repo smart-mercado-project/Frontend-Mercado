@@ -5,7 +5,7 @@ import { comparisonStore, useComparison } from '@/stores/comparisonStore';
 afterEach(() => comparisonStore.clear());
 
 describe('comparisonStore', () => {
-  it('outlives the screen that started it', async () => {
+  it('hands a comparison from one screen to the next', async () => {
     const first = await renderHook(() => useComparison());
 
     await act(() =>

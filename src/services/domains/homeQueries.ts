@@ -9,7 +9,6 @@ import {
 } from '@/services/domains/shopping';
 import { listShoppingLists } from '@/services/domains/shoppingLists';
 import { classifyRequestError } from '@/utils/errors/classifyRequestError';
-import { comparisonStore } from '@/stores/comparisonStore';
 
 // Keys are specific to Home so they never collide with other screens' caches.
 export const homeActiveSessionKey = ['home', 'active-session'] as const;
@@ -55,8 +54,6 @@ export function useCancelSession() {
     mutationFn: (sessionId: string) => cancelSession(sessionId),
     onSuccess: () => {
       queryClient.setQueryData(homeActiveSessionKey, null);
-      // A comparison belongs to the purchase that just ended.
-      comparisonStore.clear();
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: homeActiveSessionKey });

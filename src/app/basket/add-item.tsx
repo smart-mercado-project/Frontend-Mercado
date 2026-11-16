@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -305,9 +305,7 @@ export default function AddCartItemScreen() {
   const [listName, setListName] = useState<string>();
   const [cartLines, setCartLines] = useState<CartItem[]>([]);
   /** The planned item the next product is bought for, chosen by the shopper. */
-  const [listTargetId, setListTargetId] = useState(
-    () => listItem ?? comparisonStore.get()?.listItemId,
-  );
+  const [listTargetId, setListTargetId] = useState(listItem);
   const [checklistOpen, setChecklistOpen] = useState(false);
   const [checklistError, setChecklistError] = useState<string>();
   const scannerRef = useRef<BarcodeScannerHandle>(null);
@@ -319,9 +317,10 @@ export default function AddCartItemScreen() {
   const history = useItemHistory('', true);
 
   /**
-   * A comparison in progress, kept outside the screen so it survives going to
-   * the cart and back. While it runs, whatever the camera, the search or a
-   * sign brings up goes into it instead of onto the quick-add card.
+   * A comparison in progress. It belongs to this screen: leaving it ends the
+   * comparison (see the focus effect below). While it runs, whatever the
+   * camera, the search or a sign brings up goes into it instead of onto the
+   * quick-add card.
    */
   const comparison = useComparison();
   const comparing = comparison !== null;
@@ -1500,16 +1499,23 @@ export default function AddCartItemScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formOpens]);
 
-  // A comparison belongs to one purchase; another one means starting over.
-  useEffect(() => {
-    if (
-      comparison?.sessionId &&
-      sessionId &&
-      comparison.sessionId !== sessionId
-    ) {
-      comparisonStore.clear();
-    }
-  }, [comparison?.sessionId, sessionId]);
+  // Leaving the screen ends a comparison, as Sair does: going to the cart
+  // stacks the cart over this screen without unmounting it, so it is losing
+  // focus, not unmounting, that counts. The prices seen are still kept.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        const left = comparisonStore.get();
+
+        if (!left) return;
+        void recordPriceObservations(observationsFor(left.entries)).catch(
+          () => undefined,
+        );
+        comparisonStore.clear();
+      },
+      [],
+    ),
+  );
 
   /** Starts comparing from the product on the card, as it stands. */
   const compareFromCard = (values: { priceAmount: string }) => {

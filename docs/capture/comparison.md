@@ -73,10 +73,12 @@ failure says nothing: it only helps next time.
 
 ## How long it lasts
 
-The comparison lives in `src/stores/comparisonStore.ts`, outside any screen: going to the cart or
-home and back finds it as it was. It is in memory only, so closing the app ends it, and it is
-cleared when it is settled, when the purchase is completed or cancelled, when another purchase
-starts, and on sign-out. **Comparar** on another cart line asks before dropping one under way.
+A comparison belongs to the add screen: leaving it ends the comparison, as **Sair** does, prices
+seen kept. Going to the cart stacks the cart over the screen without unmounting it, so it is the
+screen losing focus that ends it, not unmounting. Coming back starts from nothing.
+
+The comparison is held in `src/stores/comparisonStore.ts` only so the cart can start one for a line
+before opening the add screen.
 
 ## Measures
 

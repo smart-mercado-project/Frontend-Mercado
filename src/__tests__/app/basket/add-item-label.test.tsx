@@ -24,6 +24,9 @@ const mockSearchParams = jest.fn(
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockSearchParams(),
   useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
+  // Focused while mounted: leaving the screen is unmounting it.
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    jest.requireActual('react').useEffect(effect, [effect]),
 }));
 
 // The camera itself has its own tests; here it only needs to hand over the

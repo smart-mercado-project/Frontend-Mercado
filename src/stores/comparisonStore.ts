@@ -7,10 +7,10 @@ import {
 } from '@/utils/compare/comparisonReducer';
 
 /**
- * The comparison in progress, kept outside any screen: the shopper may go to
- * the cart or home and come back to the products as they left them. It lives
- * in memory only, so closing the app ends it, and it is cleared when it is
- * settled (taking one, leaving it), when the purchase ends and on sign-out.
+ * The comparison in progress. It lives here rather than in the add screen so
+ * the cart can start one for a line before opening that screen; the add
+ * screen ends it when it loses focus, and when it is settled (taking one,
+ * Sair). Memory only.
  */
 let state: Comparison | null = null;
 const listeners = new Set<() => void>();

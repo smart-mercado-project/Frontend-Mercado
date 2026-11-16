@@ -61,12 +61,6 @@ export const captureCopy = {
           : `visto há ${days} dias, confira`,
     inCart: 'No carrinho',
     unnamed: 'Produto sem nome',
-    busy: {
-      title: 'Você tem uma comparação em andamento.',
-      message: 'Começar outra para este item?',
-      keep: 'Voltar',
-      restart: 'Começar outra',
-    },
   },
 
   lookup: {
