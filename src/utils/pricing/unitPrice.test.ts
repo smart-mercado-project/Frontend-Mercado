@@ -30,8 +30,23 @@ describe('getUnitPrice', () => {
     expect(result?.amount).toBeCloseTo(7.142857, 5);
   });
 
-  it.each([['UNIT'], ['PACKAGE'], ['WASH'], ['SERVING'], ['CM']])(
-    'has no rate for %s, which has no comparison basis',
+  it.each([
+    [14.4, 12, 'UNIT', 1.2, 'un'],
+    [18.9, 120, 'M', 0.1575, 'm'],
+    [18.9, 12000, 'CM', 0.1575, 'm'],
+    [26.9, 40, 'WASH', 0.6725, 'lavagem'],
+  ])(
+    'prices %p for %p %s per its own measure',
+    (price, quantity, unit, amount, symbol) => {
+      const result = getUnitPrice(price, quantity, unit);
+
+      expect(result?.unitSymbol).toBe(symbol);
+      expect(result?.amount).toBeCloseTo(amount, 6);
+    },
+  );
+
+  it.each([['PACKAGE'], ['SERVING']])(
+    'has no rate for %s, which does not say what is inside',
     (unit) => {
       expect(getUnitPrice(9.99, 6, unit)).toBeNull();
     },
