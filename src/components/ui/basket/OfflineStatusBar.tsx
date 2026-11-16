@@ -39,7 +39,8 @@ type OfflineStatusBarProps = {
   status: OfflineStatus | null;
   /** The queue drained a moment ago; see `useOfflineStatus`. */
   justSynced?: boolean;
-  onRetry: () => void;
+  /** Opens the refused changes, to send them again or discard them. */
+  onReview: () => void;
 };
 
 /**
@@ -49,7 +50,7 @@ type OfflineStatusBarProps = {
 export function OfflineStatusBar({
   status,
   justSynced = false,
-  onRetry,
+  onReview,
 }: OfflineStatusBarProps) {
   const state = offlineBarState(status, justSynced);
 
@@ -84,14 +85,14 @@ export function OfflineStatusBar({
       </Text>
       {state.kind === 'notSynced' ? (
         <Pressable
-          accessibilityLabel="Tentar enviar de novo"
+          accessibilityLabel="Revisar alterações não aceitas"
           accessibilityRole="button"
           hitSlop={spacing.sm}
-          onPress={onRetry}
+          onPress={onReview}
           style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
         >
           <Text style={[styles.retryLabel, { color: tone.color }]}>
-            Tentar de novo
+            Revisar
           </Text>
         </Pressable>
       ) : null}

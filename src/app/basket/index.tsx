@@ -36,7 +36,9 @@ import { checklistProgress } from '@/utils/shopping/checklist';
 import { goBack } from '@/utils/navigation/goBack';
 import {
   listMeasurementUnits,
+  discardChange,
   getActiveSessionView,
+  listUnsyncedChanges,
   removeCartItem,
   retryUnsynced,
   startSession,
@@ -44,7 +46,9 @@ import {
   updateBudget,
   updateCartItem,
   updateChecklistStatus,
+  type UnsyncedChange,
 } from '@/services/offline/shoppingRepository';
+import { UnsyncedChangesSheet } from '@/components/ui/basket/UnsyncedChangesSheet';
 import type { PendingMark } from '@/services/offline/sessionOverlay';
 import { OfflineStatusBar } from '@/components/ui/basket/OfflineStatusBar';
 import { useOfflineStatus } from '@/hooks/useOfflineStatus';
@@ -65,6 +69,9 @@ export default function BasketScreen() {
   const [checklistError, setChecklistError] = useState<string>();
   /** Lines whose change the server does not have yet, or has refused. */
   const [marks, setMarks] = useState<Record<string, PendingMark>>({});
+  /** The refused changes, while their sheet is open. */
+  const [unsynced, setUnsynced] = useState<UnsyncedChange[] | null>(null);
+  const [resolving, setResolving] = useState(false);
 
   /**
    * Every change refetches the session, because the server owns the totals and
@@ -136,10 +143,34 @@ export default function BasketScreen() {
     void reload();
   });
 
+  const review = async () => {
+    setUnsynced(await listUnsyncedChanges().catch(() => []));
+  };
+
   const retry = async () => {
+    setResolving(true);
+
     try {
       await retryUnsynced();
+      setUnsynced(null);
     } finally {
+      setResolving(false);
+      await reload();
+    }
+  };
+
+  const discard = async (change: UnsyncedChange) => {
+    setResolving(true);
+
+    try {
+      await discardChange(change.opId);
+
+      const left = await listUnsyncedChanges().catch(() => []);
+
+      // Nothing left to decide: the sheet has done its job.
+      setUnsynced(left.length > 0 ? left : null);
+    } finally {
+      setResolving(false);
       await reload();
     }
   };
@@ -300,7 +331,7 @@ export default function BasketScreen() {
 
       <OfflineStatusBar
         justSynced={justSynced}
-        onRetry={() => void retry()}
+        onReview={() => void review()}
         status={offline}
       />
 
@@ -470,6 +501,15 @@ export default function BasketScreen() {
           </Pressable>
         </View>
       ) : null}
+
+      <UnsyncedChangesSheet
+        busy={resolving}
+        changes={unsynced ?? []}
+        onClose={() => setUnsynced(null)}
+        onDiscard={(change) => void discard(change)}
+        onRetry={() => void retry()}
+        visible={unsynced !== null}
+      />
 
       <ChecklistSheet
         cart={items}

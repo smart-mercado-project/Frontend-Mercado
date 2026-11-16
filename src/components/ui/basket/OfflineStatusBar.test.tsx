@@ -48,7 +48,7 @@ describe('offlineBarState', () => {
 
 describe('OfflineStatusBar', () => {
   it('renders nothing when there is nothing to say', async () => {
-    await render(<OfflineStatusBar onRetry={jest.fn()} status={null} />);
+    await render(<OfflineStatusBar onReview={jest.fn()} status={null} />);
 
     expect(screen.queryByTestId('offline-status-bar')).toBeNull();
   });
@@ -56,7 +56,7 @@ describe('OfflineStatusBar', () => {
   it('tells the shopper offline that changes go later', async () => {
     await render(
       <OfflineStatusBar
-        onRetry={jest.fn()}
+        onReview={jest.fn()}
         status={status({ connectivity: 'offline', pending: 1 })}
       />,
     );
@@ -72,7 +72,7 @@ describe('OfflineStatusBar', () => {
     [3, 'Sincronizando 3 alterações…'],
   ])('counts %p change on its way', async (pending, text) => {
     await render(
-      <OfflineStatusBar onRetry={jest.fn()} status={status({ pending })} />,
+      <OfflineStatusBar onReview={jest.fn()} status={status({ pending })} />,
     );
 
     expect(screen.getByText(text)).toBeTruthy();
@@ -80,25 +80,30 @@ describe('OfflineStatusBar', () => {
 
   it('says when everything arrived', async () => {
     await render(
-      <OfflineStatusBar justSynced onRetry={jest.fn()} status={status()} />,
+      <OfflineStatusBar justSynced onReview={jest.fn()} status={status()} />,
     );
 
     expect(screen.getByText('Tudo sincronizado')).toBeTruthy();
   });
 
-  it('offers to send refused changes again', async () => {
-    const onRetry = jest.fn();
+  it('offers to review refused changes', async () => {
+    const onReview = jest.fn();
 
     await render(
-      <OfflineStatusBar onRetry={onRetry} status={status({ notSynced: 2 })} />,
+      <OfflineStatusBar
+        onReview={onReview}
+        status={status({ notSynced: 2 })}
+      />,
     );
 
     expect(
       screen.getByText('2 alterações não foram aceitas pelo servidor.'),
     ).toBeTruthy();
 
-    await fireEvent.press(screen.getByLabelText('Tentar enviar de novo'));
+    await fireEvent.press(
+      screen.getByLabelText('Revisar alterações não aceitas'),
+    );
 
-    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onReview).toHaveBeenCalledTimes(1);
   });
 });

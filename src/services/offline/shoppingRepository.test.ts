@@ -883,3 +883,130 @@ describe('with the offline queue on: changes', () => {
     expect((await operations())[0].payload).not.toHaveProperty('checklist');
   });
 });
+
+describe('with the offline queue on: refused changes', () => {
+  // Every send is refused for good, so each change ends NOT_SYNCED.
+  async function refusingRuntime(): Promise<OfflineRuntime> {
+    const db = createNodeSqliteDatabase();
+
+    await migrateLocalDatabase(db);
+
+    let counter = 0;
+    const runtime = createOfflineRuntime({
+      db,
+      generateId: () => `op-${++counter}`,
+      connectivity: createConnectivityMonitor({
+        subscribeToNetwork: () => () => undefined,
+        probeHealth: async () => true,
+      }),
+      subscribeToAppState: () => () => undefined,
+      send: jest.fn().mockRejectedValue(httpError(409)),
+      getServerSession: async () => null,
+      logTotalsCheck: () => undefined,
+    });
+
+    mockedGetRuntime.mockResolvedValue(runtime);
+
+    return runtime;
+  }
+
+  async function refuse(
+    runtime: OfflineRuntime,
+    type: Parameters<OfflineRuntime['outbox']['enqueue']>[0],
+    payload: Record<string, unknown>,
+  ) {
+    const operation = await runtime.outbox.enqueue(type, payload);
+
+    await runtime.outbox.flush();
+
+    return operation;
+  }
+
+  beforeEach(() => setFlag('on'));
+
+  it('names each refused change after what it was about', async () => {
+    const runtime = await refusingRuntime();
+
+    await runtime.saveSnapshot(
+      runtime.ticket(),
+      'activeSession',
+      session({
+        items: [
+          {
+            id: 'line-1',
+            name: 'Café',
+            quantity: '1',
+            unit: 'UNIT',
+            priceAmount: '13.90',
+            lineTotal: '13.90',
+            addedAt: '2026-11-15T10:00:00Z',
+            updatedAt: '2026-11-15T10:00:00Z',
+          },
+        ],
+      }),
+    );
+    await refuse(runtime, 'ADD_ITEM', {
+      sessionId: 'session-1',
+      item: { id: 'line-2', name: 'Arroz' },
+    });
+    await refuse(runtime, 'UPDATE_ITEM', {
+      sessionId: 'session-1',
+      itemId: 'line-1',
+      patch: { quantity: '2' },
+    });
+    await refuse(runtime, 'BUDGET', {
+      sessionId: 'session-1',
+      budgetAmount: '150.00',
+    });
+
+    const changes = await repository.listUnsyncedChanges();
+
+    expect(changes.map(({ description }) => description)).toEqual([
+      'Adicionar Arroz',
+      'Alterar Café',
+      expect.stringMatching(/^Teto de R\$\s?150,00$/),
+    ]);
+  });
+
+  it('drops the edits of a line whose creation is discarded', async () => {
+    const runtime = await refusingRuntime();
+    const add = await refuse(runtime, 'ADD_ITEM', {
+      sessionId: 'session-1',
+      item: { id: 'line-2', name: 'Arroz' },
+    });
+
+    await refuse(runtime, 'UPDATE_ITEM', {
+      sessionId: 'session-1',
+      itemId: 'line-2',
+      patch: { quantity: '2' },
+    });
+    await refuse(runtime, 'BUDGET', {
+      sessionId: 'session-1',
+      budgetAmount: '150.00',
+    });
+
+    await repository.discardChange(add.opId);
+
+    expect((await runtime.pendingOperations()).map(({ type }) => type)).toEqual(
+      ['BUDGET'],
+    );
+  });
+
+  it('drops everything of a trip whose start is discarded', async () => {
+    const runtime = await refusingRuntime();
+    const start = await refuse(runtime, 'START_SESSION', {
+      sessionId: 'session-9',
+      currency: 'BRL',
+      startedAt: '2026-11-15T10:00:00Z',
+    });
+
+    await refuse(runtime, 'ADD_ITEM', {
+      sessionId: 'session-9',
+      item: { id: 'line-9', name: 'Arroz' },
+    });
+
+    await repository.discardChange(start.opId);
+
+    expect(await runtime.pendingOperations()).toEqual([]);
+  });
+});

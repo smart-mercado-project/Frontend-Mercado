@@ -16,6 +16,7 @@ import type { ShoppingList } from '@/services/domains/shoppingLists';
 import type { UnitFactorLookup } from '@/services/offline/cartMoney';
 import { classifyOutboxFailure } from '@/services/offline/outbox';
 import { isOfflineQueueEnabled } from '@/services/offline/offlineQueueFlag';
+import { formatCurrencyBRL } from '@/utils/format/number';
 import type {
   OfflineRuntime,
   OfflineStatus,
@@ -100,6 +101,134 @@ export async function syncNow(): Promise<void> {
   if (!isOfflineQueueEnabled()) return;
 
   await (await getOfflineRuntime()).syncNow();
+}
+
+/** A change the server refused, worded for the shopper. */
+export type UnsyncedChange = { opId: string; description: string };
+
+const CHECKLIST_VERBS = {
+  CHECKED: 'Marcar como coletado',
+  SKIPPED: 'Pular',
+  PENDING: 'Desmarcar',
+} as const;
+
+/** The trip, line and checklist entry a queued change is about. */
+function targetsOf(operation: OutboxOperation): {
+  sessionId?: string;
+  itemId?: string;
+} {
+  const payload = operation.payload as {
+    sessionId?: string;
+    itemId?: string;
+    item?: { id?: string };
+  };
+
+  return {
+    sessionId: payload.sessionId,
+    itemId: payload.itemId ?? payload.item?.id,
+  };
+}
+
+function describeChange(
+  operation: OutboxOperation,
+  names: Map<string, string>,
+): string {
+  const payload = operation.payload as Record<string, unknown>;
+  const { itemId } = targetsOf(operation);
+  const lineName = (itemId && names.get(itemId)) || 'um item';
+
+  switch (operation.type) {
+    case 'START_SESSION':
+      return 'Início da compra';
+    case 'ADD_ITEM':
+      return `Adicionar ${lineName}`;
+    case 'UPDATE_ITEM':
+      return `Alterar ${lineName}`;
+    case 'REMOVE_ITEM':
+      return `Remover ${lineName}`;
+    case 'CHECKLIST': {
+      const ref = payload.checklist as
+        { checklistItemId?: string; sourceListItemId?: string } | undefined;
+      const entry =
+        names.get(ref?.checklistItemId ?? '') ??
+        names.get(ref?.sourceListItemId ?? '') ??
+        'um item da lista';
+      const status = payload.status as keyof typeof CHECKLIST_VERBS;
+
+      return `${CHECKLIST_VERBS[status] ?? 'Alterar'}: ${entry}`;
+    }
+    case 'BUDGET':
+      return payload.budgetAmount === null
+        ? 'Remover o teto'
+        : `Teto de ${formatCurrencyBRL(Number(payload.budgetAmount))}`;
+  }
+}
+
+/**
+ * The changes the server refused, oldest first, each with a sentence that
+ * names what it was about: lines and checklist entries are named from what
+ * the device knows of the trip, including lines added offline.
+ */
+export async function listUnsyncedChanges(): Promise<UnsyncedChange[]> {
+  if (!isOfflineQueueEnabled()) return [];
+
+  const runtime = await getOfflineRuntime();
+  const state = await readLocalState(runtime);
+  const names = new Map<string, string>();
+
+  for (const line of state.snapshot?.items ?? []) names.set(line.id, line.name);
+  for (const entry of state.overlay.session?.checklist ?? []) {
+    names.set(entry.id, entry.name);
+    if (entry.sourceListItemId) names.set(entry.sourceListItemId, entry.name);
+  }
+  for (const operation of state.operations) {
+    const item = (
+      operation.payload as { item?: { id?: string; name?: string } }
+    ).item;
+
+    if (item?.id && item.name) names.set(item.id, item.name);
+  }
+
+  return state.operations
+    .filter((operation) => operation.state === 'NOT_SYNCED')
+    .map((operation) => ({
+      opId: operation.opId,
+      description: describeChange(operation, names),
+    }));
+}
+
+/**
+ * Drops a refused change, and with it every queued change that depends on it
+ * and would be refused the same way: the edits and removal of a line whose
+ * creation is dropped, and everything of a trip whose start is.
+ */
+export async function discardChange(opId: string): Promise<void> {
+  if (!isOfflineQueueEnabled()) return;
+
+  const runtime = await getOfflineRuntime();
+  const operations = await runtime.pendingOperations();
+  const dropped = operations.find((operation) => operation.opId === opId);
+
+  if (!dropped) return;
+
+  const { sessionId, itemId } = targetsOf(dropped);
+  const dependents = operations.filter((operation) => {
+    if (operation.opId === opId || operation.createdAt < dropped.createdAt) {
+      return false;
+    }
+
+    const targets = targetsOf(operation);
+
+    if (dropped.type === 'START_SESSION')
+      return targets.sessionId === sessionId;
+    if (dropped.type === 'ADD_ITEM') return targets.itemId === itemId;
+
+    return false;
+  });
+
+  for (const operation of [dropped, ...dependents]) {
+    await runtime.outbox.discard(operation.opId);
+  }
 }
 
 /** Puts every refused change back in line, in its original place. */
