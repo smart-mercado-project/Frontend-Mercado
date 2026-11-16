@@ -1010,3 +1010,68 @@ describe('with the offline queue on: refused changes', () => {
     expect(await runtime.pendingOperations()).toEqual([]);
   });
 });
+
+describe('with the offline queue on: who owns the device data', () => {
+  let runtime: OfflineRuntime;
+
+  beforeEach(async () => {
+    setFlag('on');
+    runtime = await setupRuntime();
+  });
+
+  async function queueOneChange() {
+    await runtime.outbox.enqueue('BUDGET', {
+      sessionId: 'session-1',
+      budgetAmount: '10.00',
+    });
+    await runtime.saveSnapshot(runtime.ticket(), 'shoppingLists', [list()]);
+  }
+
+  it('takes the device for the first account without clearing anything', async () => {
+    await queueOneChange();
+
+    await repository.claimDeviceData('user-a');
+
+    expect(await runtime.pendingOperations()).toHaveLength(1);
+    expect((await runtime.snapshots.read('owner'))?.value).toEqual({
+      userId: 'user-a',
+    });
+  });
+
+  // A session that ended on its own: the same shopper signs back in and
+  // finds what was done offline still on its way.
+  it('keeps the queue for the same account signing back in', async () => {
+    await repository.claimDeviceData('user-a');
+    await queueOneChange();
+
+    await repository.claimDeviceData('user-a');
+
+    expect(await runtime.pendingOperations()).toHaveLength(1);
+    expect(await runtime.snapshots.read('shoppingLists')).toBeDefined();
+  });
+
+  it('clears everything of another account before this one uses the device', async () => {
+    await repository.claimDeviceData('user-a');
+    await queueOneChange();
+
+    await repository.claimDeviceData('user-b');
+
+    expect(await runtime.pendingOperations()).toEqual([]);
+    expect(await runtime.snapshots.read('shoppingLists')).toBeUndefined();
+    expect((await runtime.snapshots.read('owner'))?.value).toEqual({
+      userId: 'user-b',
+    });
+  });
+
+  it('changes nothing when the account cannot be told', async () => {
+    await repository.claimDeviceData('user-a');
+    await queueOneChange();
+
+    await repository.claimDeviceData(undefined);
+
+    expect(await runtime.pendingOperations()).toHaveLength(1);
+    expect((await runtime.snapshots.read('owner'))?.value.userId).toBe(
+      'user-a',
+    );
+  });
+});

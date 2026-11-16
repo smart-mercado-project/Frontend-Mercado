@@ -256,6 +256,28 @@ export async function countUnsentChanges(): Promise<number> {
 }
 
 /**
+ * Called with the account a new token belongs to, before the token is used.
+ * A session that ends on its own leaves the queue on the device on purpose,
+ * so the same shopper signing back in loses nothing done offline; another
+ * account finds the device empty instead, and the previous shopper's queue
+ * is never sent under someone else's token. Unknown accounts change nothing.
+ */
+export async function claimDeviceData(
+  userId: string | undefined,
+): Promise<void> {
+  if (!isOfflineQueueEnabled() || !userId) return;
+
+  const runtime = await getOfflineRuntime();
+  const owner = (await runtime.snapshots.read('owner'))?.value.userId;
+
+  if (owner === userId) return;
+
+  if (owner !== undefined) await runtime.signOut();
+
+  await runtime.saveSnapshot(runtime.ticket(), 'owner', { userId });
+}
+
+/**
  * Leaves nothing of the shopper on the device: the queue and every saved
  * answer. Sign-out calls it after the shopper confirmed. A no-op with the
  * queue off, so it never opens the local database there.

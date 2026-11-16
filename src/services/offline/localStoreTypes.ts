@@ -30,6 +30,11 @@ export type LocalSnapshots = {
   activeSession: ShoppingSession | null;
   /** The most recent previously bought items. */
   itemHistory: ItemHistoryEntry[];
+  /**
+   * The account everything here belongs to. Another account signing in on
+   * the device finds none of it: see `claimDeviceData`.
+   */
+  owner: { userId: string };
 };
 
 export type LocalSnapshotKey = keyof LocalSnapshots;
