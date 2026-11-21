@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   deleteShoppingList,
-  listShoppingLists,
   saveShoppingList,
   type SaveShoppingListInput,
 } from '@/services/domains/shoppingLists';
+import { listShoppingLists } from '@/services/offline/shoppingRepository';
 
 export const SHOPPING_LISTS_KEY = ['shopping-lists'] as const;
 

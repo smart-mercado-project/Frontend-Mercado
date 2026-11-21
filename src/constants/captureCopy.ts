@@ -10,12 +10,70 @@
  * asks to "tente novamente", never "Não deu para..." or "tente de novo".
  */
 export const captureCopy = {
-  header: { subtitle: 'escaneie, busque ou digite' },
+  /**
+   * The ways into the cart other than the camera. Each has one name, the same
+   * on every screen that offers it.
+   */
+  entry: {
+    search: 'Nome ou código de barras',
+    clear: 'Limpar busca',
+    manual: 'Adicionar manualmente',
+    addAnother: 'Adicionar outro produto',
+    history: 'Do histórico',
+    list: 'Da minha lista',
+    addTerm: (term: string) => `Adicionar "${term}"`,
+    noResults: (term: string) => `Nada encontrado para "${term}"`,
+    manualTitle: 'Sem código',
+    detailsTitle: 'Mais detalhes',
+    back: 'Voltar',
+  },
 
   camera: {
-    barcodeHint: 'Aponte para o código de barras',
-    labelHint: 'Enquadre a etiqueta inteira, com o preço.',
-    reading: 'Lendo a etiqueta...',
+    labelHint: 'Enquadre a etiqueta no quadro, com o preço.',
+    noCode:
+      'Nenhum código de barras no quadro. Aproxime e toque em Ler de novo.',
+    reading: 'Lendo...',
+    unreadable: 'Não foi possível ler. Aproxime a câmera e tente novamente.',
+  },
+
+  /** Which planned item of the purchase's list a product is bought for. */
+  listLink: {
+    linked: (name: string) => `Para a lista: ${name}`,
+    none: 'Item da lista: nenhum',
+    hint: 'Escolhe o item da lista que este produto atende',
+    sheetTitle: 'Para qual item da lista?',
+    sheetDescription: 'O produto conta para o item escolhido.',
+    noneOption: 'Nenhum',
+  },
+
+  /** Comparing products side by side, inside the add screen. */
+  compare: {
+    enter: 'Comparar',
+    row: 'Comparar produtos',
+    title: (count: number) => `Comparando ${count}`,
+    exit: 'Sair',
+    empty: 'Leia o primeiro produto.',
+    take: (rank: number) => `Levar o ${rank}`,
+    takeThis: 'Levar este',
+    remove: 'Tirar da lista',
+    search: 'Buscar ou digitar',
+    /** What a product lacks, said as the thing to do about it. */
+    prompt: {
+      name: 'Toque para dar nome',
+      price: 'Toque para informar o preço',
+      content: 'Toque para informar o conteúdo',
+    },
+    readingPrice: 'Lendo o preço...',
+    cheapest: 'Mais barato',
+    otherMeasure: 'Use a mesma medida para comparar.',
+    seen: (days: number) =>
+      days <= 0
+        ? 'visto hoje, confira'
+        : days === 1
+          ? 'visto ontem, confira'
+          : `visto há ${days} dias, confira`,
+    inCart: 'No carrinho',
+    unnamed: 'Produto sem nome',
   },
 
   lookup: {
@@ -23,13 +81,12 @@ export const captureCopy = {
     readLabel: 'Ler a etiqueta',
     failed:
       'Não foi possível buscar este produto. Preencha os dados para continuar.',
+    offline:
+      'Sem conexão: não deu para buscar este produto. Preencha os dados para continuar.',
   },
 
   search: {
     searching: 'Buscando...',
-    emptyTitle: 'Nenhum produto encontrado',
-    emptyBody: 'Preencha os dados para adicionar.',
-    idle: 'Escaneie ou busque um produto',
     failed: 'Não foi possível buscar. Tente novamente.',
   },
 
@@ -37,6 +94,9 @@ export const captureCopy = {
     boughtBefore: 'Comprado antes',
     lastPrice: 'Preço da sua última compra. Confira na prateleira.',
     priceRequired: 'Confirme o preço da prateleira.',
+    weightRequired: 'Informe o peso.',
+    pricePerKg: 'Preço por kg',
+    pricePerUnit: 'Preço por un',
     otherProductByCode:
       'O código desta etiqueta é de outro produto. Usar mesmo assim?',
     otherProductByText:
@@ -44,6 +104,7 @@ export const captureCopy = {
   },
 
   label: {
+    checking: 'Conferindo o preço…',
     check: 'Confira o preço.',
     choose: 'Qual destes é o preço?',
     offline: 'Sem internet: confira o preço.',

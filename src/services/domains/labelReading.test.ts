@@ -94,14 +94,36 @@ describe('readLabel', () => {
     },
   );
 
-  it('reads again without the product when the API no longer has it', async () => {
-    mockPost
-      .mockRejectedValueOnce(httpError(404, 'SKU_NOT_FOUND'))
-      .mockResolvedValueOnce({ data: fromApi });
+  it('hands over how long the API took for each stage', async () => {
+    mockPost.mockResolvedValue({
+      data: fromApi,
+      headers: { 'server-timing': 'rules;dur=1.2, total;dur=3.4' },
+    });
+    const onServerTiming = jest.fn();
 
-    await expect(readLabel(request)).resolves.toEqual(fromApi);
-    expect(mockPost).toHaveBeenCalledTimes(2);
-    expect(mockPost.mock.calls[1][1]).not.toHaveProperty('context.skuId');
+    await readLabel(request, { onServerTiming });
+
+    expect(onServerTiming).toHaveBeenCalledWith('rules;dur=1.2, total;dur=3.4');
+  });
+
+  it('sends the printed code and gets its product in the same request', async () => {
+    const sku = { id: 'sku-cafe', name: 'Café Pilão' };
+    const named: LabelReading = {
+      ...fromApi,
+      catalogProduct: { barcode: '7896089012019', source: 'PRINTED_CODE', sku },
+    };
+    mockPost.mockResolvedValue({ data: named });
+
+    const reading = await readLabel({
+      ...request,
+      printedBarcode: '7896089012019',
+    });
+
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockPost.mock.calls[0][1]).toMatchObject({
+      printedBarcode: '7896089012019',
+    });
+    expect(reading.catalogProduct?.sku).toEqual(sku);
   });
 
   it('does not call the API when the photo had no text', async () => {

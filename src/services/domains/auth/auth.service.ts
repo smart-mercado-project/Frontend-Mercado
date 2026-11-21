@@ -7,11 +7,13 @@ import {
   setAccessToken,
   setRefreshHandler,
 } from '@/services/http/api';
+import { claimDeviceData } from '@/services/offline/shoppingRepository';
 import {
   clearRefreshToken,
   getRefreshToken,
   saveRefreshToken,
 } from '@/services/storage/tokenStorage';
+import { tokenSubject } from '@/utils/auth/tokenSubject';
 
 import type {
   LoginPayload,
@@ -23,6 +25,10 @@ import type {
 const AUTH_BASE = '/api/authentication';
 
 async function applyTokens({ accessToken, refreshToken }: TokenResponse) {
+  // Before the token is in use: if another account owns the offline data on
+  // this device, it is cleared first, so its queue never goes out under this
+  // token. A failure here must not block signing in.
+  await claimDeviceData(tokenSubject(accessToken)).catch(() => undefined);
   setAccessToken(accessToken); // memória
   await saveRefreshToken(refreshToken); // cofre seguro
 }

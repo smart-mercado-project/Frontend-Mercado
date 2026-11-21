@@ -71,14 +71,22 @@ describe('SessionGate', () => {
     expect(screen.getByText('conteúdo protegido')).toBeTruthy();
   });
 
-  it.each([[[]], [['login']], [['(auth)', 'sign-up']]])(
-    'never redirects away from the public route %j',
-    async (at) => {
-      await renderGate(at);
+  /**
+   * The policy and the terms are read from sign-up, before any account
+   * exists. Bouncing that visitor to the login screen would ask them to
+   * accept what they were not allowed to read.
+   */
+  it.each([
+    [[]],
+    [['login']],
+    [['(auth)', 'sign-up']],
+    [['legal', 'privacy']],
+    [['legal', 'terms']],
+  ])('never redirects away from the public route %j', async (at) => {
+    await renderGate(at);
 
-      expect(mockReplace).not.toHaveBeenCalled();
-    },
-  );
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
 });
 
 jest.mock('@/services/domains/notifications/pushRegistration', () => ({

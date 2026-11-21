@@ -5,7 +5,13 @@ import {
   useRouter,
   type Href,
 } from 'expo-router';
-import { useCallback, useRef, useState, type ComponentProps } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -28,6 +34,7 @@ import {
 } from '@/components/ui/shared';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
 import { useProfile } from '@/hooks/useProfile';
+import { updateProduceModel } from '@/services/device/produceModel';
 import {
   useActiveSession,
   useCancelSession,
@@ -40,13 +47,14 @@ import type {
 import { colors } from '@/theme/colors';
 import { radii, spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
+import { formatDay } from '@/utils/format/date';
+import { formatBRL } from '@/utils/format/money';
 import { checklistProgress } from '@/utils/shopping/checklist';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
 /**
- * A shortcut on Home. One without `onPress` holds the place of a screen still
- * to come, purchase history (#50), and does nothing until it exists.
+ * A shortcut on Home. The history action opens the purchase ledger directly.
  */
 type QuickAction = {
   id: string;
@@ -55,40 +63,11 @@ type QuickAction = {
   onPress?: () => void;
 };
 
-const MONTHS = [
-  'jan',
-  'fev',
-  'mar',
-  'abr',
-  'mai',
-  'jun',
-  'jul',
-  'ago',
-  'set',
-  'out',
-  'nov',
-  'dez',
-];
-
-function formatBRL(amount: number): string {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(amount);
-}
-
 // The API sends money as strings. Anything unreadable becomes 0.
 function toAmount(value: string | undefined | null): number {
   const parsed = Number(value);
 
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-/** '27 out', in the phone's own time zone. */
-function formatDay(iso: string): string {
-  const date = new Date(iso);
-
-  return `${String(date.getDate()).padStart(2, '0')} ${MONTHS[date.getMonth()]}`;
 }
 
 /** The first name the profile carries, if any: Home greets, it does not file. */
@@ -343,16 +322,29 @@ function QuickActions({ actions }: { actions: QuickAction[] }) {
 }
 
 /**
- * The last purchases as the API recorded them. They are read only: the
- * receipt and the full history are screens still to come (#50). Without a
- * purchase, or without an answer, the section stays out of the way.
+ * The last purchases as the API recorded them. Tapping a purchase opens its
+ * receipt in the history screen; the small link beside the title opens the
+ * history itself, which a purchase in progress otherwise hides from Home.
  */
-function RecentPurchases({ purchases }: { purchases: PurchaseResponse[] }) {
+function RecentPurchases({
+  purchases,
+  onOpenPurchase,
+  onOpenHistory,
+}: {
+  purchases: PurchaseResponse[];
+  onOpenPurchase: (purchaseId: string) => void;
+  onOpenHistory: () => void;
+}) {
   if (purchases.length === 0) return null;
 
   return (
     <View style={styles.section}>
-      <SectionHeader title="Compras recentes" />
+      <SectionHeader
+        actionLabel="Ver histórico"
+        actionSize="small"
+        onAction={onOpenHistory}
+        title="Compras recentes"
+      />
       {purchases.map((purchase) => {
         const remaining =
           purchase.remainingAmount === null
@@ -366,6 +358,8 @@ function RecentPurchases({ purchases }: { purchases: PurchaseResponse[] }) {
             variant="muted"
             padding="small"
             accessibilityLabel={`Compra de ${formatDay(purchase.completedAt)}`}
+            accessibilityRole="button"
+            onPress={() => onOpenPurchase(purchase.id)}
           >
             <View style={styles.rowBetween}>
               <View style={styles.receiptIcon}>
@@ -425,6 +419,12 @@ export default function HomeScreen() {
   const [sheetKey, setSheetKey] = useState(0);
   const { refetch: refetchRecent } = recent;
 
+  // Home is the first screen after signing in: the produce model is checked
+  // here in the background too, so it is often ready before the first Ler.
+  useEffect(() => {
+    void updateProduceModel();
+  }, []);
+
   // Refetch when Home comes back into focus (for example after leaving the
   // basket), so the summary always shows current API values.
   const hasFocusedOnce = useRef(false);
@@ -481,7 +481,12 @@ export default function HomeScreen() {
       icon: 'list-outline',
       onPress: () => openSheet(true),
     },
-    { id: 'history', label: 'Histórico de compras', icon: 'time-outline' },
+    {
+      id: 'history',
+      label: 'Histórico de compras',
+      icon: 'time-outline',
+      onPress: () => router.push('/history'),
+    },
     {
       id: 'lists',
       label: 'Minhas listas',
@@ -507,10 +512,7 @@ export default function HomeScreen() {
           id: 'label',
           label: 'Ler etiqueta',
           icon: 'pricetag-outline',
-          onPress: go({
-            pathname: '/basket/add-item',
-            params: { mode: 'label' },
-          }),
+          onPress: go('/basket/add-item'),
         }
       : {
           id: 'cart',
@@ -592,7 +594,16 @@ export default function HomeScreen() {
             actions={hasPurchase ? purchaseActions : planningActions}
           />
         )}
-        <RecentPurchases purchases={recent.data ?? []} />
+        <RecentPurchases
+          onOpenHistory={() => router.push('/history')}
+          purchases={recent.data ?? []}
+          onOpenPurchase={(purchaseId) =>
+            router.push({
+              pathname: '/history',
+              params: { purchaseId },
+            })
+          }
+        />
       </ScrollView>
 
       <StartPurchaseSheet

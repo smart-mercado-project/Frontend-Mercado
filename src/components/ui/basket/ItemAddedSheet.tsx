@@ -1,9 +1,10 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import BarcodeIcon from '@assets/svg/basket/barcode.svg';
 import ChevronRightIcon from '@assets/svg/basket/chevron-right.svg';
-import KeyboardIcon from '@assets/svg/basket/keyboard.svg';
+import PlusIcon from '@assets/svg/basket/plus-on-light.svg';
+import ScaleIcon from '@assets/svg/basket/scale-small.svg';
 import { BottomSheet } from '@/components/ui/shared';
+import { captureCopy } from '@/constants/captureCopy';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 
@@ -12,21 +13,23 @@ type ItemAddedSheetProps = {
   itemName: string | null;
   onClose: () => void;
   onOpenCart: () => void;
-  onScanAnother: () => void;
-  onFillAnother: () => void;
+  /** Back to the camera, where every way to add is. */
+  onAddAnother: () => void;
+  onCompare: () => void;
 };
 
 /**
- * Confirms the line and asks where the shopper goes next, because adding a
- * product leaves two reasonable routes open: back to the cart, or straight to
- * the next product. Closing the sheet keeps them where they already were.
+ * Confirms the line and asks where the shopper goes next: the cart, another
+ * product, or a comparison. "Adicionar outro produto" does not ask how the
+ * next one comes in; the screen behind offers every way, from the camera to
+ * typing it.
  */
 export function ItemAddedSheet({
   itemName,
   onClose,
   onOpenCart,
-  onScanAnother,
-  onFillAnother,
+  onAddAnother,
+  onCompare,
 }: ItemAddedSheetProps) {
   if (itemName === null) return null;
 
@@ -48,26 +51,26 @@ export function ItemAddedSheet({
           <ChevronRightIcon />
         </Pressable>
 
-        <Text style={styles.hint}>Ou continue adicionando produtos:</Text>
-
         <Pressable
-          accessibilityLabel="Ler outro código de barras"
+          accessibilityLabel={captureCopy.entry.addAnother}
           accessibilityRole="button"
-          onPress={onScanAnother}
+          onPress={onAddAnother}
           style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
         >
-          <BarcodeIcon />
-          <Text style={styles.secondaryLabel}>Ler outro código de barras</Text>
+          <PlusIcon />
+          <Text style={styles.secondaryLabel}>
+            {captureCopy.entry.addAnother}
+          </Text>
         </Pressable>
 
         <Pressable
-          accessibilityLabel="Preencher outro produto manualmente"
+          accessibilityLabel={captureCopy.compare.row}
           accessibilityRole="button"
-          onPress={onFillAnother}
+          onPress={onCompare}
           style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
         >
-          <KeyboardIcon />
-          <Text style={styles.secondaryLabel}>Preencher manualmente</Text>
+          <ScaleIcon />
+          <Text style={styles.secondaryLabel}>{captureCopy.compare.row}</Text>
         </Pressable>
       </View>
     </BottomSheet>
@@ -91,11 +94,6 @@ const styles = StyleSheet.create({
     fontSize: typography.size.bodySmall,
     fontWeight: typography.weight.heavy,
     letterSpacing: typography.letterSpacing.loose,
-  },
-  hint: {
-    color: colors.text.subtle,
-    fontFamily: typography.family.body,
-    fontSize: typography.size.caption,
   },
   secondary: {
     alignItems: 'center',

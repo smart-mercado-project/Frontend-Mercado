@@ -8,6 +8,7 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import BasketScreen from '@/app/basket/index';
+import { comparisonStore } from '@/stores/comparisonStore';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 import {
   getActiveSession,
@@ -45,6 +46,17 @@ jest.mock('@/services/domains/shopping', () => ({
   updateBudget: jest.fn(),
   updateCartItem: jest.fn(),
   updateChecklistStatus: jest.fn(),
+}));
+
+// The queue is off in these tests; each case below sets what the offline
+// runtime would report.
+let mockOfflineView: {
+  status: import('@/services/offline/offlineRuntime').OfflineStatus | null;
+  justSynced: boolean;
+} = { status: null, justSynced: false };
+
+jest.mock('@/hooks/useOfflineStatus', () => ({
+  useOfflineStatus: () => mockOfflineView,
 }));
 
 const mockListMeasurementUnits = jest.mocked(listMeasurementUnits);
@@ -125,6 +137,66 @@ describe('BasketScreen', () => {
     await fireEvent.press(await screen.findByLabelText('Finalizar compra'));
 
     expect(mockPush).toHaveBeenCalledWith('/basket/review');
+  });
+
+  describe('without a connection', () => {
+    afterEach(() => {
+      mockOfflineView = { status: null, justSynced: false };
+    });
+
+    it('says the changes go later and waits for the signal to finish', async () => {
+      mockGetActiveSession.mockResolvedValue(session);
+      mockOfflineView = {
+        status: {
+          connectivity: 'offline',
+          pending: 2,
+          notSynced: 0,
+          syncing: false,
+        },
+        justSynced: false,
+      };
+
+      await render(<BasketScreen />);
+
+      expect(
+        await screen.findByText(/suas alterações serão enviadas depois/),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('Para finalizar a compra, é preciso estar conectado.'),
+      ).toBeTruthy();
+
+      await fireEvent.press(screen.getByLabelText('Finalizar compra'));
+
+      expect(mockPush).not.toHaveBeenCalledWith('/basket/review');
+    });
+
+    it('waits for queued changes to arrive before finishing', async () => {
+      mockGetActiveSession.mockResolvedValue(session);
+      mockOfflineView = {
+        status: {
+          connectivity: 'online',
+          pending: 1,
+          notSynced: 0,
+          syncing: true,
+        },
+        justSynced: false,
+      };
+
+      await render(<BasketScreen />);
+
+      expect(
+        await screen.findByText('Sincronizando 1 alteração…'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          'Aguarde o envio das alterações para finalizar a compra.',
+        ),
+      ).toBeTruthy();
+
+      await fireEvent.press(screen.getByLabelText('Finalizar compra'));
+
+      expect(mockPush).not.toHaveBeenCalledWith('/basket/review');
+    });
   });
 
   it('keeps its actions clear of the navigation bar', async () => {
@@ -265,6 +337,26 @@ describe('BasketScreen with the list the purchase started from', () => {
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/basket/add-item',
       params: { listItem: 'soap' },
+    });
+  });
+
+  describe('comparing a line', () => {
+    beforeEach(() => mockPush.mockClear());
+    afterEach(() => comparisonStore.clear());
+
+    it('opens the comparison in the add screen, with the line first', async () => {
+      mockGetActiveSession.mockResolvedValue(session);
+
+      await render(<BasketScreen />);
+      await fireEvent.press(
+        await screen.findByLabelText('Comparar Café torrado e moído'),
+      );
+
+      expect(mockPush).toHaveBeenCalledWith('/basket/add-item');
+      expect(comparisonStore.get()).toMatchObject({
+        replacingItemId: 'item-1',
+        entries: [expect.objectContaining({ inCart: true })],
+      });
     });
   });
 });

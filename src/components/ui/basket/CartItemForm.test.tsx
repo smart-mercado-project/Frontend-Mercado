@@ -1,4 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
+import { TextInput } from 'react-native';
 
 import {
   CartItemForm,
@@ -71,7 +77,21 @@ const typePrice = (text: string) => fireEvent.changeText(priceField(), text);
 const submit = (label = 'Adicionar ao carrinho') =>
   fireEvent.press(screen.getByLabelText(label));
 
+/**
+ * The field that took the cursor last. The TextInput mock shares one `focus`
+ * across instances, so the instance it was called on tells the field.
+ */
+const focusMock = () =>
+  (TextInput as unknown as { prototype: { focus: jest.Mock } }).prototype.focus;
+const lastFocused = () =>
+  (
+    focusMock().mock.contexts.at(-1) as
+      { props: { accessibilityLabel?: string } } | undefined
+  )?.props.accessibilityLabel;
+
 describe('CartItemForm', () => {
+  beforeEach(() => focusMock().mockClear());
+
   it('fills identity and contents from a catalog presentation', async () => {
     await fromCatalog();
 
@@ -116,6 +136,153 @@ describe('CartItemForm', () => {
       unit: 'PACKAGE',
       priceAmount: '13.90',
     });
+  });
+
+  describe('moving through the form', () => {
+    it('goes from the name to the brand on next', async () => {
+      await renderForm();
+
+      await fireEvent(
+        screen.getByLabelText('Nome do produto *'),
+        'submitEditing',
+      );
+
+      await waitFor(() => expect(lastFocused()).toBe('Marca'));
+    });
+
+    it('goes from the contents straight to the price', async () => {
+      await renderForm();
+
+      await fireEvent(screen.getByLabelText('Conteúdo'), 'submitEditing');
+
+      await waitFor(() =>
+        expect(lastFocused()).toBe('Preço por embalagem (R$) *'),
+      );
+    });
+
+    it('keeps the keyboard up between fields', async () => {
+      await renderForm();
+
+      expect(
+        screen.getByLabelText('Nome do produto *').props.submitBehavior,
+      ).toBe('submit');
+    });
+
+    it('puts the cursor on the first field a submit refuses', async () => {
+      await renderForm();
+
+      await submit();
+
+      await waitFor(() => expect(lastFocused()).toBe('Nome do produto *'));
+    });
+  });
+
+  describe('saying what is missing', () => {
+    it('calls nothing wrong before the first submit', async () => {
+      await renderForm();
+
+      const name = screen.getByLabelText('Nome do produto *');
+
+      await fireEvent.changeText(name, 'A');
+      await fireEvent(name, 'blur');
+
+      expect(screen.queryByText('Informe o nome do produto.')).toBeNull();
+    });
+
+    it('clears an error as soon as it is fixed', async () => {
+      await renderForm();
+
+      await submit();
+      expect(screen.getByText('Informe o nome do produto.')).toBeTruthy();
+
+      await fireEvent.changeText(
+        screen.getByLabelText('Nome do produto *'),
+        'Feijão',
+      );
+
+      await waitFor(() =>
+        expect(screen.queryByText('Informe o nome do produto.')).toBeNull(),
+      );
+    });
+
+    it('asks for the unit on the picker when only the contents is given', async () => {
+      await renderForm({
+        draft: { ...EMPTY_DRAFT, name: 'Feijão', priceAmount: '8,90' },
+      });
+
+      await fireEvent.changeText(screen.getByLabelText('Conteúdo'), '1');
+      await submit();
+
+      expect(await screen.findByText('Escolha a unidade.')).toBeTruthy();
+      // The first refused field is the unit, so its list opens.
+      expect(screen.getByText('Quilos')).toBeTruthy();
+    });
+
+    it('names everything missing in one submit', async () => {
+      await renderForm();
+
+      await fireEvent.changeText(screen.getByLabelText('Conteúdo'), '1');
+      await submit();
+
+      expect(screen.getByText('Informe o nome do produto.')).toBeTruthy();
+      expect(screen.getByText('Escolha a unidade.')).toBeTruthy();
+      expect(screen.getByText('Informe o preço da prateleira.')).toBeTruthy();
+    });
+
+    it('says on the button what is still missing', async () => {
+      await renderForm();
+
+      expect(screen.getByText('Falta nome e preço')).toBeTruthy();
+
+      await fireEvent.changeText(screen.getByLabelText('Conteúdo'), '500');
+
+      expect(screen.getByText('Falta nome, unidade e preço')).toBeTruthy();
+    });
+
+    it('shows the total instead once nothing is missing', async () => {
+      await fromCatalog();
+
+      await typePrice('13,90');
+
+      expect(screen.queryByText(/^Falta/)).toBeNull();
+      expect(
+        screen.getByText(/Adicionar ao carrinho \(R\$\s13,90\)/),
+      ).toBeTruthy();
+    });
+  });
+
+  it('takes contents as a count, a length or washes too', async () => {
+    await renderForm({
+      units: [
+        ...UNITS,
+        { code: 'M', symbol: 'm', dimension: 'LENGTH' },
+        { code: 'WASH', symbol: 'lavagem', dimension: 'WASH' },
+      ],
+    });
+
+    await fireEvent.press(
+      screen.getByLabelText('Unidade do conteúdo: não selecionada'),
+    );
+
+    for (const name of ['Gramas', 'Unidades', 'Metros', 'Lavagens']) {
+      expect(screen.getByText(name)).toBeTruthy();
+    }
+    expect(screen.queryByText('Pacotes')).toBeNull();
+  });
+
+  it('rates a pack of eggs per egg', async () => {
+    await renderForm({
+      draft: {
+        ...EMPTY_DRAFT,
+        name: 'Ovos',
+        packageQuantity: '12',
+        packageUnit: 'UNIT',
+      },
+    });
+
+    await typePrice('14,40');
+
+    expect(screen.getByText(/1,20 por un$/)).toBeTruthy();
   });
 
   describe('shelf comparison', () => {

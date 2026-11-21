@@ -252,12 +252,12 @@ describe('HomeScreen', () => {
       expect(screen.queryByLabelText('Escanear produto')).toBeNull();
     });
 
-    it('keeps the history shortcut for the screen still to come', async () => {
+    it('opens the history screen from the quick action', async () => {
       await render(<HomeScreen />);
 
       await fireEvent.press(screen.getByLabelText('Histórico de compras'));
 
-      expect(mockPush).not.toHaveBeenCalled();
+      expect(mockPush).toHaveBeenCalledWith('/history');
       expect(mockNavigate).not.toHaveBeenCalled();
     });
 
@@ -295,17 +295,15 @@ describe('HomeScreen', () => {
       }
     });
 
-    it('goes to review to finish, and to a framed label to read one', async () => {
+    it('goes to review to finish, and to the camera to read a label', async () => {
       await render(<HomeScreen />);
 
       await fireEvent.press(screen.getByLabelText('Finalizar compra'));
       await fireEvent.press(screen.getByLabelText('Ler etiqueta'));
 
       expect(mockPush).toHaveBeenCalledWith('/basket/review');
-      expect(mockPush).toHaveBeenCalledWith({
-        pathname: '/basket/add-item',
-        params: { mode: 'label' },
-      });
+      // One button reads whatever the camera sees: nothing to frame first.
+      expect(mockPush).toHaveBeenCalledWith('/basket/add-item');
     });
 
     it('offers the cart where labels cannot be read', async () => {
@@ -370,6 +368,15 @@ describe('HomeScreen', () => {
     expect(screen.getByText('12 itens · dentro do teto')).toBeTruthy();
     expect(screen.getByText('R$ 286,40')).toBeTruthy();
     expect(screen.getByText('1 item · acima do teto')).toBeTruthy();
-    expect(screen.queryByText('Ver todas')).toBeNull();
+  });
+
+  it('opens the history from beside the recent purchases', async () => {
+    state({ data: null });
+    recent([purchase({})]);
+
+    await render(<HomeScreen />);
+    await fireEvent.press(screen.getByText('Ver histórico'));
+
+    expect(mockPush).toHaveBeenCalledWith('/history');
   });
 });

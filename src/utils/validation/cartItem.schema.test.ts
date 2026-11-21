@@ -81,17 +81,42 @@ describe('cartItemSchema', () => {
   });
 
   describe('package contents', () => {
-    it('rejects a quantity with no unit', () => {
+    it('asks for the unit when only the quantity is given', () => {
       const result = parse({ packageUnit: '' });
 
       expect(result.success).toBe(false);
-      expect(messagesFor(result, 'packageQuantity')).toContain(
-        'Informe o conteúdo e a unidade juntos.',
-      );
+      expect(messagesFor(result, 'packageUnit')).toEqual([
+        'Escolha a unidade.',
+      ]);
+      expect(messagesFor(result, 'packageQuantity')).toEqual([]);
     });
 
-    it('rejects a unit with no quantity', () => {
-      expect(parse({ packageQuantity: '' }).success).toBe(false);
+    it('asks for the quantity when only the unit is given', () => {
+      const result = parse({ packageQuantity: '' });
+
+      expect(result.success).toBe(false);
+      expect(messagesFor(result, 'packageQuantity')).toEqual([
+        'Informe o conteúdo.',
+      ]);
+    });
+
+    it('names a missing unit in the same pass as other errors', () => {
+      const result = parse({ name: '', priceAmount: '', packageUnit: '' });
+
+      expect(messagesFor(result, 'name')).not.toEqual([]);
+      expect(messagesFor(result, 'priceAmount')).not.toEqual([]);
+      expect(messagesFor(result, 'packageUnit')).toEqual([
+        'Escolha a unidade.',
+      ]);
+    });
+
+    it('still asks for the unit when the contents fail to parse', () => {
+      expect(
+        messagesFor(
+          parse({ packageQuantity: 'abc', packageUnit: '' }),
+          'packageUnit',
+        ),
+      ).toEqual(['Escolha a unidade.']);
     });
 
     it('rejects contents that are not a number', () => {

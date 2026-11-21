@@ -1,5 +1,5 @@
-import { getActiveSession } from '@/services/domains/shopping';
 import { hasAccessToken } from '@/services/http/api';
+import { getActiveSession } from '@/services/offline/shoppingRepository';
 
 export type StartRoute = '/login' | '/basket' | '/home';
 

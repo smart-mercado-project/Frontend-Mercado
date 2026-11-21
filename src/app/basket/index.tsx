@@ -19,15 +19,8 @@ import {
 import { ChecklistSheet } from '@/components/ui/basket/ChecklistSheet';
 import { AdSlot } from '@/components/ui/ads';
 import { Skeleton } from '@/components/ui/shared';
-import { listMeasurementUnits } from '@/services/domains/referenceData';
 import type { MeasurementUnit } from '@/services/domains/referenceData';
 import {
-  getActiveSession,
-  removeCartItem,
-  startSession,
-  updateBudget,
-  updateCartItem,
-  updateChecklistStatus,
   type CartItem,
   type ChecklistItem,
   type ChecklistStatus,
@@ -39,8 +32,27 @@ import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { requestErrorCode } from '@/utils/errors/requestErrorCode';
+import { compareCartLine } from '@/utils/compare/compareCartLine';
 import { checklistProgress } from '@/utils/shopping/checklist';
 import { goBack } from '@/utils/navigation/goBack';
+import {
+  listMeasurementUnits,
+  discardChange,
+  getActiveSessionView,
+  listUnsyncedChanges,
+  removeCartItem,
+  retryUnsynced,
+  startSession,
+  syncNow,
+  updateBudget,
+  updateCartItem,
+  updateChecklistStatus,
+  type UnsyncedChange,
+} from '@/services/offline/shoppingRepository';
+import { UnsyncedChangesSheet } from '@/components/ui/basket/UnsyncedChangesSheet';
+import type { PendingMark } from '@/services/offline/sessionOverlay';
+import { OfflineStatusBar } from '@/components/ui/basket/OfflineStatusBar';
+import { useOfflineStatus } from '@/hooks/useOfflineStatus';
 
 export default function BasketScreen() {
   const router = useRouter();
@@ -56,6 +68,11 @@ export default function BasketScreen() {
   /** The planned item whose mark is on its way to the server. */
   const [savingChecklistId, setSavingChecklistId] = useState<string>();
   const [checklistError, setChecklistError] = useState<string>();
+  /** Lines whose change the server does not have yet, or has refused. */
+  const [marks, setMarks] = useState<Record<string, PendingMark>>({});
+  /** The refused changes, while their sheet is open. */
+  const [unsynced, setUnsynced] = useState<UnsyncedChange[] | null>(null);
+  const [resolving, setResolving] = useState(false);
 
   /**
    * Every change refetches the session, because the server owns the totals and
@@ -65,7 +82,10 @@ export default function BasketScreen() {
     setErrorMessage(undefined);
 
     try {
-      setSession(await getActiveSession());
+      const view = await getActiveSessionView();
+
+      setSession(view.session);
+      setMarks(view.overlay.items);
     } catch (error) {
       setErrorMessage(
         describeRequestError(error, {
@@ -83,15 +103,19 @@ export default function BasketScreen() {
         setLoading(true);
 
         try {
-          const [loadedUnits, loadedSession] = await Promise.all([
+          // Opening the cart is one of the moments the queue is sent.
+          void syncNow().catch(() => undefined);
+
+          const [loadedUnits, view] = await Promise.all([
             listMeasurementUnits(),
-            getActiveSession(),
+            getActiveSessionView(),
           ]);
 
           if (!active) return;
 
           setUnits(loadedUnits);
-          setSession(loadedSession);
+          setSession(view.session);
+          setMarks(view.overlay.items);
           setErrorMessage(undefined);
         } catch (error) {
           if (!active) return;
@@ -113,6 +137,44 @@ export default function BasketScreen() {
       };
     }, []),
   );
+
+  // A delivered or refused change moves the queue, and the cart on screen is
+  // the device's copy of it, so it is read again.
+  const { status: offline, justSynced } = useOfflineStatus(() => {
+    void reload();
+  });
+
+  const review = async () => {
+    setUnsynced(await listUnsyncedChanges().catch(() => []));
+  };
+
+  const retry = async () => {
+    setResolving(true);
+
+    try {
+      await retryUnsynced();
+      setUnsynced(null);
+    } finally {
+      setResolving(false);
+      await reload();
+    }
+  };
+
+  const discard = async (change: UnsyncedChange) => {
+    setResolving(true);
+
+    try {
+      await discardChange(change.opId);
+
+      const left = await listUnsyncedChanges().catch(() => []);
+
+      // Nothing left to decide: the sheet has done its job.
+      setUnsynced(left.length > 0 ? left : null);
+    } finally {
+      setResolving(false);
+      await reload();
+    }
+  };
 
   const applyEdit = async (itemId: string, input: UpdateCartItemInput) => {
     if (!session) return;
@@ -234,6 +296,16 @@ export default function BasketScreen() {
   };
 
   const items = session?.items ?? [];
+  // Completing records the purchase on the server, so it needs the connection
+  // and every change of the trip already there; the receipt would leave a
+  // queued one out.
+  let finishBlocked: string | undefined;
+
+  if (offline?.connectivity === 'offline') {
+    finishBlocked = 'Para finalizar a compra, é preciso estar conectado.';
+  } else if (offline && offline.pending > 0) {
+    finishBlocked = 'Aguarde o envio das alterações para finalizar a compra.';
+  }
   const progress = session ? checklistProgress(session) : null;
   // Before the first item there is no session, and so no summary to show.
   const summary: CartSummary = session?.summary ?? {
@@ -256,6 +328,12 @@ export default function BasketScreen() {
         onBack={() => goBack('/home')}
         subtitle="acompanhe o seu total"
         title="Compra atual"
+      />
+
+      <OfflineStatusBar
+        justSynced={justSynced}
+        onReview={() => void review()}
+        status={offline}
       />
 
       {loading ? null : (
@@ -365,13 +443,14 @@ export default function BasketScreen() {
                   item={item}
                   key={item.id}
                   onCompare={() =>
-                    router.push({
-                      pathname: '/basket/compare',
-                      params: { itemId: item.id },
-                    })
+                    session &&
+                    compareCartLine(item, session.id, () =>
+                      router.push('/basket/add-item'),
+                    )
                   }
                   onEdit={() => setEditing(item)}
                   onRemove={() => void remove(item)}
+                  syncMark={marks[item.id]}
                   units={units}
                 />
               ))
@@ -390,6 +469,9 @@ export default function BasketScreen() {
           ]}
           testID="basket-actions"
         >
+          {finishBlocked ? (
+            <Text style={styles.finishBlocked}>{finishBlocked}</Text>
+          ) : null}
           <Pressable
             accessibilityLabel="Adicionar produto"
             accessibilityRole="button"
@@ -403,11 +485,15 @@ export default function BasketScreen() {
             <Text style={styles.addActionLabel}>Adicionar</Text>
           </Pressable>
           <Pressable
+            accessibilityHint={finishBlocked}
             accessibilityLabel="Finalizar compra"
             accessibilityRole="button"
+            accessibilityState={{ disabled: Boolean(finishBlocked) }}
+            disabled={Boolean(finishBlocked)}
             onPress={() => router.push('/basket/review')}
             style={({ pressed }) => [
               styles.finishAction,
+              finishBlocked ? styles.disabled : null,
               pressed && styles.pressed,
             ]}
           >
@@ -416,6 +502,15 @@ export default function BasketScreen() {
           </Pressable>
         </View>
       ) : null}
+
+      <UnsyncedChangesSheet
+        busy={resolving}
+        changes={unsynced ?? []}
+        onClose={() => setUnsynced(null)}
+        onDiscard={(change) => void discard(change)}
+        onRetry={() => void retry()}
+        visible={unsynced !== null}
+      />
 
       <ChecklistSheet
         cart={items}
@@ -562,6 +657,7 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border.subtle,
     borderTopWidth: borderWidths.thin,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.sm,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.md,
@@ -612,4 +708,15 @@ const styles = StyleSheet.create({
     fontSize: typography.size.caption,
   },
   pressed: { opacity: 0.85 },
+  disabled: { opacity: 0.6 },
+  // A line of its own above both actions, saying why one of them waits.
+  finishBlocked: {
+    color: colors.text.subtle,
+    flexBasis: '100%',
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.semibold,
+    lineHeight: typography.lineHeight.caption,
+    textAlign: 'center',
+  },
 });

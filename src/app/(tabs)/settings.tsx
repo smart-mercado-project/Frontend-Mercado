@@ -23,6 +23,10 @@ import { Button } from '@/components/ui/shared';
 import { useProfile, useUpdateDefaultBudget } from '@/hooks/useProfile';
 import { logout } from '@/services/domains/auth/auth.service';
 import { stopPushRegistration } from '@/services/domains/notifications/pushRegistration';
+import {
+  clearShopperData,
+  countUnsentChanges,
+} from '@/services/offline/shoppingRepository';
 import { colors } from '@/theme/colors';
 import { spacing, typography } from '@/theme/tokens';
 import { getRequestErrorMessage } from '@/utils/errors/getRequestErrorMessage';
@@ -78,13 +82,27 @@ export default function ProfileScreen() {
     } finally {
       // Whatever the server answered, this phone holds no session any more,
       // and nothing of this account may be shown to whoever signs in next.
+      await clearShopperData().catch(() => {
+        // A local database that cannot be cleared must not keep the shopper
+        // signed in; the next sign-out tries again.
+      });
       queryClient.clear();
       router.replace('/login');
     }
   };
 
-  const confirmSignOut = () =>
-    Alert.alert('Sair da conta?', 'Você vai precisar entrar de novo.', [
+  const confirmSignOut = async () => {
+    const unsent = await countUnsentChanges().catch(() => 0);
+    let message = 'Você vai precisar entrar de novo.';
+
+    if (unsent === 1) {
+      message =
+        'Uma alteração da sua compra ainda não foi enviada. Se você sair agora, ela será perdida.';
+    } else if (unsent > 1) {
+      message = `${unsent} alterações da sua compra ainda não foram enviadas. Se você sair agora, elas serão perdidas.`;
+    }
+
+    Alert.alert('Sair da conta?', message, [
       { text: 'Voltar', style: 'cancel' },
       {
         text: 'Sair',
@@ -92,6 +110,7 @@ export default function ProfileScreen() {
         onPress: () => void signOut(),
       },
     ]);
+  };
 
   let hero;
   if (isPending) {
@@ -155,11 +174,29 @@ export default function ProfileScreen() {
                 onPress={() => router.push('/lists')}
                 title="Minhas Listas"
               />
-              {/* Holds the place of the purchase history screen (#50). */}
               <ProfileLink
                 description="Recibos anteriores e totais apurados"
                 icon="receipt-outline"
+                onPress={() => router.push('/history')}
                 title="Histórico de Compras"
+              />
+            </View>
+          </View>
+
+          <View style={styles.section}>
+            <SectionLabel>Privacidade</SectionLabel>
+            <View style={styles.cards}>
+              <ProfileLink
+                description="O que guardamos e o que sai do aparelho"
+                icon="shield-checkmark-outline"
+                onPress={() => router.push('/legal/privacy')}
+                title="Política de Privacidade"
+              />
+              <ProfileLink
+                description="As regras de uso que você aceitou"
+                icon="document-text-outline"
+                onPress={() => router.push('/legal/terms')}
+                title="Termos de Uso"
               />
             </View>
           </View>
@@ -169,7 +206,7 @@ export default function ProfileScreen() {
             <ProfileLink
               description="Desconectar desta sessão"
               icon={signingOut ? 'hourglass-outline' : 'log-out-outline'}
-              onPress={signingOut ? undefined : confirmSignOut}
+              onPress={signingOut ? undefined : () => void confirmSignOut()}
               title="Sair da conta"
               tone="danger"
             />

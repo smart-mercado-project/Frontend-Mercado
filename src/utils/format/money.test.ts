@@ -1,4 +1,9 @@
-import { centsToAmount, toCents, toPriceField } from '@/utils/format/money';
+import {
+  centsToAmount,
+  formatBRL,
+  toCents,
+  toPriceField,
+} from '@/utils/format/money';
 
 describe('toCents', () => {
   it.each([
@@ -46,5 +51,11 @@ describe('toPriceField', () => {
     ['', ''],
   ])('shows %p as %p', (amount, field) => {
     expect(toPriceField(amount)).toBe(field);
+  });
+});
+
+describe('formatBRL', () => {
+  it('formats API amounts as Brazilian real', () => {
+    expect(formatBRL('45.30')).toBe('R$ 45,30');
   });
 });

@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { type StartSessionInput } from '@/services/domains/shopping';
+import { classifyRequestError } from '@/utils/errors/classifyRequestError';
 import {
   cancelSession,
   getActiveSession,
   listRecentPurchases,
+  listShoppingLists,
   startSession,
-  type StartSessionInput,
-} from '@/services/domains/shopping';
-import { listShoppingLists } from '@/services/domains/shoppingLists';
-import { classifyRequestError } from '@/utils/errors/classifyRequestError';
+} from '@/services/offline/shoppingRepository';
 
 // Keys are specific to Home so they never collide with other screens' caches.
 export const homeActiveSessionKey = ['home', 'active-session'] as const;

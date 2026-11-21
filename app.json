@@ -25,6 +25,7 @@
         }
       ],
       "expo-notifications",
+      "onnxruntime-react-native",
       "./plugins/withoutReleaseMinify"
     ],
     "experiments": {
