@@ -46,10 +46,16 @@ export default function HistoryScreen() {
   );
 
   const loading = summary.isPending || purchases.isPending;
-  const error = summary.isError || purchases.isError;
   const list = purchases.data?.items ?? [];
   const total = purchases.data?.total ?? list.length;
   const summaryData = summary.data;
+  /**
+   * Losing the connection is no reason to blank a history already on screen.
+   * The error card takes the screen only when neither query has an answer to
+   * show; when just one failed, its own block says so and offers the retry.
+   */
+  const error =
+    (summary.isError || purchases.isError) && !summaryData && !purchases.data;
   const highlights = buildHighlights(summaryData, list, total);
 
   const openDetail = (id: string) => {
@@ -168,10 +174,23 @@ export default function HistoryScreen() {
         <SectionHeader title="Suas compras" />
         {list.length === 0 ? (
           <Card padding="none">
-            <EmptyState
-              title="Sem compras no período"
-              description="Quando você concluir uma compra, ela aparece aqui."
-            />
+            {purchases.isError ? (
+              <EmptyState
+                title="Não foi possível carregar suas compras"
+                description={
+                  describeRequestError(purchases.error, {
+                    fallback: 'Tente novamente em instantes.',
+                  }) ?? 'Tente novamente em instantes.'
+                }
+                actionLabel="Tentar de novo"
+                onAction={() => void purchases.refetch()}
+              />
+            ) : (
+              <EmptyState
+                title="Sem compras no período"
+                description="Quando você concluir uma compra, ela aparece aqui."
+              />
+            )}
           </Card>
         ) : (
           list.map((purchase) => (

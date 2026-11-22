@@ -7,6 +7,7 @@ import { spacing, typography } from '@/theme/tokens';
 import type { HistoryPurchase } from '@/services/domains/history';
 import { formatDay } from '@/utils/format/date';
 import { formatBRL } from '@/utils/format/money';
+import { formatStoredDecimal } from '@/utils/format/number';
 import { formatUnit } from '@/utils/format/unit';
 
 export function ReceiptDetailSheet({
@@ -80,7 +81,7 @@ export function ReceiptDetailSheet({
               </View>
               <View style={styles.lineAmountWrap}>
                 <Text style={styles.lineAmount}>
-                  {line.quantity} {formatUnit(line.unit)} ×{' '}
+                  {formatStoredDecimal(line.quantity)} {formatUnit(line.unit)} ×{' '}
                   {formatBRL(line.priceAmount)}
                 </Text>
                 <Text style={styles.lineTotal}>
@@ -112,7 +113,7 @@ export function ReceiptDetailSheet({
                     size={16}
                   />
                   <Text style={styles.checkLabel}>
-                    {item.name} · {item.plannedQuantity}{' '}
+                    {item.name} · {formatStoredDecimal(item.plannedQuantity)}{' '}
                     {formatUnit(item.plannedUnit)}
                     {item.status === 'CHECKED'
                       ? ' · Comprado'
