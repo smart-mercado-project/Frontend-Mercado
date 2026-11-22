@@ -22,7 +22,7 @@ const summary = (overrides: Partial<HistorySummary> = {}): HistorySummary => ({
         uncategorized: false,
         itemCount: 2,
         amount: '20.00',
-        sharePercent: 25,
+        sharePercent: '25.00',
       },
     ],
   },
@@ -244,14 +244,14 @@ describe('buildHighlights', () => {
               uncategorized: true,
               itemCount: 1,
               amount: '5.00',
-              sharePercent: 5,
+              sharePercent: '5.00',
             },
             {
               categoryName: 'Bebidas',
               uncategorized: false,
               itemCount: 2,
               amount: '20.00',
-              sharePercent: 25,
+              sharePercent: '25.00',
             },
           ],
           largestPriceIncrease: item,
@@ -263,7 +263,38 @@ describe('buildHighlights', () => {
     expect(result).toContain('Você gastou mais com Bebidas: 25% do total.');
   });
 
-  it.each([99.5, 100])(
+  /**
+   * The API writes the share as '50.00', which printed raw read
+   * '50.00% do total', with a point where pt-BR uses a comma.
+   */
+  it('states the share in whole percent, not as the stored decimal', () => {
+    const result = buildHighlights(
+      summary({
+        changeFromPreviousPeriod: {
+          currentTotalSpent: '80.00',
+          previousTotalSpent: '0.00',
+          differenceAmount: '0.00',
+          direction: 'UNCHANGED',
+        },
+        insights: {
+          topCategories: [
+            {
+              categoryName: 'Bebidas',
+              uncategorized: false,
+              itemCount: 2,
+              amount: '40.00',
+              sharePercent: '50.00',
+            },
+          ],
+        },
+      }),
+      [],
+    );
+
+    expect(result).toContain('Você gastou mais com Bebidas: 50% do total.');
+    expect(result.join(' ')).not.toContain('50.00%');
+  });
+  it.each(['99.50', '100.00'])(
     'omits the category highlight when its rounded share is 100%% (%s)',
     (sharePercent) => {
       const result = buildHighlights(
@@ -288,7 +319,7 @@ describe('buildHighlights', () => {
                 uncategorized: false,
                 itemCount: 1,
                 amount: '1.00',
-                sharePercent: 1,
+                sharePercent: '1.00',
               },
             ],
           },
@@ -297,7 +328,7 @@ describe('buildHighlights', () => {
       );
 
       expect(result).not.toContain(
-        `Você gastou mais com Bebidas: ${sharePercent}% do total.`,
+        `Você gastou mais com Bebidas: ${Math.round(Number(sharePercent))}% do total.`,
       );
     },
   );

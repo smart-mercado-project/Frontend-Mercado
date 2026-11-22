@@ -444,6 +444,75 @@ describe('HistoryScreen', () => {
     expect(screen.queryByText('Compra semanal')).toBeNull();
   });
 
+  /**
+   * The screen refetches on every focus, so walking the store with no
+   * signal used to replace a history already on screen with the error card.
+   */
+  it('holds the history on screen when a refetch fails', async () => {
+    setQueries({
+      summary: { error: new Error('offline'), isError: true },
+      purchases: { error: new Error('offline'), isError: true },
+    });
+
+    await render(<HistoryScreen />);
+
+    expect(screen.getByText('GASTO NOS ÚLTIMOS 30 DIAS')).toBeTruthy();
+    expect(screen.getByLabelText('Compra de 27 out')).toBeTruthy();
+    expect(
+      screen.queryByText('Não foi possível carregar o histórico'),
+    ).toBeNull();
+  });
+
+  /**
+   * An empty list and a list that failed to load are different answers,
+   * and only one of them means nothing was bought in the period.
+   */
+  it('says the purchases failed instead of calling the period empty', async () => {
+    setQueries({
+      purchases: {
+        data: undefined,
+        error: new Error('offline'),
+        isError: true,
+      },
+    });
+
+    await render(<HistoryScreen />);
+
+    expect(
+      screen.getByText('Não foi possível carregar suas compras'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Sem compras no período')).toBeNull();
+  });
+
+  /**
+   * The API carries a quantity as a decimal with a point. The cart reads it
+   * through formatStoredDecimal, and the receipt has to agree with the cart.
+   */
+  it('reads a fractional quantity with a comma, as the cart does', async () => {
+    mockParams = { purchaseId: 'purchase-1' };
+    setQueries({
+      detail: {
+        data: {
+          ...detail,
+          lines: [
+            {
+              id: 'line-1',
+              name: 'Arroz',
+              quantity: '0.500000',
+              unit: 'KG',
+              priceAmount: '8.00',
+              lineTotal: '4.00',
+            },
+          ],
+        },
+      },
+    });
+
+    await render(<HistoryScreen />);
+
+    expect(screen.getByText(/0,5 kg × R\$/)).toBeTruthy();
+  });
+
   it('opens the requested receipt from the purchaseId route parameter', async () => {
     mockParams = { purchaseId: 'purchase-1' };
     setQueries({
@@ -466,9 +535,14 @@ describe('HistoryScreen', () => {
     expect(screen.getAllByText('Café').length).toBeGreaterThan(0);
   });
 
-  it('opens a receipt from purchaseId when the purchases list errors', async () => {
+  it('opens a receipt from purchaseId when the whole history errors', async () => {
     mockParams = { purchaseId: 'purchase-1' };
     setQueries({
+      summary: {
+        data: undefined,
+        error: new Error('offline'),
+        isError: true,
+      },
       purchases: {
         data: undefined,
         error: new Error('offline'),
