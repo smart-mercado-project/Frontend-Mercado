@@ -39,3 +39,36 @@ jest.mock('@/components/ui/shared/FocusedStatusBar', () => ({
 jest.mock('react-native-keyboard-controller', () =>
   jest.requireActual('react-native-keyboard-controller/jest'),
 );
+
+jest.mock('react-native-gifted-charts', () => {
+  const React = jest.requireActual('react');
+  const { Pressable, Text, View } = jest.requireActual('react-native');
+
+  return {
+    BarChart: ({ data = [], onBackgroundPress, onPress }) =>
+      React.createElement(
+        Pressable,
+        { onPress: onBackgroundPress, testID: 'spending-chart-background' },
+        React.createElement(
+          View,
+          null,
+          data.map((item, index) =>
+            React.createElement(
+              Pressable,
+              {
+                accessibilityLabel: `Barra ${item.label || index + 1}`,
+                accessibilityRole: 'button',
+                key: index,
+                testID: `spending-chart-bar-${index}`,
+                onPress: () => {
+                  if (item.onPress) item.onPress();
+                  else onPress?.(item, index);
+                },
+              },
+              React.createElement(Text, null, item.label || `${index + 1}`),
+            ),
+          ),
+        ),
+      ),
+  };
+});

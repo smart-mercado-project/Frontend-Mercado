@@ -1,4 +1,6 @@
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
+const spendingSeriesMock =
+  process.env.EXPO_PUBLIC_SPENDING_SERIES_MOCK === 'true';
 
 let valid = false;
 try {
@@ -15,4 +17,4 @@ if (!valid || !apiUrl) {
   );
 }
 
-export const env = { apiUrl } as const;
+export const env = { apiUrl, spendingSeriesMock } as const;

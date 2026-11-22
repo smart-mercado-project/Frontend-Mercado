@@ -6,6 +6,8 @@ import type {
   PurchaseResponse,
 } from '@/services/domains/shopping';
 import { api } from '@/services/http/api';
+import type { HistoryRange } from '@/utils/history/range';
+import { DEFAULT_HISTORY_RANGE, rangeToParams } from '@/utils/history/range';
 
 export type { BudgetResult, PurchaseChecklistItem, PurchaseLine };
 export type HistoryPurchase = PurchaseResponse;
@@ -72,27 +74,48 @@ export type HistoryListResponse = {
   total: number;
 };
 
+type HistoryRangeInput = HistoryRange | string;
+
+function paramsForRange(range: HistoryRangeInput) {
+  return typeof range === 'string' ? { period: range } : rangeToParams(range);
+}
+
 export async function getHistorySummary(
-  period = '30D',
+  range: HistoryRangeInput = DEFAULT_HISTORY_RANGE,
 ): Promise<HistorySummary> {
   const { data } = await api.get<HistorySummary>('/api/purchases/summary', {
-    params: { period },
+    params: paramsForRange(range),
   });
 
   return data;
 }
 
 export async function listPurchases({
+  range,
   period = '30D',
+  from,
+  to,
   page = 0,
   size = 100,
 }: {
+  range?: HistoryRange;
   period?: string;
+  from?: string;
+  to?: string;
   page?: number;
   size?: number;
 } = {}): Promise<HistoryListResponse> {
+  if ((from === undefined) !== (to === undefined)) {
+    throw new Error('Both from and to dates are required for a custom range');
+  }
+  const params = range
+    ? rangeToParams(range)
+    : from !== undefined && to !== undefined
+      ? { from, to }
+      : { period };
+
   const { data } = await api.get<HistoryListResponse>('/api/purchases', {
-    params: { period, page, size },
+    params: { ...params, page, size },
   });
 
   return {

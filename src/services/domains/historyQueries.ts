@@ -8,26 +8,47 @@ import {
   type HistorySummary,
   type HistoryListResponse,
 } from '@/services/domains/history';
+import {
+  getSpendingSeries,
+  type SpendingSeries,
+} from '@/services/domains/spendingSeries';
+import type { HistoryRange } from '@/utils/history/range';
+import { DEFAULT_HISTORY_RANGE, historyRangeKey } from '@/utils/history/range';
 
-export const historySummaryKey = (period = '30D') =>
-  ['history', 'summary', period] as const;
-export const historyPurchasesKey = (period = '30D') =>
-  ['history', 'purchases', period] as const;
+export const historySummaryKey = (
+  range: HistoryRange = DEFAULT_HISTORY_RANGE,
+) => ['history', 'summary', historyRangeKey(range)] as const;
+export const historyPurchasesKey = (
+  range: HistoryRange = DEFAULT_HISTORY_RANGE,
+) => ['history', 'purchases', historyRangeKey(range)] as const;
+export const historySpendingSeriesKey = (
+  range: HistoryRange = DEFAULT_HISTORY_RANGE,
+) => ['history', 'spending-series', historyRangeKey(range)] as const;
 export const historyPurchaseKey = (id: string) =>
   ['history', 'purchase', id] as const;
 
-export function useHistorySummary(period = '30D') {
+export function useHistorySummary(range: HistoryRange = DEFAULT_HISTORY_RANGE) {
   return useQuery<HistorySummary>({
-    queryKey: historySummaryKey(period),
-    queryFn: () => getHistorySummary(period),
+    queryKey: historySummaryKey(range),
+    queryFn: () => getHistorySummary(range),
     retry: 1,
   });
 }
 
-export function useHistoryPurchases(period = '30D') {
+export function useHistoryPurchases(
+  range: HistoryRange = DEFAULT_HISTORY_RANGE,
+) {
   return useQuery<HistoryListResponse>({
-    queryKey: historyPurchasesKey(period),
-    queryFn: () => listPurchases({ period, page: 0, size: 100 }),
+    queryKey: historyPurchasesKey(range),
+    queryFn: () => listPurchases({ range, page: 0, size: 100 }),
+    retry: 1,
+  });
+}
+
+export function useSpendingSeries(range: HistoryRange) {
+  return useQuery<SpendingSeries>({
+    queryKey: historySpendingSeriesKey(range),
+    queryFn: () => getSpendingSeries(range),
     retry: 1,
   });
 }

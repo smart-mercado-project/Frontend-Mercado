@@ -37,6 +37,20 @@ describe('getHistorySummary', () => {
       params: { period: '30D' },
     });
   });
+
+  it('requests a summary for a custom range', async () => {
+    mockApi.get.mockResolvedValue({ data: {} });
+
+    await getHistorySummary({
+      kind: 'custom',
+      from: '2026-08-12',
+      to: '2026-11-10',
+    });
+
+    expect(mockApi.get).toHaveBeenCalledWith('/api/purchases/summary', {
+      params: { from: '2026-08-12', to: '2026-11-10' },
+    });
+  });
 });
 
 describe('listPurchases', () => {
@@ -64,6 +78,23 @@ describe('listPurchases', () => {
     });
     expect(mockApi.get).toHaveBeenCalledWith('/api/purchases', {
       params: { period: '30D', page: 0, size: 100 },
+    });
+  });
+
+  it('requests a custom date range without a period param', async () => {
+    mockApi.get.mockResolvedValue({
+      data: { items: [], page: 0, size: 100, total: 0 },
+    });
+
+    await listPurchases({
+      from: '2026-08-12',
+      to: '2026-11-10',
+      page: 0,
+      size: 100,
+    });
+
+    expect(mockApi.get).toHaveBeenCalledWith('/api/purchases', {
+      params: { from: '2026-08-12', to: '2026-11-10', page: 0, size: 100 },
     });
   });
 });

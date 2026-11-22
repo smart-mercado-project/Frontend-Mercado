@@ -33,6 +33,7 @@
     "react-dom": "19.3.0",
     "react-hook-form": "^7.89.0",
     "react-native": "0.88.1",
+    "react-native-gifted-charts": "1.4.71",
     "react-native-google-mobile-ads": "^17.4.0",
     "react-native-keyboard-controller": "1.22.7",
     "react-native-reanimated": "4.7.1",
