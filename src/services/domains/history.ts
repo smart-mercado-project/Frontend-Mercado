@@ -17,14 +17,16 @@ export type HistoryTopCategory = {
   uncategorized: boolean;
   itemCount: number;
   amount: string;
-  sharePercent: number;
+  /** A share such as '50.00': the API writes every decimal as a string. */
+  sharePercent: string;
 };
 
 export type HistorySpendingChange = {
   currentTotalSpent: string;
   previousTotalSpent: string;
   differenceAmount: string;
-  changePercent?: number;
+  /** A signed percentage such as '91.80', absent when the previous total is 0. */
+  changePercent?: string;
   direction: 'INCREASED' | 'DECREASED' | 'UNCHANGED';
 };
 

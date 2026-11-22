@@ -154,9 +154,12 @@ export function buildHighlights(
     const topCategory = safeSummary.insights?.topCategories?.find(
       (category) => !category.uncategorized,
     );
-    if (topCategory && Math.round(topCategory.sharePercent) < 100) {
+    // The API writes the share as '50.00', so printing it raw reads
+    // '50.00%', with a point. The highlight states whole percent instead.
+    const share = Number(topCategory?.sharePercent);
+    if (topCategory && Number.isFinite(share) && Math.round(share) < 100) {
       items.push(
-        `Você gastou mais com ${topCategory.categoryName}: ${topCategory.sharePercent}% do total.`,
+        `Você gastou mais com ${topCategory.categoryName}: ${Math.round(share)}% do total.`,
       );
     }
   }
