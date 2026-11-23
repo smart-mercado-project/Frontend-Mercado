@@ -123,4 +123,20 @@ describe('SpendingChart', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Ver compras' }));
     expect(baseProps.onViewPurchases).toHaveBeenCalledWith(series.buckets[0]);
   });
+
+  it('moves the selection between bars with screen reader adjust actions', async () => {
+    await render(<SpendingChart {...baseProps} series={series} />);
+    const chart = screen.getByRole('adjustable');
+
+    await fireEvent(chart, 'accessibilityAction', {
+      nativeEvent: { actionName: 'increment' },
+    });
+    expect(screen.getByText('1 compra')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ver compras' })).toBeTruthy();
+
+    await fireEvent(chart, 'accessibilityAction', {
+      nativeEvent: { actionName: 'decrement' },
+    });
+    expect(screen.queryByText('1 compra')).toBeNull();
+  });
 });

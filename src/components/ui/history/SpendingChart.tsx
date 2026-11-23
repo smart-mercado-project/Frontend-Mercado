@@ -138,6 +138,15 @@ export function SpendingChart({
     },
   }));
   const averageLabel = `Média ${formatBRL(series.averagePerBucket)}`;
+  const moveSelection = (actionName: string) => {
+    const index = selection?.seriesKey === seriesKey ? selection.index : -1;
+    const next =
+      actionName === 'increment'
+        ? Math.min(index + 1, series.buckets.length - 1)
+        : index - 1;
+
+    setSelection(next < 0 ? null : { seriesKey, index: next });
+  };
 
   return (
     <Card padding="medium">
@@ -152,9 +161,21 @@ export function SpendingChart({
         style={styles.chartScroll}
       >
         <View
+          accessibilityActions={[
+            { name: 'increment', label: 'Próximo intervalo' },
+            { name: 'decrement', label: 'Intervalo anterior' },
+          ]}
           accessibilityLabel={buildChartA11ySummary(series)}
-          accessibilityRole="image"
+          accessibilityRole="adjustable"
+          accessibilityValue={{
+            text: selectedBucket
+              ? bucketSummary(selectedBucket, series.granularity)
+              : 'Nenhum intervalo selecionado',
+          }}
           accessible
+          onAccessibilityAction={(event) =>
+            moveSelection(event.nativeEvent.actionName)
+          }
           style={{ width: contentWidth }}
         >
           <View
@@ -200,11 +221,15 @@ export function SpendingChart({
         </View>
       </ScrollView>
       {selectedBucket ? (
-        <View
-          accessibilityLabel={bucketSummary(selectedBucket, series.granularity)}
-          style={styles.selection}
-        >
-          <View style={styles.selectionCopy}>
+        <View style={styles.selection}>
+          <View
+            accessibilityLabel={bucketSummary(
+              selectedBucket,
+              series.granularity,
+            )}
+            accessible
+            style={styles.selectionCopy}
+          >
             <Text style={styles.bucketLabel}>
               {formatBucketAxisLabel(selectedBucket, series.granularity)}
               {selectedBucket.partial ? ' · Parcial' : ''}
