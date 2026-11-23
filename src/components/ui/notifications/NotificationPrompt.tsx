@@ -8,8 +8,7 @@ import { typography } from '@/theme/tokens';
 
 /**
  * Explains why the app wants to send notifications before the system asks.
- * Mounted once for signed-in users, which also keeps the notification
- * listeners alive. Declining never blocks the app.
+ * Mounted once for signed-in users. Declining never blocks the app.
  */
 export function NotificationPrompt() {
   const { permission, ready, enable } = usePushNotifications();
