@@ -83,10 +83,19 @@ export default function HistoryScreen() {
     }
   }, [bucketFilter]);
 
-  const loading = summary.isPending || purchases.isPending;
   const list = purchases.data?.items ?? [];
   const total = purchases.data?.total ?? list.length;
   const summaryData = summary.data;
+  /**
+   * While another range loads, the previous one stays on screen so the scroll
+   * position survives. An empty previous range is not shown, though: it would
+   * claim the new range has no purchases before the answer arrives.
+   */
+  const stale = summary.isPlaceholderData || purchases.isPlaceholderData;
+  const loading =
+    summary.isPending ||
+    purchases.isPending ||
+    (stale && (summaryData?.purchaseCount ?? 0) === 0 && list.length === 0);
   /**
    * Losing the connection is no reason to blank a history already on screen.
    * The error card takes the screen only when neither query has an answer to
@@ -94,9 +103,8 @@ export default function HistoryScreen() {
    */
   const error =
     (summary.isError || purchases.isError) && !summaryData && !purchases.data;
-  const highlights = bucketFilter
-    ? []
-    : buildHighlights(summaryData, list, total);
+  const highlights =
+    bucketFilter || stale ? [] : buildHighlights(summaryData, list, total);
 
   const changeRange = (nextRange: HistoryRange) => {
     setRange(nextRange);
@@ -278,7 +286,11 @@ export default function HistoryScreen() {
 
   return (
     <SafeAreaView edges={['bottom']} style={styles.screen}>
-      <HistoryHeader range={range} summary={summaryData} />
+      <HistoryHeader
+        loading={summary.isPlaceholderData}
+        range={range}
+        summary={summaryData}
+      />
       <ScrollView
         contentContainerStyle={styles.content}
         ref={scrollRef}
@@ -300,7 +312,11 @@ export default function HistoryScreen() {
           onLayout={onPurchasesLayout}
           title="Suas compras"
         />
-        {list.length === 0 ? (
+        {purchases.isPlaceholderData ? (
+          <Card padding="small" variant="muted">
+            <Skeleton count={1} height={spacing['4xl'] + spacing['3xl']} />
+          </Card>
+        ) : list.length === 0 ? (
           <Card padding="none">
             {purchases.isError ? (
               <EmptyState

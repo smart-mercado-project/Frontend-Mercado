@@ -334,6 +334,24 @@ describe('HistoryScreen', () => {
     expect(screen.queryByText('Suas compras')).toBeNull();
   });
 
+  it('does not call a range empty while it still shows an empty previous one', async () => {
+    setQueries({
+      summary: {
+        data: { ...summary, purchaseCount: 0 },
+        isPlaceholderData: true,
+      },
+      purchases: {
+        data: { items: [], page: 0, size: 100, total: 0 },
+        isPlaceholderData: true,
+      },
+    });
+
+    await render(<HistoryScreen />);
+
+    expect(screen.queryByText('Nenhuma compra nos últimos 30 dias')).toBeNull();
+    expect(screen.getAllByLabelText('Carregando').length).toBeGreaterThan(0);
+  });
+
   it('shows the period total, purchase row, and conditional highlights', async () => {
     await render(<HistoryScreen />);
 

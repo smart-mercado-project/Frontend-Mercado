@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import {
   getHistorySummary,
@@ -31,6 +31,7 @@ export function useHistorySummary(range: HistoryRange = DEFAULT_HISTORY_RANGE) {
   return useQuery<HistorySummary>({
     queryKey: historySummaryKey(range),
     queryFn: () => getHistorySummary(range),
+    placeholderData: keepPreviousData,
     retry: 1,
   });
 }
@@ -41,6 +42,7 @@ export function useHistoryPurchases(
   return useQuery<HistoryListResponse>({
     queryKey: historyPurchasesKey(range),
     queryFn: () => listPurchases({ range, page: 0, size: 100 }),
+    placeholderData: keepPreviousData,
     retry: 1,
   });
 }
