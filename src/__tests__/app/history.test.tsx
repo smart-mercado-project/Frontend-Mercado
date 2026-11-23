@@ -373,6 +373,18 @@ describe('HistoryScreen', () => {
     expect(screen.getAllByLabelText('Carregando').length).toBeGreaterThan(0);
   });
 
+  it('names the empty last year in the singular', async () => {
+    setQueries({
+      summary: { data: { ...summary, purchaseCount: 0 } },
+      purchases: { data: { items: [], page: 0, size: 100, total: 0 } },
+    });
+
+    await render(<HistoryScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Último ano' }));
+
+    expect(screen.getByText('Nenhuma compra no último ano')).toBeTruthy();
+  });
+
   it('shows the period total, purchase row, and conditional highlights', async () => {
     await render(<HistoryScreen />);
 

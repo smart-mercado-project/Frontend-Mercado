@@ -255,9 +255,11 @@ export default function HistoryScreen() {
 
   const emptyHistory = purchaseCount === 0 && list.length === 0 && !purchaseId;
   const emptyTitle =
-    range.kind === 'preset'
-      ? `Nenhuma compra nos últimos ${formatRangeChip(range)}`
-      : `Nenhuma compra entre ${formatRangeChip(range)}`;
+    range.kind === 'custom'
+      ? `Nenhuma compra entre ${formatRangeChip(range)}`
+      : range.preset === '1Y'
+        ? 'Nenhuma compra no último ano'
+        : `Nenhuma compra nos últimos ${formatRangeChip(range)}`;
 
   if (emptyHistory) {
     return (
