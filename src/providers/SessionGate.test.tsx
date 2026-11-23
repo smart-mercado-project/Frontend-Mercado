@@ -3,6 +3,7 @@ import { Text } from 'react-native';
 
 import { SessionGate } from '@/providers/SessionGate';
 import { restoreSession } from '@/services/domains/auth/auth.service';
+import { startPushRegistration } from '@/services/domains/notifications/pushRegistration';
 import { hasAccessToken } from '@/services/http/api';
 
 const mockReplace = jest.fn();
@@ -22,12 +23,18 @@ jest.mock('@/services/domains/auth/auth.service', () => ({
   restoreSession: jest.fn(() => Promise.resolve(false)),
 }));
 
+jest.mock('@/services/domains/notifications/pushRegistration', () => ({
+  startPushRegistration: jest.fn(),
+  stopPushRegistration: jest.fn(),
+}));
+
 jest.mock('@/services/http/api', () => ({
   hasAccessToken: jest.fn(() => false),
 }));
 
 const mockRestore = jest.mocked(restoreSession);
 const mockHasToken = jest.mocked(hasAccessToken);
+const mockStartPush = jest.mocked(startPushRegistration);
 
 async function renderGate(at: string[]) {
   mockSegments = at;
@@ -44,6 +51,7 @@ describe('SessionGate', () => {
     mockReplace.mockClear();
     mockRestore.mockClear().mockResolvedValue(false);
     mockHasToken.mockClear().mockReturnValue(false);
+    mockStartPush.mockClear();
   });
 
   it('restores the session before deciding anything', async () => {
@@ -69,6 +77,7 @@ describe('SessionGate', () => {
 
     expect(mockReplace).not.toHaveBeenCalled();
     expect(screen.getByText('conteúdo protegido')).toBeTruthy();
+    expect(mockStartPush).toHaveBeenCalledTimes(1);
   });
 
   /**
@@ -88,8 +97,3 @@ describe('SessionGate', () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 });
-
-jest.mock('@/services/domains/notifications/pushRegistration', () => ({
-  startPushRegistration: jest.fn(),
-  stopPushRegistration: jest.fn(),
-}));
