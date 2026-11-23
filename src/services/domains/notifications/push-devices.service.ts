@@ -1,26 +1,17 @@
-import { Platform } from 'react-native';
+import { api } from '@/services/http/api';
 
-// OBS: tilpass importen til hvordan api.ts eksporterer axios-instansen din
-import { api } from '../../http/api';
-
-// Mock er på som standard. Sett EXPO_PUBLIC_PUSH_MOCK=false i .env når backend er klar.
-const USE_MOCK = process.env.EXPO_PUBLIC_PUSH_MOCK !== 'false';
-
+/** Links this device's FCM token to the signed-in account, and unlinks it. */
 export const pushDevicesService = {
   async register(token: string): Promise<void> {
-    const body = { token, platform: Platform.OS };
-    if (USE_MOCK) {
-      console.log('[mock] POST /api/me/push-devices', body);
-      return;
-    }
-    await api.post('/api/me/push-devices', body);
+    // Only Android builds exist; the backend takes the platform in upper case.
+    await api.post('/api/me/push-devices', { token, platform: 'ANDROID' });
   },
 
   async unregister(token: string): Promise<void> {
-    if (USE_MOCK) {
-      console.log('[mock] DELETE /api/me/push-devices/', token);
-      return;
-    }
-    await api.delete(`/api/me/push-devices/${encodeURIComponent(token)}`);
+    // Short timeout: sign-out waits on this before /logout, and offline it
+    // would otherwise hang for the client's full 15 s.
+    await api.delete(`/api/me/push-devices/${encodeURIComponent(token)}`, {
+      timeout: 3_000,
+    });
   },
 };
