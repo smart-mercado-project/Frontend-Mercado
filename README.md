@@ -24,10 +24,6 @@ Scan the QR code in the terminal with Expo Go. If `.env` already exists, keep it
 
 Variables prefixed with `EXPO_PUBLIC_` are included in the client bundle. Use them only for public configuration; never put passwords, private API keys, or server secrets in the app environment. See [Expo environment variables](https://docs.expo.dev/guides/environment-variables/).
 
-The app uses `/api/purchases/spending-series` by default. Set
-`EXPO_PUBLIC_SPENDING_SERIES_MOCK=true` to opt in to the deterministic fixture
-instead; the value is inlined into the client bundle.
-
 ## What the starter includes
 
 - **Navigation:** Expo Router with a root Stack, Home and Settings bottom tabs, and a not-found route. Tab icons use Ionicons from `@react-native-vector-icons/ionicons`.
