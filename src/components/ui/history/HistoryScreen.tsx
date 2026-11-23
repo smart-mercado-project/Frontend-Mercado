@@ -66,12 +66,14 @@ export default function HistoryScreen() {
   const detail = usePurchaseDetail(purchaseId, Boolean(purchaseId));
   const refetchSummary = summary.refetch;
   const refetchPurchases = purchases.refetch;
+  const refetchSpendingSeries = spendingSeries.refetch;
 
   useFocusEffect(
     useCallback(() => {
       void refetchSummary();
       void refetchPurchases();
-    }, [refetchPurchases, refetchSummary]),
+      void refetchSpendingSeries();
+    }, [refetchPurchases, refetchSpendingSeries, refetchSummary]),
   );
 
   useEffect(() => {
