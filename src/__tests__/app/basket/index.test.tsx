@@ -48,6 +48,17 @@ jest.mock('@/services/domains/shopping', () => ({
   updateChecklistStatus: jest.fn(),
 }));
 
+// The queue is off in these tests; each case below sets what the offline
+// runtime would report.
+let mockOfflineView: {
+  status: import('@/services/offline/offlineRuntime').OfflineStatus | null;
+  justSynced: boolean;
+} = { status: null, justSynced: false };
+
+jest.mock('@/hooks/useOfflineStatus', () => ({
+  useOfflineStatus: () => mockOfflineView,
+}));
+
 const mockListMeasurementUnits = jest.mocked(listMeasurementUnits);
 const mockGetActiveSession = jest.mocked(getActiveSession);
 const mockUpdateChecklistStatus = jest.mocked(updateChecklistStatus);
@@ -126,6 +137,66 @@ describe('BasketScreen', () => {
     await fireEvent.press(await screen.findByLabelText('Finalizar compra'));
 
     expect(mockPush).toHaveBeenCalledWith('/basket/review');
+  });
+
+  describe('without a connection', () => {
+    afterEach(() => {
+      mockOfflineView = { status: null, justSynced: false };
+    });
+
+    it('says the changes go later and waits for the signal to finish', async () => {
+      mockGetActiveSession.mockResolvedValue(session);
+      mockOfflineView = {
+        status: {
+          connectivity: 'offline',
+          pending: 2,
+          notSynced: 0,
+          syncing: false,
+        },
+        justSynced: false,
+      };
+
+      await render(<BasketScreen />);
+
+      expect(
+        await screen.findByText(/suas alterações serão enviadas depois/),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('Para finalizar a compra, é preciso estar conectado.'),
+      ).toBeTruthy();
+
+      await fireEvent.press(screen.getByLabelText('Finalizar compra'));
+
+      expect(mockPush).not.toHaveBeenCalledWith('/basket/review');
+    });
+
+    it('waits for queued changes to arrive before finishing', async () => {
+      mockGetActiveSession.mockResolvedValue(session);
+      mockOfflineView = {
+        status: {
+          connectivity: 'online',
+          pending: 1,
+          notSynced: 0,
+          syncing: true,
+        },
+        justSynced: false,
+      };
+
+      await render(<BasketScreen />);
+
+      expect(
+        await screen.findByText('Sincronizando 1 alteração…'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          'Aguarde o envio das alterações para finalizar a compra.',
+        ),
+      ).toBeTruthy();
+
+      await fireEvent.press(screen.getByLabelText('Finalizar compra'));
+
+      expect(mockPush).not.toHaveBeenCalledWith('/basket/review');
+    });
   });
 
   it('keeps its actions clear of the navigation bar', async () => {

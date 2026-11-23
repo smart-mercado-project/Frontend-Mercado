@@ -9,10 +9,8 @@ import {
   Card,
   TextInputField,
 } from '@/components/ui/shared';
-import {
-  listMeasurementUnits,
-  type MeasurementUnit,
-} from '@/services/domains/referenceData';
+import type { MeasurementUnit } from '@/services/domains/referenceData';
+import { listMeasurementUnits } from '@/services/offline/shoppingRepository';
 import {
   buildDefaultListName,
   type SaveShoppingListInput,

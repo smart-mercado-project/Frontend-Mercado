@@ -81,6 +81,8 @@ export const captureCopy = {
     readLabel: 'Ler a etiqueta',
     failed:
       'Não foi possível buscar este produto. Preencha os dados para continuar.',
+    offline:
+      'Sem conexão: não deu para buscar este produto. Preencha os dados para continuar.',
   },
 
   search: {

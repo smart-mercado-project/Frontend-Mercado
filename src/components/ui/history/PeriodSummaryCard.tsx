@@ -5,26 +5,43 @@ import { colors } from '@/theme/colors';
 import { radii, spacing, typography } from '@/theme/tokens';
 import { describeChange } from '@/utils/history/highlights';
 import { formatBRL } from '@/utils/format/money';
+import type { HistoryRange } from '@/utils/history/range';
+import { DEFAULT_HISTORY_RANGE } from '@/utils/history/range';
 
 export function PeriodSummaryCard({
   totalSpent,
   purchaseCount,
   spendingChange,
   loading = false,
+  range = DEFAULT_HISTORY_RANGE,
 }: {
   totalSpent: string;
   purchaseCount: number;
   spendingChange?: HistorySpendingChange;
   loading?: boolean;
+  range?: HistoryRange;
 }) {
   const change = describeChange(spendingChange);
+  const periodLabels =
+    range.kind === 'custom'
+      ? { current: 'GASTO NO PERÍODO', previous: 'Contra o período anterior' }
+      : {
+          current:
+            range.preset === '1Y'
+              ? 'GASTO NO ÚLTIMO ANO'
+              : `GASTO NOS ÚLTIMOS ${range.preset === '7D' ? '7 DIAS' : range.preset === '30D' ? '30 DIAS' : range.preset === '3M' ? '3 MESES' : '6 MESES'}`,
+          previous:
+            range.preset === '1Y'
+              ? 'Contra o ano anterior'
+              : `Contra os ${range.preset === '7D' ? '7 dias' : range.preset === '30D' ? '30 dias' : range.preset === '3M' ? '3 meses' : '6 meses'} anteriores`,
+        };
 
   return (
     <View style={styles.summary}>
       {loading ? (
         <View style={[styles.skeletonBlock, styles.labelSkeleton]} />
       ) : (
-        <Text style={styles.label}>GASTO NOS ÚLTIMOS 30 DIAS</Text>
+        <Text style={styles.label}>{periodLabels.current}</Text>
       )}
       {loading ? (
         <View
@@ -49,7 +66,7 @@ export function PeriodSummaryCard({
             {change ? (
               <View style={[styles.statistic, styles.comparisonStatistic]}>
                 <Text style={styles.statisticLabel}>
-                  Contra os 30 dias anteriores
+                  {periodLabels.previous}
                 </Text>
                 <Text style={styles.comparisonValue}>
                   {change.sign} {change.absolute}

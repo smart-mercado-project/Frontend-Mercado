@@ -65,10 +65,7 @@ import {
   searchSkus,
   type CatalogSku,
 } from '@/services/domains/catalog';
-import {
-  listItemHistory,
-  type ItemHistoryEntry,
-} from '@/services/domains/itemHistory';
+import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
 import type { LabelReading } from '@/services/domains/labelReading';
 import {
   nameFromSlug,
@@ -84,11 +81,7 @@ import {
 } from '@/services/domains/referenceData';
 import { measurementUnitsQuery } from '@/services/domains/referenceQueries';
 import {
-  addCartItem,
-  getActiveSession,
-  startSession,
   substituteCartItem,
-  updateChecklistStatus,
   type AddCartItemInput,
   type CaptureFeedback,
   type CartItem,
@@ -135,6 +128,13 @@ import {
   isSupportedIdentifier,
   type CartItemValues,
 } from '@/utils/validation/cartItem.schema';
+import {
+  addCartItem,
+  getActiveSession,
+  listItemHistory,
+  startSession,
+  updateChecklistStatus,
+} from '@/services/offline/shoppingRepository';
 
 const {
   lookup: LOOKUP,
@@ -585,7 +585,7 @@ export default function AddCartItemScreen() {
         'manual',
         describeRequestError(error, {
           fallback: LOOKUP.failed,
-          networkMessage: LOOKUP.failed,
+          networkMessage: LOOKUP.offline,
         }) ?? LOOKUP.failed,
       );
     } finally {
@@ -845,7 +845,7 @@ export default function AddCartItemScreen() {
         'manual',
         describeRequestError(error, {
           fallback: LOOKUP.failed,
-          networkMessage: LOOKUP.failed,
+          networkMessage: LOOKUP.offline,
         }) ?? LOOKUP.failed,
       );
 
