@@ -14,7 +14,7 @@
  * date reads better than a number in a support conversation: it says which
  * text was on screen.
  */
-export const LEGAL_VERSION = '2026-11-14';
+export const LEGAL_VERSION = '2026-11-22';
 
 /** Where a shopper writes about their data. The team owns this address. */
 export const PRIVACY_CONTACT = 'privacidade@mercado.example';
@@ -113,9 +113,12 @@ export const PRIVACY_POLICY: LegalDocument = {
     {
       heading: 'Notificações',
       paragraphs: [
-        'Se você autorizar notificações, o app registra um identificador do ' +
-          'seu aparelho no serviço Firebase Cloud Messaging, do Google, para ' +
-          'conseguir enviá-las. Negar a autorização não impede o uso do app.',
+        'Se você autorizar notificações no aparelho, o app recebe um ' +
+          'identificador do serviço Firebase Cloud Messaging, do Google, e o ' +
+          'guarda junto da sua conta no servidor do Mercadô, para avisar ' +
+          'quando você deixa uma compra em andamento. Ao sair da conta, o ' +
+          'identificador é desvinculado. Negar a autorização não impede o ' +
+          'uso do app.',
       ],
     },
     {

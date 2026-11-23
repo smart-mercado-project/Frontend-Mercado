@@ -29,7 +29,7 @@ export function NotificationPrompt() {
 
   return (
     <BottomSheet
-      description="O Mercadô avisa você sobre suas compras e ofertas."
+      description="O Mercadô avisa quando você deixa uma compra em andamento."
       dismissible={!busy}
       footer={
         <>
