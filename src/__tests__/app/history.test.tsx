@@ -7,11 +7,14 @@ import {
   useHistoryPurchases,
   useHistorySummary,
   usePurchaseDetail,
+  useSpendingSeries,
 } from '@/services/domains/historyQueries';
 import type {
   HistoryPurchase,
   HistorySummary,
 } from '@/services/domains/history';
+import type { SpendingSeries } from '@/services/domains/spendingSeries';
+import type { HistoryRange } from '@/utils/history/range';
 
 const mockPush = jest.fn();
 const mockSetParams = jest.fn();
@@ -76,11 +79,13 @@ jest.mock('@/services/domains/historyQueries', () => ({
   useHistoryPurchases: jest.fn(),
   useHistorySummary: jest.fn(),
   usePurchaseDetail: jest.fn(),
+  useSpendingSeries: jest.fn(),
 }));
 
 const mockUseHistorySummary = jest.mocked(useHistorySummary);
 const mockUseHistoryPurchases = jest.mocked(useHistoryPurchases);
 const mockUsePurchaseDetail = jest.mocked(usePurchaseDetail);
+const mockUseSpendingSeries = jest.mocked(useSpendingSeries);
 
 const summary: HistorySummary = {
   period: { preset: '30D', from: '2026-10-01', to: '2026-10-31' },
@@ -155,6 +160,40 @@ const detail: HistoryPurchase = {
   ],
 };
 
+const spendingSeries: SpendingSeries = {
+  from: '2026-10-01',
+  to: '2026-10-03',
+  timeZone: 'America/Sao_Paulo',
+  granularity: 'DAY',
+  currency: 'BRL',
+  totalSpent: '30.00',
+  averagePerBucket: '10.00',
+  enoughData: true,
+  buckets: [
+    {
+      start: '2026-10-01',
+      end: '2026-10-01',
+      totalSpent: '8.00',
+      purchaseCount: 1,
+      partial: false,
+    },
+    {
+      start: '2026-10-02',
+      end: '2026-10-02',
+      totalSpent: '12.00',
+      purchaseCount: 2,
+      partial: false,
+    },
+    {
+      start: '2026-10-03',
+      end: '2026-10-03',
+      totalSpent: '10.00',
+      purchaseCount: 1,
+      partial: false,
+    },
+  ],
+};
+
 function summaryQuery(overrides: Record<string, unknown> = {}) {
   return {
     data: summary,
@@ -188,18 +227,34 @@ function detailQuery(overrides: Record<string, unknown> = {}) {
   } as unknown as ReturnType<typeof usePurchaseDetail>;
 }
 
+function spendingSeriesQuery(overrides: Record<string, unknown> = {}) {
+  return {
+    data: spendingSeries,
+    error: null,
+    isError: false,
+    isPending: false,
+    refetch: jest.fn(),
+    ...overrides,
+  } as unknown as ReturnType<typeof useSpendingSeries>;
+}
+
 function setQueries({
   summary: summaryOverrides,
   purchases: purchasesOverrides,
   detail: detailOverrides,
+  spendingSeries: spendingSeriesOverrides,
 }: {
   summary?: Record<string, unknown>;
   purchases?: Record<string, unknown>;
   detail?: Record<string, unknown>;
+  spendingSeries?: Record<string, unknown>;
 } = {}) {
   mockUseHistorySummary.mockReturnValue(summaryQuery(summaryOverrides));
   mockUseHistoryPurchases.mockReturnValue(purchasesQuery(purchasesOverrides));
   mockUsePurchaseDetail.mockReturnValue(detailQuery(detailOverrides));
+  mockUseSpendingSeries.mockReturnValue(
+    spendingSeriesQuery(spendingSeriesOverrides),
+  );
 }
 
 describe('HistoryScreen', () => {
@@ -250,6 +305,27 @@ describe('HistoryScreen', () => {
     expect(refetchPurchases).toHaveBeenCalled();
   });
 
+  it('keeps the range selector on the error screen', async () => {
+    setQueries({
+      summary: { data: undefined, error: new Error('offline'), isError: true },
+      purchases: {
+        data: undefined,
+        error: new Error('offline'),
+        isError: true,
+      },
+    });
+
+    await render(<HistoryScreen />);
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Últimos 7 dias' }),
+    );
+
+    expect(mockUseHistorySummary).toHaveBeenLastCalledWith({
+      kind: 'preset',
+      preset: '7D',
+    });
+  });
+
   it('shows the empty state for a shopper without purchases', async () => {
     setQueries({
       summary: {
@@ -279,6 +355,36 @@ describe('HistoryScreen', () => {
     expect(screen.queryByText('Suas compras')).toBeNull();
   });
 
+  it('does not call a range empty while it still shows an empty previous one', async () => {
+    setQueries({
+      summary: {
+        data: { ...summary, purchaseCount: 0 },
+        isPlaceholderData: true,
+      },
+      purchases: {
+        data: { items: [], page: 0, size: 100, total: 0 },
+        isPlaceholderData: true,
+      },
+    });
+
+    await render(<HistoryScreen />);
+
+    expect(screen.queryByText('Nenhuma compra nos últimos 30 dias')).toBeNull();
+    expect(screen.getAllByLabelText('Carregando').length).toBeGreaterThan(0);
+  });
+
+  it('names the empty last year in the singular', async () => {
+    setQueries({
+      summary: { data: { ...summary, purchaseCount: 0 } },
+      purchases: { data: { items: [], page: 0, size: 100, total: 0 } },
+    });
+
+    await render(<HistoryScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Último ano' }));
+
+    expect(screen.getByText('Nenhuma compra no último ano')).toBeTruthy();
+  });
+
   it('shows the period total, purchase row, and conditional highlights', async () => {
     await render(<HistoryScreen />);
 
@@ -302,6 +408,69 @@ describe('HistoryScreen', () => {
     expect(screen.getByText('93% do teto').parent?.props.style).toEqual(
       expect.objectContaining({ flexDirection: 'row' }),
     );
+  });
+
+  it('filters receipts to a selected chart bucket and clears the filter', async () => {
+    await render(<HistoryScreen />);
+
+    await fireEvent.press(
+      screen.getByTestId('spending-chart-bar-1', {
+        includeHiddenElements: true,
+      }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver compras' }));
+
+    expect(mockUseHistoryPurchases).toHaveBeenLastCalledWith({
+      kind: 'custom',
+      from: '2026-10-02',
+      to: '2026-10-02',
+    });
+    expect(screen.getAllByText('02/10').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Limpar filtro' })).toBeTruthy();
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Limpar filtro' }),
+    );
+    expect(mockUseHistoryPurchases).toHaveBeenLastCalledWith({
+      kind: 'preset',
+      preset: '30D',
+    } satisfies HistoryRange);
+    expect(screen.queryByRole('button', { name: 'Limpar filtro' })).toBeNull();
+  });
+
+  it('passes a selected preset to summary, purchases, and spending series', async () => {
+    await render(<HistoryScreen />);
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Últimos 7 dias' }),
+    );
+
+    const range: HistoryRange = { kind: 'preset', preset: '7D' };
+    expect(mockUseHistorySummary).toHaveBeenLastCalledWith(range);
+    expect(mockUseHistoryPurchases).toHaveBeenLastCalledWith(range);
+    expect(mockUseSpendingSeries).toHaveBeenLastCalledWith(range);
+  });
+
+  it('clears a bucket filter when the selected range changes', async () => {
+    await render(<HistoryScreen />);
+
+    await fireEvent.press(
+      screen.getByTestId('spending-chart-bar-1', {
+        includeHiddenElements: true,
+      }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver compras' }));
+    expect(screen.getByRole('button', { name: 'Limpar filtro' })).toBeTruthy();
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Últimos 7 dias' }),
+    );
+
+    expect(screen.queryByRole('button', { name: 'Limpar filtro' })).toBeNull();
+    expect(mockUseHistoryPurchases).toHaveBeenLastCalledWith({
+      kind: 'preset',
+      preset: '7D',
+    });
   });
 
   it('uses a minus sign when spend decreases', async () => {

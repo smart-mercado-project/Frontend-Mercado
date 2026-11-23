@@ -8,13 +8,17 @@ import type { HistorySummary } from '@/services/domains/history';
 import { colors } from '@/theme/colors';
 import { radii, spacing, typography } from '@/theme/tokens';
 import { goBack } from '@/utils/navigation/goBack';
+import type { HistoryRange } from '@/utils/history/range';
+import { DEFAULT_HISTORY_RANGE } from '@/utils/history/range';
 
 export function HistoryHeader({
   summary,
   loading = false,
+  range = DEFAULT_HISTORY_RANGE,
 }: {
   summary?: HistorySummary;
   loading?: boolean;
+  range?: HistoryRange;
 }) {
   const insets = useSafeAreaInsets();
 
@@ -42,6 +46,7 @@ export function HistoryHeader({
           loading={loading}
           purchaseCount={summary?.purchaseCount ?? 0}
           spendingChange={summary?.changeFromPreviousPeriod}
+          range={range}
           totalSpent={summary?.totalSpent ?? '0'}
         />
       ) : null}

@@ -6,6 +6,8 @@ import type {
   PurchaseResponse,
 } from '@/services/domains/shopping';
 import { api } from '@/services/http/api';
+import type { HistoryRange } from '@/utils/history/range';
+import { DEFAULT_HISTORY_RANGE, rangeToParams } from '@/utils/history/range';
 
 export type { BudgetResult, PurchaseChecklistItem, PurchaseLine };
 export type HistoryPurchase = PurchaseResponse;
@@ -73,26 +75,26 @@ export type HistoryListResponse = {
 };
 
 export async function getHistorySummary(
-  period = '30D',
+  range: HistoryRange = DEFAULT_HISTORY_RANGE,
 ): Promise<HistorySummary> {
   const { data } = await api.get<HistorySummary>('/api/purchases/summary', {
-    params: { period },
+    params: rangeToParams(range),
   });
 
   return data;
 }
 
 export async function listPurchases({
-  period = '30D',
+  range = DEFAULT_HISTORY_RANGE,
   page = 0,
   size = 100,
 }: {
-  period?: string;
+  range?: HistoryRange;
   page?: number;
   size?: number;
 } = {}): Promise<HistoryListResponse> {
   const { data } = await api.get<HistoryListResponse>('/api/purchases', {
-    params: { period, page, size },
+    params: { ...rangeToParams(range), page, size },
   });
 
   return {
