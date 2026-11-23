@@ -12,6 +12,7 @@ import { AuthModeSwitch } from '@/components/ui/auth/AuthModeSwitch';
 import { AuthTextField } from '@/components/ui/auth/AuthTextField';
 import { Button } from '@/components/ui/shared';
 import { login } from '@/services/domains/auth/auth.service';
+import { startPushRegistration } from '@/services/domains/notifications/pushRegistration';
 import { colors } from '@/theme/colors';
 import { shadows, spacing } from '@/theme/tokens';
 import { resolveStartRoute } from '@/utils/navigation/startRoute';
@@ -37,6 +38,7 @@ export default function LoginScreen() {
   const submitLogin = handleSubmit(async ({ email, password }) => {
     try {
       await login({ email, password });
+      void startPushRegistration();
       // Signing in mid-trip returns to the trip, not to the home screen.
       router.replace(await resolveStartRoute());
     } catch (error) {

@@ -16,6 +16,7 @@ import {
   startRegistration,
   verifyRegistration,
 } from '@/services/domains/auth/auth.service';
+import { startPushRegistration } from '@/services/domains/notifications/pushRegistration';
 import { classifyRequestError } from '@/utils/errors/classifyRequestError';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { requestErrorCode } from '@/utils/errors/requestErrorCode';
@@ -159,6 +160,8 @@ export default function SignUpScreen() {
       }
       return false;
     }
+
+    void startPushRegistration();
 
     // The account exists; the password has no further use here.
     setAccess((current) => ({ ...current, password: '', confirmPassword: '' }));

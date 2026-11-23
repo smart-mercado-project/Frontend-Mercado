@@ -3,6 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState, type PropsWithChildren } from 'react';
 
 import { restoreSession } from '@/services/domains/auth/auth.service';
+import { startPushRegistration } from '@/services/domains/notifications/pushRegistration';
 import { hasAccessToken } from '@/services/http/api';
 
 void SplashScreen.preventAutoHideAsync();
@@ -41,7 +42,8 @@ export function SessionGate({ children }: PropsWithChildren) {
     let active = true;
 
     const restore = async () => {
-      await restoreSession();
+      const hasSession = await restoreSession();
+      if (hasSession) void startPushRegistration();
 
       if (!active) return;
 

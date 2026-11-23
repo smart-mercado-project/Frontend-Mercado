@@ -7,7 +7,8 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "android": {
-      "package": "com.smartmercado.app"
+      "package": "com.smartmercado.app",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "bundler": "metro"
@@ -23,6 +24,7 @@
           "recordAudioAndroid": false
         }
       ],
+      "expo-notifications",
       "onnxruntime-react-native",
       "./plugins/withoutReleaseMinify"
     ],

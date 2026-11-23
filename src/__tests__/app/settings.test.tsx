@@ -11,6 +11,7 @@ import { Alert } from 'react-native';
 import ProfileScreen from '@/app/(tabs)/settings';
 import { useProfile, useUpdateDefaultBudget } from '@/hooks/useProfile';
 import { logout } from '@/services/domains/auth/auth.service';
+import { stopPushRegistration } from '@/services/domains/notifications/pushRegistration';
 import {
   clearShopperData,
   countUnsentChanges,
@@ -38,6 +39,11 @@ jest.mock('@/services/domains/auth/auth.service', () => ({
   logout: jest.fn(),
 }));
 
+jest.mock('@/services/domains/notifications/pushRegistration', () => ({
+  startPushRegistration: jest.fn(),
+  stopPushRegistration: jest.fn(),
+}));
+
 jest.mock('@/services/offline/shoppingRepository', () => ({
   clearShopperData: jest.fn(async () => undefined),
   countUnsentChanges: jest.fn(async () => 0),
@@ -48,6 +54,7 @@ const mockCountUnsentChanges = jest.mocked(countUnsentChanges);
 const mockUseProfile = jest.mocked(useProfile);
 const mockUseUpdate = jest.mocked(useUpdateDefaultBudget);
 const mockLogout = jest.mocked(logout);
+const mockStopPush = jest.mocked(stopPushRegistration);
 const mockRefetch = jest.fn();
 
 function profileState(overrides: Record<string, unknown>) {
@@ -177,6 +184,10 @@ describe('ProfileScreen', () => {
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/login'));
     expect(mockLogout).toHaveBeenCalled();
+    // The device is unlinked while the access token still signs the request.
+    expect(mockStopPush.mock.invocationCallOrder[0]).toBeLessThan(
+      mockLogout.mock.invocationCallOrder[0],
+    );
     expect(clear).toHaveBeenCalled();
     alert.mockRestore();
   });

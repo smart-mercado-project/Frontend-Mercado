@@ -1,8 +1,10 @@
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { Platform } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { DevicePreview } from '@/dev/DevicePreview';
+import { useNotificationResponses } from '@/hooks/useNotificationResponses';
 import { QueryProvider } from '@/providers/QueryProvider';
 import { SessionGate } from '@/providers/SessionGate';
 import { registerAuthHandlers } from '@/services/domains/auth/auth.service';
@@ -19,6 +21,16 @@ setUnauthorizedHandler(() => {
  * whichever screen happens to be declared first.
  */
 export const unstable_settings = { initialRouteName: 'index' };
+
+/**
+ * Rendered inside SessionGate, so a tapped notification is only opened once
+ * the session is known and the Stack it navigates in has mounted. Not on web,
+ * where expo-notifications throws reading the last response.
+ */
+function NotificationResponses() {
+  useNotificationResponses();
+  return null;
+}
 
 export default function RootLayout() {
   return (
@@ -38,6 +50,7 @@ export default function RootLayout() {
               <Stack.Screen name="history" options={{ headerShown: false }} />
               <Stack.Screen name="legal" options={{ headerShown: false }} />
             </Stack>
+            {Platform.OS !== 'web' && <NotificationResponses />}
           </SessionGate>
         </DevicePreview>
       </KeyboardProvider>
