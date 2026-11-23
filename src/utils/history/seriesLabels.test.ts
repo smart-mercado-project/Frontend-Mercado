@@ -3,6 +3,7 @@ import {
   bucketSummary,
   buildChartA11ySummary,
   formatBucketAxisLabel,
+  formatBucketTick,
 } from '@/utils/history/seriesLabels';
 
 const bucket = (start: string, end = start): SpendingSeriesBucket => ({
@@ -34,6 +35,17 @@ describe('formatBucketAxisLabel', () => {
     expect(
       formatBucketAxisLabel(bucket('2026-11-01', '2026-11-30'), 'MONTH'),
     ).toBe('nov/26');
+  });
+});
+
+describe('formatBucketTick', () => {
+  it('labels a week under its bar by its first day only', () => {
+    expect(formatBucketTick(bucket('2026-10-28', '2026-11-03'), 'WEEK')).toBe(
+      '28/out',
+    );
+    expect(formatBucketTick(bucket('2026-11-01', '2026-11-30'), 'MONTH')).toBe(
+      'nov/26',
+    );
   });
 });
 

@@ -20,7 +20,12 @@ import {
   bucketSummary,
   buildChartA11ySummary,
   formatBucketAxisLabel,
+  formatBucketTick,
 } from '@/utils/history/seriesLabels';
+
+// Fits the longest axis label ("nov/25", "30/set") at the label font size.
+const AXIS_LABEL_WIDTH = 46;
+const Y_AXIS_WIDTH = 45;
 
 type SpendingChartProps = {
   series?: SpendingSeries;
@@ -107,28 +112,47 @@ export function SpendingChart({
   const maximumCents = Math.max(averageCents, ...graphCents);
   const maximumValue = Math.max(1, maximumCents / 100);
   const visibleWidth = Math.max(280, screenWidth - spacing['4xl']);
-  const barWidth =
-    series.buckets.length <= 8 ? 18 : series.buckets.length <= 14 ? 12 : 8;
+  const bucketCount = series.buckets.length;
+  const barWidth = bucketCount <= 8 ? 18 : bucketCount <= 14 ? 12 : 8;
+  // Room for the first and last labels, which are centred on their bars.
+  const edgeSpacing = Math.max(spacing.xs, (AXIS_LABEL_WIDTH - barWidth) / 2);
+  const plotWidth = visibleWidth - Y_AXIS_WIDTH - spacing.md;
   const barSpacing =
-    series.buckets.length <= 14
-      ? Math.max(
+    bucketCount <= 1
+      ? spacing.sm
+      : Math.max(
           spacing.xs,
-          (visibleWidth - series.buckets.length * barWidth) /
-            Math.max(1, series.buckets.length - 1),
-        )
-      : spacing.sm;
+          (plotWidth - 2 * edgeSpacing - bucketCount * barWidth) /
+            (bucketCount - 1),
+        );
   const contentWidth = Math.max(
     visibleWidth,
-    series.buckets.length * (barWidth + barSpacing) + spacing.xl,
+    Y_AXIS_WIDTH +
+      2 * edgeSpacing +
+      bucketCount * barWidth +
+      (bucketCount - 1) * barSpacing +
+      spacing.md,
   );
-  const labelStep = Math.max(1, Math.ceil(series.buckets.length / 10));
+  // Label every n-th bar, counted back from the latest, so labels never touch.
+  const labelStep = Math.max(
+    1,
+    Math.ceil((AXIS_LABEL_WIDTH + spacing.xs) / (barWidth + barSpacing)),
+  );
+  // The library centres a label box of labelWidth + spacing on the bar's left
+  // edge plus labelWidth / 2; this shift puts the text back under the bar.
+  const labelTextStyle = [
+    styles.axisLabel,
+    { transform: [{ translateX: (barWidth - AXIS_LABEL_WIDTH) / 2 }] },
+  ];
   const data = series.buckets.map((bucket, index) => ({
     value: graphCents[index] / 100,
     frontColor: bucket.partial ? colors.gold.champagne : colors.brand.secondary,
     label:
-      index % labelStep === 0 || index === series.buckets.length - 1
-        ? formatBucketAxisLabel(bucket, series.granularity)
+      (bucketCount - 1 - index) % labelStep === 0
+        ? formatBucketTick(bucket, series.granularity)
         : '',
+    labelTextStyle,
+    labelWidth: AXIS_LABEL_WIDTH,
     onPress: () => {
       setSelection((current) =>
         current?.seriesKey === seriesKey && current.index === index
@@ -188,9 +212,9 @@ export function SpendingChart({
               barWidth={barWidth}
               data={data}
               disableScroll
-              endSpacing={spacing.xs}
+              endSpacing={edgeSpacing}
               height={190}
-              initialSpacing={spacing.xs}
+              initialSpacing={edgeSpacing}
               isAnimated={false}
               maxValue={maximumValue * 1.15}
               noOfSections={4}
@@ -212,9 +236,9 @@ export function SpendingChart({
               spacing={barSpacing}
               xAxisColor={colors.border.strong}
               xAxisLabelTextStyle={styles.axisLabel}
-              xAxisLabelsHeight={38}
+              xAxisLabelsHeight={18}
               yAxisColor={colors.border.default}
-              yAxisLabelWidth={45}
+              yAxisLabelWidth={Y_AXIS_WIDTH}
               yAxisTextStyle={styles.axisLabel}
             />
           </View>
