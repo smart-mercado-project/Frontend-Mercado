@@ -27,10 +27,13 @@ describe('formatBucketAxisLabel', () => {
     ).toBe('28/out–3/nov');
   });
 
-  it('formats monthly labels', () => {
+  it('formats monthly labels with the year, so 1Y tells two Novembers apart', () => {
     expect(
-      formatBucketAxisLabel(bucket('2026-08-01', '2026-08-31'), 'MONTH'),
-    ).toBe('ago');
+      formatBucketAxisLabel(bucket('2025-11-01', '2025-11-30'), 'MONTH'),
+    ).toBe('nov/25');
+    expect(
+      formatBucketAxisLabel(bucket('2026-11-01', '2026-11-30'), 'MONTH'),
+    ).toBe('nov/26');
   });
 });
 

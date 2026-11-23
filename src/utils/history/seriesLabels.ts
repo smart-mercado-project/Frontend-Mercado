@@ -30,7 +30,7 @@ export function formatBucketAxisLabel(
       : `${Number(start.day)}/${start.month}–${Number(end.day)}/${end.month}`;
   }
 
-  return start.month;
+  return `${start.month}/${bucket.start.slice(2, 4)}`;
 }
 
 function inferredGranularity(
