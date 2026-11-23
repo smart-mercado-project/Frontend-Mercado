@@ -220,7 +220,12 @@ export default function HistoryScreen() {
     return (
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <HistoryHeader range={range} />
-        <View style={styles.content}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+        >
+          {rangeSelector}
+          {chart}
           <Card padding="large">
             <EmptyState
               title="Não foi possível carregar o histórico"
@@ -233,10 +238,11 @@ export default function HistoryScreen() {
               onAction={() => {
                 void summary.refetch();
                 void purchases.refetch();
+                void spendingSeries.refetch();
               }}
             />
           </Card>
-        </View>
+        </ScrollView>
         {sheet}
         {rangeSheet}
       </SafeAreaView>

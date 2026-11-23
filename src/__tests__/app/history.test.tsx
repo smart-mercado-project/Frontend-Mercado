@@ -305,6 +305,27 @@ describe('HistoryScreen', () => {
     expect(refetchPurchases).toHaveBeenCalled();
   });
 
+  it('keeps the range selector on the error screen', async () => {
+    setQueries({
+      summary: { data: undefined, error: new Error('offline'), isError: true },
+      purchases: {
+        data: undefined,
+        error: new Error('offline'),
+        isError: true,
+      },
+    });
+
+    await render(<HistoryScreen />);
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Últimos 7 dias' }),
+    );
+
+    expect(mockUseHistorySummary).toHaveBeenLastCalledWith({
+      kind: 'preset',
+      preset: '7D',
+    });
+  });
+
   it('shows the empty state for a shopper without purchases', async () => {
     setQueries({
       summary: {
