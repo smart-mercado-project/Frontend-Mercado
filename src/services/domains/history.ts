@@ -74,48 +74,27 @@ export type HistoryListResponse = {
   total: number;
 };
 
-type HistoryRangeInput = HistoryRange | string;
-
-function paramsForRange(range: HistoryRangeInput) {
-  return typeof range === 'string' ? { period: range } : rangeToParams(range);
-}
-
 export async function getHistorySummary(
-  range: HistoryRangeInput = DEFAULT_HISTORY_RANGE,
+  range: HistoryRange = DEFAULT_HISTORY_RANGE,
 ): Promise<HistorySummary> {
   const { data } = await api.get<HistorySummary>('/api/purchases/summary', {
-    params: paramsForRange(range),
+    params: rangeToParams(range),
   });
 
   return data;
 }
 
 export async function listPurchases({
-  range,
-  period = '30D',
-  from,
-  to,
+  range = DEFAULT_HISTORY_RANGE,
   page = 0,
   size = 100,
 }: {
   range?: HistoryRange;
-  period?: string;
-  from?: string;
-  to?: string;
   page?: number;
   size?: number;
 } = {}): Promise<HistoryListResponse> {
-  if ((from === undefined) !== (to === undefined)) {
-    throw new Error('Both from and to dates are required for a custom range');
-  }
-  const params = range
-    ? rangeToParams(range)
-    : from !== undefined && to !== undefined
-      ? { from, to }
-      : { period };
-
   const { data } = await api.get<HistoryListResponse>('/api/purchases', {
-    params: { ...params, page, size },
+    params: { ...rangeToParams(range), page, size },
   });
 
   return {

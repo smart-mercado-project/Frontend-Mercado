@@ -69,7 +69,11 @@ describe('listPurchases', () => {
     });
 
     await expect(
-      listPurchases({ period: '30D', page: 0, size: 100 }),
+      listPurchases({
+        range: { kind: 'preset', preset: '30D' },
+        page: 0,
+        size: 100,
+      }),
     ).resolves.toEqual({
       items: [purchase],
       page: 0,
@@ -87,8 +91,7 @@ describe('listPurchases', () => {
     });
 
     await listPurchases({
-      from: '2026-08-12',
-      to: '2026-11-10',
+      range: { kind: 'custom', from: '2026-08-12', to: '2026-11-10' },
       page: 0,
       size: 100,
     });
