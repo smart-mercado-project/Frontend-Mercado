@@ -36,7 +36,7 @@ function status(
   // Read on the device a moment ago; the API's answer replaces it shortly.
   if (reading.provisional)
     return { text: captureCopy.label.checking, check: false };
-  if (reading.interpreter === 'LOCAL') {
+  if (reading.interpreter === 'LOCAL' && !reading.kept) {
     return { text: captureCopy.label.offline, check: true };
   }
   if (reading.confidence === 'HIGH') return null;
@@ -52,6 +52,8 @@ type LabelReadingPanelProps = {
   /** The price in the field, as typed; a chip matching it shows as chosen. */
   price: string;
   onSelectPrice: (amount: string) => void;
+  /** The API replaced the price the device had put in the field. */
+  corrected?: boolean;
 };
 
 /**
@@ -64,8 +66,12 @@ export function LabelReadingPanel({
   reading,
   price,
   onSelectPrice,
+  corrected = false,
 }: LabelReadingPanelProps) {
-  const advice = status(reading);
+  // A sure reading says nothing, except that it changed the price.
+  const advice =
+    status(reading) ??
+    (corrected ? { text: captureCopy.label.corrected, check: true } : null);
   const typed = toCents(price);
   const showChips =
     reading.prices.length > 1 ||

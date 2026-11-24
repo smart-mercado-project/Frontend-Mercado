@@ -354,6 +354,14 @@ describe('AddCartItemScreen reading a shelf label', () => {
   });
 
   it('says so when nothing on the photo could be read', async () => {
+    mockPrepare.mockResolvedValue({
+      lines: [
+        {
+          text: 'VAL 26/10/26',
+          box: { left: 0, top: 0, width: 100, height: 20 },
+        },
+      ],
+    });
     mockReadLabel.mockResolvedValue(
       reading({ confidence: 'NONE', prices: [], unitPrice: undefined }),
     );
@@ -743,6 +751,148 @@ describe('AddCartItemScreen showing the price the device read first', () => {
   });
 });
 
+describe('AddCartItemScreen showing a label read first on any photo', () => {
+  /** A photo of a label whose API answer waits for the returned function. */
+  async function photographWaiting() {
+    let answer: (value: LabelReading) => void = () => {};
+
+    mockReadLabel.mockImplementationOnce(
+      () => new Promise<LabelReading>((resolve) => (answer = resolve)),
+    );
+
+    await renderScreen();
+    await photographLabel();
+
+    return (value: LabelReading) => act(async () => answer(value));
+  }
+
+  it('opens the form with the price read on the device before the API answers', async () => {
+    await photographWaiting();
+
+    expect(
+      (await screen.findByLabelText('Preço por embalagem (R$) *')).props.value,
+    ).toBe('13,90');
+    expect(screen.getByText('Conferindo o preço…')).toBeTruthy();
+  });
+
+  it('fills what the shopper left from the answer, keeps what they typed, and says the price changed', async () => {
+    const confirm = await photographWaiting();
+
+    await fireEvent.changeText(
+      await screen.findByLabelText('Nome do produto *'),
+      'Biscoito da casa',
+    );
+    await confirm(biscuit);
+
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText('Preço por embalagem (R$) *').props.value,
+      ).toBe('4,79'),
+    );
+    expect(screen.getByLabelText('Nome do produto *').props.value).toBe(
+      'Biscoito da casa',
+    );
+    expect(screen.getByLabelText('Marca').props.value).toBe('Vitarella');
+    expect(screen.getByText('Preço corrigido.')).toBeTruthy();
+  });
+
+  it('fills the name the answer read into a form the shopper left untouched', async () => {
+    const confirm = await photographWaiting();
+
+    await screen.findByLabelText('Nome do produto *');
+    await confirm(biscuit);
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Nome do produto *').props.value).toBe(
+        'Biscoito Amanteigado Triplo',
+      ),
+    );
+  });
+
+  it('fills the name from an answer with no price and keeps the price read on the device', async () => {
+    const confirm = await photographWaiting();
+
+    await screen.findByLabelText('Nome do produto *');
+    await confirm(
+      reading({
+        confidence: 'NONE',
+        prices: [],
+        unitPrice: undefined,
+        product: { name: 'Água Mineral sem Gás' },
+      }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Nome do produto *').props.value).toBe(
+        'Água Mineral sem Gás',
+      ),
+    );
+    expect(
+      screen.getByLabelText('Preço por embalagem (R$) *').props.value,
+    ).toBe('13,90');
+    expect(screen.getByText('Confira o preço.')).toBeTruthy();
+  });
+
+  it('drops the answer once the shopper left the form it would fill', async () => {
+    const confirm = await photographWaiting();
+
+    await fireEvent.press(
+      await screen.findByLabelText('Voltar. Mais detalhes'),
+    );
+    await confirm(biscuit);
+
+    expect(screen.queryByLabelText('Nome do produto *')).toBeNull();
+    expect(screen.queryByLabelText('Preço na prateleira')).toBeNull();
+  });
+
+  it('opens the card of the product the printed code names before the API answers', async () => {
+    const sugar = { id: 'sku-acucar', name: 'Açúcar refinado', brand: 'União' };
+
+    mockPrepare.mockResolvedValue({
+      lines: [
+        { text: 'R$ 13,90', box: { left: 0, top: 0, width: 100, height: 40 } },
+      ],
+      barcode: '7891910000197',
+    });
+    mockLookUpBarcode.mockResolvedValue(sugar);
+
+    const confirm = await photographWaiting();
+
+    expect(await screen.findByText('Açúcar refinado')).toBeTruthy();
+    expect(screen.getByLabelText('Preço na prateleira').props.value).toBe(
+      '13,90',
+    );
+    expect(screen.getByText('Conferindo o preço…')).toBeTruthy();
+
+    await confirm(
+      reading({
+        prices: [{ amount: '12.90', type: 'PROMOTIONAL', selected: true }],
+        catalogProduct: {
+          barcode: '7891910000197',
+          source: 'PRINTED_CODE',
+          sku: sugar,
+        },
+      }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Preço na prateleira').props.value).toBe(
+        '12,90',
+      ),
+    );
+    expect(screen.queryByText('Conferindo o preço…')).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
+
+    expect(await addedLine()).toMatchObject({
+      skuId: 'sku-acucar',
+      priceAmount: '12.90',
+      entryMethod: 'SHELF_LABEL',
+      priceSource: 'SHELF_LABEL',
+    });
+  });
+});
+
 describe('AddCartItemScreen with a code printed on the label', () => {
   const sugar = { id: 'sku-acucar', name: 'Açúcar refinado', brand: 'União' };
 
@@ -790,7 +940,6 @@ describe('AddCartItemScreen with a code printed on the label', () => {
       printedBarcode: '7891910000197',
     });
     expect(mockReadLabel.mock.calls[0][0].context).toBeUndefined();
-    expect(mockLookUpBarcode).not.toHaveBeenCalledWith('7891910000197');
 
     await fireEvent.press(
       await screen.findByLabelText('Adicionar e continuar lendo'),
