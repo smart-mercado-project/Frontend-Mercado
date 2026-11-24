@@ -375,6 +375,26 @@ describe('AddCartItemScreen reading a shelf label', () => {
     expect(mockAddCartItem).not.toHaveBeenCalled();
   });
 
+  it('takes another photo by itself when the first shows text but no price', async () => {
+    const line = (text: string, height: number, top: number) => ({
+      text,
+      box: { left: 0, top, width: 200, height },
+    });
+
+    mockPrepare
+      .mockResolvedValueOnce({ lines: [line('AGUA MINERAL', 18, 0)] })
+      .mockResolvedValueOnce({
+        lines: [line('AGUA MINERAL', 18, 0), line('R$ 1,39', 40, 30)],
+      });
+
+    await renderScreen();
+    await photographLabel();
+
+    await waitFor(() => expect(mockReadLabel).toHaveBeenCalled());
+    expect(mockPrepare).toHaveBeenCalledTimes(2);
+    expect(mockReadLabel.mock.calls[0][0].lines).toHaveLength(2);
+  });
+
   it('waits for a tap before using a label that seems to be of another product', async () => {
     mockLookUpBarcode.mockResolvedValue(coffee);
     mockReadLabel.mockResolvedValue(

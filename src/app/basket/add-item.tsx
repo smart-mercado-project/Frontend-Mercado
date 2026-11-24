@@ -1234,8 +1234,13 @@ export default function AddCartItemScreen() {
   ) => {
     const attempt = ++photoAttempt.current;
     let shownEarly: LabelReading | null = null;
+    const camera = scannerRef.current;
     const outcome = await label.capture(photo, {
       ...options,
+      // A product already on screen is not held up by another photo.
+      ...(camera && !options.background
+        ? { retake: () => camera.takeLabelPhoto() }
+        : {}),
       onProvisional: (provisional, target, printedBarcode) => {
         const shown = showProvisional(
           attempt,

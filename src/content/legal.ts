@@ -14,7 +14,7 @@
  * date reads better than a number in a support conversation: it says which
  * text was on screen.
  */
-export const LEGAL_VERSION = '2026-11-14';
+export const LEGAL_VERSION = '2026-11-24';
 
 /** Where a shopper writes about their data. The team owns this address. */
 export const PRIVACY_CONTACT = 'privacidade@mercado.example';
@@ -81,7 +81,10 @@ export const PRIVACY_POLICY: LegalDocument = {
           'aparelho um recorte da etiqueta ou da placa em JPEG, sem dados de ' +
           'localização e sem os metadados da foto, junto com o texto lido. ' +
           'Esse recorte vai para o nosso servidor e de lá para a API Gemini, ' +
-          'do Google, que interpreta qual número é o preço e qual é a unidade.',
+          'do Google, que interpreta qual número é o preço e qual é a unidade. ' +
+          'Se a foto mostra texto mas nenhum preço, o app tira até mais duas ' +
+          'e envia o recorte só da que mostra mais; continua saindo um único ' +
+          'recorte por leitura.',
         'Para reconhecer frutas, verduras e legumes, o app baixa um modelo ' +
           'de reconhecimento de imagem, uma vez por versão e só pelo Wi-Fi. ' +
           'O arquivo vem dos servidores do GitHub, sem nenhum dado da sua ' +
@@ -91,7 +94,7 @@ export const PRIVACY_POLICY: LegalDocument = {
           'qual item o modelo sugeriu e com que confiança, para medir os ' +
           'acertos. Guardamos isso sem ligar à sua conta, à compra ou à foto, ' +
           'apenas com o dia.',
-        'A foto inteira nunca sai do aparelho. A foto e os recortes são ' +
+        'Nenhuma foto inteira sai do aparelho. As fotos e os recortes são ' +
           'apagados assim que a leitura termina, dando certo ou não, e nada ' +
           'disso é gravado em disco nem em registro de uso.',
         'Se você não usar a leitura por câmera, nada de imagem é enviado.',

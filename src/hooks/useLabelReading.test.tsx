@@ -509,3 +509,65 @@ describe('useLabelReading', () => {
     });
   });
 });
+
+describe('useLabelReading taking another photo', () => {
+  const line = (text: string, top = 0, height = 18) => ({
+    text,
+    box: { left: 0, top, width: 200, height },
+  });
+  const textOnly = { lines: [line('AGUA MINERAL')] };
+  const withPrice = {
+    lines: [line('AGUA MINERAL'), line('R$ 1,39', 30, 40)],
+  };
+
+  async function retakeWith(...prepared: { lines: unknown[] }[]) {
+    const prepare = jest.fn();
+
+    for (const value of prepared) prepare.mockResolvedValueOnce(value);
+
+    const read = jest.fn().mockResolvedValue(reading);
+    const discard = jest.fn();
+    const retake = jest.fn().mockResolvedValue(photo);
+    const hook = await renderHook(() =>
+      useLabelReading({
+        prepare,
+        read,
+        recognize: jest.fn().mockResolvedValue(null),
+        discard,
+      }),
+    );
+
+    await act(async () => {
+      await hook.result.current.capture(photo, { retake });
+    });
+
+    return { prepare, read, retake };
+  }
+
+  it('stops at the first photo that shows a price, and reads that one', async () => {
+    const { prepare, read, retake } = await retakeWith(textOnly, withPrice);
+
+    expect(retake).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(read.mock.calls[0][0].lines).toEqual(withPrice.lines);
+  });
+
+  it('takes at most two more photos and reads the most complete', async () => {
+    const twoLines = { lines: [line('AGUA'), line('MINERAL SEM GAS', 30)] };
+    const { retake, read } = await retakeWith(textOnly, twoLines, textOnly);
+
+    expect(retake).toHaveBeenCalledTimes(2);
+    expect(read.mock.calls[0][0].lines).toEqual(twoLines.lines);
+  });
+
+  it('takes no other photo when the first has a price or no text at all', async () => {
+    expect((await retakeWith(withPrice)).retake).not.toHaveBeenCalled();
+    expect((await retakeWith({ lines: [] })).retake).not.toHaveBeenCalled();
+  });
+
+  it('counts a price per kilo as a price, so a produce sign is not retaken', async () => {
+    const sign = { lines: [line('TOMATE'), line('R$ 8,99/KG', 30, 40)] };
+
+    expect((await retakeWith(sign)).retake).not.toHaveBeenCalled();
+  });
+});
