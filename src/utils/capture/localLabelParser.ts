@@ -50,11 +50,16 @@ const UNIT_MARKERS: [RegExp, UnitMarker][] = [
 /** A lookalike letter touching a digit or a decimal separator next to one. */
 const LOOKALIKE_IN_NUMBER = /(?<=[\d][.,]?)[OISB]|[OISB](?=[.,]?\d)/g;
 
+/** OCR's readings of 'R$' right before a money value: 'RS 12,49', 'AS9.99'. */
+const MISREAD_SYMBOL =
+  /\b(?:R[S5]|AS)(?=\s?\d{1,4}(?:\.\d{3})*[,.]\d{2}(?!\d))/g;
+
 /**
- * Uppercase, accents removed, spaces collapsed, and OCR's letters-for-digits
- * fixed inside numbers ('1O,9O' → '10,90'). Only letters touching a digit
- * change, so a marker glued to a price keeps reading as a word: '1,99/LITRO'
- * stays a price per litre, and 'BIS' stays a brand.
+ * Uppercase, accents removed, spaces collapsed, 'R$' misread as 'RS', 'R5' or
+ * 'AS' before a value put back, and OCR's letters-for-digits fixed inside
+ * numbers ('1O,9O' → '10,90'). Only letters touching a digit change, so a
+ * marker glued to a price keeps reading as a word: '1,99/LITRO' stays a price
+ * per litre, and 'BIS' stays a brand.
  */
 export function normalizeLabelText(text: string): string {
   let normalized = text
@@ -62,7 +67,9 @@ export function normalizeLabelText(text: string): string {
     .replace(/\p{M}/gu, '')
     .toUpperCase()
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    // Before the digit fix, which would turn 'RS12.49' into 'R512.49'.
+    .replace(MISREAD_SYMBOL, 'R$');
 
   // Each pass can make the next letter touch a digit: '5OO' → '50O' → '500'.
   for (let previous = ''; previous !== normalized;) {

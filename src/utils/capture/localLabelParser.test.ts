@@ -22,6 +22,18 @@ describe('normalizeLabelText', () => {
     expect(normalizeLabelText('1,99/litro')).toBe('1,99/LITRO');
   });
 
+  it('reads RS, R5 and AS before a value as R$', () => {
+    expect(normalizeLabelText('RS12.49')).toBe('R$12.49');
+    expect(normalizeLabelText('RS 12,49')).toBe('R$ 12,49');
+    expect(normalizeLabelText('AS9.99')).toBe('R$9.99');
+    expect(normalizeLabelText('R5 9,99')).toBe('R$ 9,99');
+  });
+
+  it('keeps RS as a word when no value follows', () => {
+    expect(normalizeLabelText('ARROZ RS')).toBe('ARROZ RS');
+    expect(normalizeLabelText('RS')).toBe('RS');
+  });
+
   it('drops accents and collapses spaces', () => {
     expect(normalizeLabelText('  café   pilão ')).toBe('CAFE PILAO');
   });
@@ -126,6 +138,42 @@ describe('parseLabelLocally', () => {
 
     expect(reading.prices[0]).toMatchObject({ amount: '7.49', selected: true });
     expect(reading.unitPrice).toEqual({ amount: '7.49', unit: 'KG' });
+  });
+
+  it('reads the prices of a real label whose R$ came out as RS or AS', () => {
+    const wholesale = parseLabelLocally(
+      'SHELF_LABEL',
+      lines(
+        ['ARROZ TIP01 CAMIL 5KG FD6', 18],
+        ['SL02/60/0eE', 12],
+        ['Varejo', 14],
+        ['RS 12,49', 44],
+        ['17896006711251', 10],
+        ['Atacado', 14],
+        ['AS9.99', 36],
+        ['UN', 12],
+        ['RS 59.94', 16],
+        ['17896006711251 FD CI 6,00 UN.', 10],
+        ['LEVE + PAGUE', 12],
+      ),
+    );
+    const retail = parseLabelLocally(
+      'SHELF_LABEL',
+      lines(
+        ['ARROZ TIPO1 CAMIL 5K', 18],
+        ['30/09/2015', 12],
+        ['Varejo', 14],
+        ['RS12.49', 44],
+        ['51', 10],
+      ),
+    );
+
+    expect(wholesale.prices.map((option) => option.amount)).toEqual(
+      expect.arrayContaining(['12.49', '9.99']),
+    );
+    expect(retail.prices).toEqual([
+      { amount: '12.49', type: 'REGULAR', selected: true },
+    ]);
   });
 
   it('answers NONE when there is no price, a date included', () => {
