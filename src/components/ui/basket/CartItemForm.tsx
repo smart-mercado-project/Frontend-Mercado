@@ -113,6 +113,10 @@ export type CartItemFormHandle = {
   fillIdentity: (draft: CartItemDraft) => void;
   /** Puts a price chosen elsewhere, such as from a label reading, in the field. */
   setPrice: (price: string) => void;
+  /** Every field as it stands now. */
+  values: () => CartItemDraft;
+  /** Puts the given values in their fields, leaving the others as they are. */
+  fillFields: (fields: Partial<CartItemDraft>) => void;
 };
 
 type CartItemFormProps = {
@@ -146,6 +150,7 @@ export function CartItemForm({
 }: CartItemFormProps) {
   const {
     control,
+    getValues,
     handleSubmit,
     setFocus,
     setValue,
@@ -175,6 +180,12 @@ export function CartItemForm({
     setPrice: (price) => {
       setValue('priceAmount', price, { shouldValidate: true });
       onPriceChange?.(price);
+    },
+    values: () => getValues(),
+    fillFields: (fields) => {
+      for (const [field, value] of Object.entries(fields)) {
+        setValue(field as keyof CartItemDraft, value);
+      }
     },
   }));
 

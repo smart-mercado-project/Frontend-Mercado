@@ -33,7 +33,13 @@ export const captureCopy = {
     noCode:
       'Nenhum código de barras no quadro. Aproxime e toque em Ler de novo.',
     reading: 'Lendo...',
-    unreadable: 'Não foi possível ler. Aproxime a câmera e tente novamente.',
+    holdStill: 'Segure firme…',
+    unreadable:
+      'Não foi possível ler. Segure firme, de frente para a etiqueta, e tente de novo.',
+    /** Added to a failed reading when the torch is off. */
+    dark: 'Se estiver escuro, ligue a lanterna.',
+    torchOn: 'Ligar lanterna',
+    torchOff: 'Desligar lanterna',
   },
 
   /** Which planned item of the purchase's list a product is bought for. */
@@ -105,11 +111,12 @@ export const captureCopy = {
 
   label: {
     checking: 'Conferindo o preço…',
+    corrected: 'Preço corrigido.',
     check: 'Confira o preço.',
     choose: 'Qual destes é o preço?',
     offline: 'Sem internet: confira o preço.',
     unreadable:
-      'Não foi possível ler a etiqueta. Aproxime a câmera e tente novamente.',
+      'Não foi possível ler a etiqueta. Segure firme, de frente para ela, e tente de novo.',
     priceInconsistent:
       'O preço por kg da etiqueta não corresponde ao da embalagem. Confira.',
     multibuy: 'Leve X pague Y vale no caixa. Aqui está o preço de uma unidade.',

@@ -249,7 +249,7 @@ describe('useLabelReading', () => {
   describe('the price the device reads first', () => {
     async function readScannedProduct(answer: Promise<LabelReading>) {
       const { read, hook } = await setUp();
-      const onProvisional = jest.fn();
+      const onProvisional = jest.fn().mockReturnValue(true);
       let inFlight: Promise<LabelOutcome> = Promise.resolve({
         status: 'cancelled',
       });
@@ -275,6 +275,7 @@ describe('useLabelReading', () => {
           prices: [{ amount: '13.90', type: 'REGULAR', selected: true }],
         }),
         { skuId: 'sku-cafe' },
+        undefined,
       );
       expect(hook.result.current.state.status).toBe('checking');
 
@@ -307,9 +308,9 @@ describe('useLabelReading', () => {
       expect(outcome).toEqual({ status: 'cancelled' });
     });
 
-    it('hands over nothing when the text shows more than one price', async () => {
+    it('hands over several prices as choices, none chosen', async () => {
       const { prepare, hook } = await setUp();
-      const onProvisional = jest.fn();
+      const onProvisional = jest.fn().mockReturnValue(true);
 
       prepare.mockResolvedValue({
         lines: [
@@ -325,13 +326,57 @@ describe('useLabelReading', () => {
         await hook.result.current.capture(photo, { onProvisional });
       });
 
-      expect(onProvisional).not.toHaveBeenCalled();
+      expect(onProvisional.mock.calls[0][0].prices).toEqual([
+        { amount: '13.90', type: 'REGULAR', selected: false },
+        { amount: '15.90', type: 'REGULAR', selected: false },
+      ]);
     });
 
-    it('hands over nothing for a photo of no product in particular', async () => {
-      const { hook } = await setUp();
-      const onProvisional = jest.fn();
+    it('hands over the price of a photo of no product in particular, with its printed code', async () => {
+      const { read, hook } = await setUp('7896005800010');
+      const onProvisional = jest.fn().mockReturnValue(true);
+      let answer: (value: LabelReading) => void = () => {};
 
+      read.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      await act(async () => {
+        void hook.result.current.capture(photo, { onProvisional });
+      });
+
+      expect(onProvisional).toHaveBeenCalledWith(
+        expect.objectContaining({ provisional: true }),
+        {},
+        '7896005800010',
+      );
+      expect(hook.result.current.state.status).toBe('checking');
+
+      await act(async () => answer(reading));
+    });
+
+    it('keeps reading when the screen does not show the price', async () => {
+      const { read, hook } = await setUp();
+      const onProvisional = jest.fn().mockReturnValue(false);
+
+      read.mockReturnValueOnce(new Promise(() => {}));
+      await act(async () => {
+        void hook.result.current.capture(photo, { onProvisional });
+      });
+
+      expect(onProvisional).toHaveBeenCalled();
+      expect(hook.result.current.state.status).toBe('reading');
+    });
+
+    it('hands over nothing when the text shows no price', async () => {
+      const { prepare, hook } = await setUp();
+      const onProvisional = jest.fn().mockReturnValue(true);
+
+      prepare.mockResolvedValue({
+        lines: [
+          {
+            text: 'TOMATE R$ 7,49 KG',
+            box: { left: 0, top: 0, width: 100, height: 40 },
+          },
+        ],
+      });
       await act(async () => {
         await hook.result.current.capture(photo, { onProvisional });
       });
@@ -462,5 +507,67 @@ describe('useLabelReading', () => {
 
       expect(outcome).toEqual({ status: 'done', target: {}, reading });
     });
+  });
+});
+
+describe('useLabelReading taking another photo', () => {
+  const line = (text: string, top = 0, height = 18) => ({
+    text,
+    box: { left: 0, top, width: 200, height },
+  });
+  const textOnly = { lines: [line('AGUA MINERAL')] };
+  const withPrice = {
+    lines: [line('AGUA MINERAL'), line('R$ 1,39', 30, 40)],
+  };
+
+  async function retakeWith(...prepared: { lines: unknown[] }[]) {
+    const prepare = jest.fn();
+
+    for (const value of prepared) prepare.mockResolvedValueOnce(value);
+
+    const read = jest.fn().mockResolvedValue(reading);
+    const discard = jest.fn();
+    const retake = jest.fn().mockResolvedValue(photo);
+    const hook = await renderHook(() =>
+      useLabelReading({
+        prepare,
+        read,
+        recognize: jest.fn().mockResolvedValue(null),
+        discard,
+      }),
+    );
+
+    await act(async () => {
+      await hook.result.current.capture(photo, { retake });
+    });
+
+    return { prepare, read, retake };
+  }
+
+  it('stops at the first photo that shows a price, and reads that one', async () => {
+    const { prepare, read, retake } = await retakeWith(textOnly, withPrice);
+
+    expect(retake).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(read.mock.calls[0][0].lines).toEqual(withPrice.lines);
+  });
+
+  it('takes at most two more photos and reads the most complete', async () => {
+    const twoLines = { lines: [line('AGUA'), line('MINERAL SEM GAS', 30)] };
+    const { retake, read } = await retakeWith(textOnly, twoLines, textOnly);
+
+    expect(retake).toHaveBeenCalledTimes(2);
+    expect(read.mock.calls[0][0].lines).toEqual(twoLines.lines);
+  });
+
+  it('takes no other photo when the first has a price or no text at all', async () => {
+    expect((await retakeWith(withPrice)).retake).not.toHaveBeenCalled();
+    expect((await retakeWith({ lines: [] })).retake).not.toHaveBeenCalled();
+  });
+
+  it('counts a price per kilo as a price, so a produce sign is not retaken', async () => {
+    const sign = { lines: [line('TOMATE'), line('R$ 8,99/KG', 30, 40)] };
+
+    expect((await retakeWith(sign)).retake).not.toHaveBeenCalled();
   });
 });

@@ -7,11 +7,13 @@ import type {
 import { centsToAmount } from '@/utils/format/money';
 
 /**
- * The reading the device makes on its own when the API cannot answer: money
- * values, the tallest one as the product price, and a per-kilo, per-litre or
- * per-unit price when one is marked. No dictionaries and no checks, so the
- * result is never more than MEDIUM and always asks the shopper to confirm.
- * It follows the backend's rules for these parts (SPEC 6.3 and 6.10).
+ * The reading the device makes before the API answers, or when it cannot:
+ * money values, the tallest one as the product price, a per-kilo, per-litre
+ * or per-unit price when one is marked, and the name and contents printed
+ * above the price. No dictionaries and no checks, so abbreviations and brands
+ * stay as printed, the result is never more than MEDIUM and always asks the
+ * shopper to confirm. It follows the backend's rules for these parts (SPEC 6.3
+ * and 6.10).
  */
 export const LOCAL_PARSER_VERSION = 'local-1';
 
@@ -25,7 +27,15 @@ const DIGIT_LOOKALIKES: Record<string, string> = {
   B: '8',
 };
 
-type Line = { text: string; height: number; top: number; left: number };
+type Line = {
+  /** As printed, for showing: accents and case kept. */
+  raw: string;
+  /** Normalized, for reading. */
+  text: string;
+  height: number;
+  top: number;
+  left: number;
+};
 
 type Money = {
   cents: number;
@@ -50,11 +60,16 @@ const UNIT_MARKERS: [RegExp, UnitMarker][] = [
 /** A lookalike letter touching a digit or a decimal separator next to one. */
 const LOOKALIKE_IN_NUMBER = /(?<=[\d][.,]?)[OISB]|[OISB](?=[.,]?\d)/g;
 
+/** OCR's readings of 'R$' right before a money value: 'RS 12,49', 'AS9.99'. */
+const MISREAD_SYMBOL =
+  /\b(?:R[S5]|AS)(?=\s?\d{1,4}(?:\.\d{3})*[,.]\d{2}(?!\d))/g;
+
 /**
- * Uppercase, accents removed, spaces collapsed, and OCR's letters-for-digits
- * fixed inside numbers ('1O,9O' → '10,90'). Only letters touching a digit
- * change, so a marker glued to a price keeps reading as a word: '1,99/LITRO'
- * stays a price per litre, and 'BIS' stays a brand.
+ * Uppercase, accents removed, spaces collapsed, 'R$' misread as 'RS', 'R5' or
+ * 'AS' before a value put back, and OCR's letters-for-digits fixed inside
+ * numbers ('1O,9O' → '10,90'). Only letters touching a digit change, so a
+ * marker glued to a price keeps reading as a word: '1,99/LITRO' stays a price
+ * per litre, and 'BIS' stays a brand.
  */
 export function normalizeLabelText(text: string): string {
   let normalized = text
@@ -62,7 +77,9 @@ export function normalizeLabelText(text: string): string {
     .replace(/\p{M}/gu, '')
     .toUpperCase()
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    // Before the digit fix, which would turn 'RS12.49' into 'R512.49'.
+    .replace(MISREAD_SYMBOL, 'R$');
 
   // Each pass can make the next letter touch a digit: '5OO' → '50O' → '500'.
   for (let previous = ''; previous !== normalized;) {
@@ -123,6 +140,197 @@ function unitMarker(after: string): UnitMarker | null {
 
 const tallestFirst = (a: Money, b: Money) => b.line.height - a.line.height;
 
+const MEMBER = /\b(?:CLUBE|CARTAO|FIDELIDADE|APP|SOCIO|ASSINANTE)\b/;
+const MULTIBUY =
+  /\b(?:LEVE|PAGUE)\b|\bNA COMPRA DE\b|\b\d+\s?(?:UN|UNIDADES) POR\b/;
+/** Words a label prints around a price, never a product name on their own. */
+const LABEL_WORDS = new Set([
+  'R$',
+  'PRECO',
+  'OFERTA',
+  'PROMOCAO',
+  'POR',
+  'DE',
+  'KG',
+  'UN',
+  'UND',
+  'UNID',
+  'CADA',
+  'LEVE',
+  'PAGUE',
+  'CLUBE',
+  'CARTAO',
+  'APP',
+  'LITRO',
+  'O',
+  'A',
+  'NORMAL',
+  'ATE',
+  'VALIDADE',
+  'VAREJO',
+  'ATACADO',
+]);
+const CONNECTORS = new Set([
+  'DE',
+  'DA',
+  'DO',
+  'DAS',
+  'DOS',
+  'E',
+  'COM',
+  'SEM',
+  'PARA',
+  'EM',
+]);
+const CONTENT = /^(\d+(?:[.,]\d+)?)(KG|GR|G|ML|LT|L|UND|UN)$/;
+const MULTIPACK = /^(\d+)X(\d+(?:[.,]\d+)?)(KG|GR|G|ML|LT|L)$/;
+const MULTIPLIER = /^(\d+)X$/;
+const NUMBER = /^\d+(?:[.,]\d+)?$/;
+const UNIT_WORD = /^(KG|GR|G|ML|LT|L|UND|UN)$/;
+const NOISE = /^(?:R\$|\$|\d{5,}|[\d.,/]+|[^\p{L}\d]+)$/u;
+
+type Word = { raw: string; text: string };
+
+const LETTER = /\p{L}/gu;
+const letterCount = (text: string) => text.match(LETTER)?.length ?? 0;
+
+/** A line that reads as part of a product name. */
+function isNameLine(line: Line, money: readonly Money[]): boolean {
+  const { text } = line;
+
+  if (
+    MEMBER.test(text) ||
+    MULTIBUY.test(text) ||
+    money.some((value) => value.line === line)
+  ) {
+    return false;
+  }
+
+  const letters = letterCount(text);
+  const visible = text.replace(/\s/g, '').length;
+
+  return (
+    letters >= 3 &&
+    letters / visible >= 0.6 &&
+    !text.split(' ').every((word) => LABEL_WORDS.has(word))
+  );
+}
+
+function wordsOf(line: Line): Word[] {
+  const raw = line.raw.trim().split(/\s+/);
+  const text = line.text.split(' ');
+
+  return text.map((word, index) => ({
+    raw: raw.length === text.length ? raw[index] : word,
+    text: word,
+  }));
+}
+
+const decimal = (printed: string) => Number(printed.replace(',', '.'));
+
+function unitCode(printed: string): string {
+  if (printed === 'GR') return 'G';
+  if (printed === 'LT') return 'L';
+  if (printed === 'UN' || printed === 'UND') return 'UNIT';
+
+  return printed;
+}
+
+/** Portuguese title case; short words without a vowel read as codes. */
+function displayName(words: readonly Word[]): string | undefined {
+  const shown = words.map((word, index) => {
+    const lower = word.raw.toLocaleLowerCase('pt-BR');
+
+    if (index > 0 && CONNECTORS.has(word.text)) return lower;
+    if (word.text.length <= 3 && !/[AEIOU]/.test(word.text)) {
+      return word.raw.toLocaleUpperCase('pt-BR');
+    }
+
+    return lower.charAt(0).toLocaleUpperCase('pt-BR') + lower.slice(1);
+  });
+  const name = shown.join(' ').trim();
+
+  return name.length < 2 ? undefined : name;
+}
+
+/**
+ * The name and contents printed above the price: the first name line over
+ * it, joined with the next one when that is the same size, with the contents
+ * ('500ML', '2X100G', '5 KG') and the codes and numbers taken out.
+ */
+function productIn(
+  lines: readonly Line[],
+  money: readonly Money[],
+  price: Line,
+): LabelReading['product'] {
+  const names = lines.filter((line) => isNameLine(line, money));
+  const above = (line: Line) =>
+    line.top + line.height / 2 < price.top + price.height / 2;
+  const first = names.find(above) ?? names[0];
+
+  if (!first) return undefined;
+
+  const words = wordsOf(first);
+  const next = lines[lines.indexOf(first) + 1];
+
+  if (
+    next &&
+    names.includes(next) &&
+    Math.abs(next.height - first.height) <= 0.15 * first.height &&
+    above(next)
+  ) {
+    words.push(...wordsOf(next));
+  }
+
+  let quantity: number | undefined;
+  let unit = '';
+  let content: [number, number] | undefined;
+
+  words.forEach((word, index) => {
+    const multipack = word.text.match(MULTIPACK);
+    const single = word.text.match(CONTENT);
+    const following = words[index + 1]?.text ?? '';
+
+    if (multipack) {
+      quantity = decimal(multipack[1]) * decimal(multipack[2]);
+      unit = unitCode(multipack[3]);
+      content = [index, index + 1];
+    } else if (single) {
+      quantity = decimal(single[1]);
+      unit = unitCode(single[2]);
+      content = [index, index + 1];
+
+      const times = index > 0 ? words[index - 1].text.match(MULTIPLIER) : null;
+
+      if (times) {
+        quantity *= decimal(times[1]);
+        content = [index - 1, index + 1];
+      }
+    } else if (NUMBER.test(word.text) && UNIT_WORD.test(following)) {
+      quantity = decimal(word.text);
+      unit = unitCode(following);
+      content = [index, index + 2];
+    }
+  });
+
+  const counted = content && quantity !== undefined && quantity > 0;
+  const named = words
+    .filter(
+      (_, index) => !(counted && index >= content![0] && index < content![1]),
+    )
+    .filter((word) => !NOISE.test(word.text));
+  const name = displayName(named);
+
+  if (!name) return undefined;
+
+  return {
+    name,
+    ...(counted
+      ? { packageContent: { quantity: String(quantity), unit } }
+      : {}),
+  };
+}
+
 function emptyReading(kind: LabelKind): LabelReading {
   return {
     kind,
@@ -141,6 +349,7 @@ export function parseLabelLocally(
 ): LabelReading {
   const normalized: Line[] = lines
     .map((line) => ({
+      raw: line.text,
       text: normalizeLabelText(line.text),
       height: line.box.height,
       top: line.box.top,
@@ -186,9 +395,12 @@ export function parseLabelLocally(
     })),
   ];
 
+  const product = productIn(normalized, money, main.line);
+
   return {
     ...emptyReading(kind),
     confidence: 'MEDIUM',
+    ...(product ? { product } : {}),
     prices,
     unitPrice: unit
       ? {

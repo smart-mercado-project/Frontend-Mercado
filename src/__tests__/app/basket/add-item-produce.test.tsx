@@ -40,6 +40,8 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
     }) => {
       useImperativeHandle(ref, () => ({
         // Produce and signs carry no product code.
+        torchOn: () => mockTorchOn,
+        turnTorchOff: () => undefined,
         listenForCode: async () => undefined,
         takeLabelPhoto: async () => ({
           photo: { source: 'file:///photo.jpg', width: 3000, height: 4000 },
@@ -100,6 +102,7 @@ jest.mock('@/services/domains/shopping', () => ({
   startSession: jest.fn(),
 }));
 
+let mockTorchOn = false;
 const mockRecognize = jest.mocked(recognizeProduce);
 const mockRecognition = jest.mocked(useProduceRecognitionSupport);
 const mockPrepare = jest.mocked(prepareLabelImage);
@@ -349,7 +352,7 @@ describe('AddCartItemScreen recognizing produce from a photo', () => {
     await read();
 
     expect(
-      await screen.findByText(/Não foi possível ler\. Aproxime a câmera/),
+      await screen.findByText(/Não foi possível ler\. Segure firme/),
     ).toBeTruthy();
     expect(screen.queryByTestId('quick-add-card')).toBeNull();
   });
@@ -426,7 +429,7 @@ describe('AddCartItemScreen without produce recognition', () => {
 
     // Without the model's thresholds no answer is ever preselected.
     expect(
-      await screen.findByText(/Não foi possível ler\. Aproxime a câmera/),
+      await screen.findByText(/Não foi possível ler\. Segure firme/),
     ).toBeTruthy();
   });
 });
