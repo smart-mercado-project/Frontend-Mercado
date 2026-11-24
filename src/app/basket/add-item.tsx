@@ -867,7 +867,7 @@ export default function AddCartItemScreen() {
         return;
       }
 
-      setNotice(LABEL.unreadable);
+      setNotice(unreadable(LABEL.unreadable));
 
       return;
     }
@@ -949,6 +949,12 @@ export default function AddCartItemScreen() {
       Boolean(early.priceAmount) && price !== shown.priceAmount,
     );
   };
+
+  /** A failed reading's advice; in the dark, the torch helps. */
+  const unreadable = (advice: string) =>
+    scannerRef.current?.torchOn() === false
+      ? `${advice} ${CAMERA.dark}`
+      : advice;
 
   /** Lets go of a photo nobody will read. */
   const discardLater = (photo: Promise<LabelPhoto | null>) =>
@@ -1076,7 +1082,7 @@ export default function AddCartItemScreen() {
       return;
     }
     if (!taken) {
-      setNotice(takesPhoto ? CAMERA.unreadable : CAMERA.noCode);
+      setNotice(takesPhoto ? unreadable(CAMERA.unreadable) : CAMERA.noCode);
 
       return;
     }
@@ -1318,7 +1324,7 @@ export default function AddCartItemScreen() {
       if (code && !options.target?.skuId) {
         openDetails(EMPTY_DRAFT, null, code, 'manual', LOOKUP.notFound);
       } else if (!quiet) {
-        setNotice(framing ? LABEL.unreadable : CAMERA.unreadable);
+        setNotice(unreadable(framing ? LABEL.unreadable : CAMERA.unreadable));
       }
 
       return;
@@ -1356,7 +1362,7 @@ export default function AddCartItemScreen() {
       case 'label':
         if (read) {
           applyReading(read, target, printedCode, quiet, early, cardFromCode);
-        } else if (!quiet) setNotice(CAMERA.unreadable);
+        } else if (!quiet) setNotice(unreadable(CAMERA.unreadable));
 
         return;
       case 'produce':
@@ -1413,7 +1419,9 @@ export default function AddCartItemScreen() {
 
           return;
         }
-        setNotice(target.skuId ? LABEL.unreadable : CAMERA.unreadable);
+        setNotice(
+          unreadable(target.skuId ? LABEL.unreadable : CAMERA.unreadable),
+        );
     }
   };
 
@@ -1866,6 +1874,9 @@ export default function AddCartItemScreen() {
   useFocusEffect(
     useCallback(
       () => () => {
+        // The torch is for this screen only.
+        scannerRef.current?.turnTorchOff();
+
         const left = comparisonStore.get();
 
         if (!left) return;
@@ -2172,6 +2183,7 @@ export default function AddCartItemScreen() {
               label.state.status === 'processing' ||
               label.state.status === 'reading'
             }
+            holdStill={shooting || label.state.status === 'retaking'}
             message={cameraNotice}
             mode={framing ? 'label' : 'barcode'}
             onManualEntry={handleManualEntry}

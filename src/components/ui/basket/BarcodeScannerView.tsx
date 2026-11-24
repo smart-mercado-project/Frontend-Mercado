@@ -1,9 +1,11 @@
+import Ionicons from '@react-native-vector-icons/ionicons';
 import {
   CameraView,
   useCameraPermissions,
   type BarcodeScanningResult,
   type BarcodeType,
 } from 'expo-camera';
+import * as Haptics from 'expo-haptics';
 import {
   memo,
   useCallback,
@@ -70,14 +72,23 @@ export type BarcodeScannerHandle = {
    * Ler is what says a code is meant.
    */
   listenForCode: (ms: number) => Promise<ScannedBarcode | undefined>;
+  /** Whether the shopper turned the torch on. */
+  torchOn: () => boolean;
+  /** Turns the torch off, as when the screen is left. */
+  turnTorchOff: () => void;
 };
 
 type BarcodeScannerViewProps = {
   ref?: Ref<BarcodeScannerHandle>;
   /** Always offered, so a denied camera never blocks basket entry. */
   onManualEntry: () => void;
-  /** Shows progress over the reading box while a reading is in flight. */
+  /**
+   * Shows progress over a dimmed reading box while a reading is in flight:
+   * the photo is taken, the camera may move.
+   */
   busy?: boolean;
+  /** A photo is being taken: the camera must stay still. */
+  holdStill?: boolean;
   /** `label` frames the shelf label of the product on screen. */
   mode?: CaptureMode;
   /**
@@ -123,6 +134,7 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
   ref,
   onManualEntry,
   busy = false,
+  holdStill = false,
   mode = 'barcode',
   message = null,
 }: BarcodeScannerViewProps) {
@@ -131,6 +143,7 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
   const [preview, setPreview] = useState<Size | null>(null);
   const previewRef = useRef<Size | null>(null);
   const listener = useRef<Listener | null>(null);
+  const [torch, setTorch] = useState(false);
   const labelMode = mode === 'label';
 
   const stopListening = useCallback((code?: ScannedBarcode) => {
@@ -177,6 +190,11 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
         shutterSound: false,
       });
 
+      // Without a shutter sound, the touch says the photo is taken.
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+        () => undefined,
+      );
+
       return {
         photo: {
           source: picture,
@@ -196,6 +214,8 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
           timer: setTimeout(() => stopListening(), ms),
         };
       }),
+    torchOn: () => torch,
+    turnTorchOff: () => setTorch(false),
   }));
 
   if (!isCameraAvailable()) {
@@ -272,6 +292,9 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
       >
         <CameraView
           barcodeScannerSettings={{ barcodeTypes: SUPPORTED_BARCODE_TYPES }}
+          // The torch is lit without reconfiguring the camera; a camera with
+          // no flash ignores it.
+          enableTorch={torch}
           facing="back"
           onBarcodeScanned={handleBarcodeScanned}
           // 2.8 MP reads labels as well as the highest size and shoots about
@@ -287,6 +310,7 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
             style={[
               styles.readingArea,
               labelMode && styles.labelArea,
+              busy && !holdStill && styles.readingAreaBusy,
               {
                 left: area.x,
                 top: area.y,
@@ -296,7 +320,7 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
             ]}
             testID="reading-area"
           >
-            {busy ? (
+            {busy && !holdStill ? (
               <ActivityIndicator color={colors.gold.highlight} size="large" />
             ) : labelMode ? null : (
               <View pointerEvents="none" style={styles.scanLine}>
@@ -327,19 +351,42 @@ export const BarcodeScannerView = memo(function BarcodeScannerView({
           </View>
         ) : null}
 
-        {busy || message || labelMode ? (
+        {holdStill || busy || message || labelMode ? (
           <View
             accessibilityLiveRegion="polite"
             pointerEvents="none"
             style={styles.hintBar}
           >
             <Text style={styles.hint}>
-              {busy
-                ? captureCopy.camera.reading
-                : (message ?? captureCopy.camera.labelHint)}
+              {holdStill
+                ? captureCopy.camera.holdStill
+                : busy
+                  ? captureCopy.camera.reading
+                  : (message ?? captureCopy.camera.labelHint)}
             </Text>
           </View>
         ) : null}
+
+        <Pressable
+          accessibilityLabel={
+            torch ? captureCopy.camera.torchOff : captureCopy.camera.torchOn
+          }
+          accessibilityRole="button"
+          accessibilityState={{ selected: torch }}
+          hitSlop={spacing.sm}
+          onPress={() => setTorch((on) => !on)}
+          style={({ pressed }) => [
+            styles.torch,
+            torch && styles.torchLit,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons
+            color={torch ? colors.gold.highlight : colors.text.inverse}
+            name={torch ? 'flashlight' : 'flashlight-outline'}
+            size={20}
+          />
+        </Pressable>
       </View>
     </ScannerFrame>
   );
@@ -460,6 +507,25 @@ const styles = StyleSheet.create({
   },
   labelArea: {
     borderColor: colors.gold.highlight,
+  },
+  // The photo is taken: the box dims while it is read.
+  readingAreaBusy: {
+    backgroundColor: colors.surface.scrim,
+  },
+  torch: {
+    alignItems: 'center',
+    backgroundColor: colors.surface.scrim,
+    borderRadius: radii.pill,
+    height: 40,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: spacing.sm,
+    top: spacing.sm,
+    width: 40,
+  },
+  torchLit: {
+    borderColor: colors.gold.highlight,
+    borderWidth: borderWidths.thin,
   },
   scanLine: {
     width: '100%',

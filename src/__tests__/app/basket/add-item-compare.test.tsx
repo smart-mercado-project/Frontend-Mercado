@@ -37,6 +37,7 @@ jest.mock('@/utils/navigation/goBack', () => ({ goBack: jest.fn() }));
 
 // The camera hands over the code a tap on Ler finds (`mockNextCode`) and a
 // photo, the way the real view does.
+let mockTorchOn = false;
 let mockNextCode: string | undefined;
 let mockPhotoFails = false;
 
@@ -56,6 +57,8 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
             preview: { width: 300, height: 250 },
           };
         },
+        torchOn: () => mockTorchOn,
+        turnTorchOff: () => undefined,
         listenForCode: async () => {
           const data = mockNextCode;
 

@@ -1,6 +1,8 @@
 import { createRef } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
+import * as Haptics from 'expo-haptics';
+
 import {
   BarcodeScannerView,
   type BarcodeScannerHandle,
@@ -10,6 +12,10 @@ const mockTakePicture = jest.fn();
 const mockCameraProps = jest.fn();
 const mockCameraMounts = jest.fn();
 
+jest.mock('expo-haptics', () => ({
+  impactAsync: jest.fn().mockResolvedValue(undefined),
+  ImpactFeedbackStyle: { Light: 'light' },
+}));
 jest.mock('expo-camera', () => {
   const { forwardRef, useEffect, useImperativeHandle } =
     jest.requireActual('react');
@@ -30,7 +36,10 @@ jest.mock('expo-camera', () => {
 });
 
 const lastCamera = () =>
-  mockCameraProps.mock.calls.at(-1)?.[0] as { onBarcodeScanned?: unknown };
+  mockCameraProps.mock.calls.at(-1)?.[0] as {
+    onBarcodeScanned?: unknown;
+    enableTorch?: boolean;
+  };
 
 const props = { onManualEntry: jest.fn() };
 
@@ -120,5 +129,37 @@ describe('BarcodeScannerView in label mode', () => {
 
     expect(screen.queryByLabelText('Fotografar a etiqueta')).toBeNull();
     expect(screen.queryByLabelText('Etiqueta')).toBeNull();
+  });
+
+  it('lights the torch with its button, and turns it off when asked', async () => {
+    const ref = await renderLabelMode();
+
+    expect(lastCamera().enableTorch).toBe(false);
+
+    await fireEvent.press(screen.getByLabelText('Ligar lanterna'));
+
+    expect(lastCamera().enableTorch).toBe(true);
+    expect(ref.current?.torchOn()).toBe(true);
+
+    await act(async () => ref.current?.turnTorchOff());
+
+    expect(lastCamera().enableTorch).toBe(false);
+    expect(screen.getByLabelText('Ligar lanterna')).toBeTruthy();
+  });
+
+  it('asks to hold still while a photo is taken, and touches when it is', async () => {
+    mockTakePicture.mockResolvedValue({ width: 3000, height: 4000 });
+    const ref = await renderLabelMode();
+
+    await screen.rerender(
+      <BarcodeScannerView {...props} holdStill mode="label" ref={ref} />,
+    );
+    expect(screen.getByText('Segure firme…')).toBeTruthy();
+
+    await act(async () => {
+      await ref.current?.takeLabelPhoto();
+    });
+
+    expect(Haptics.impactAsync).toHaveBeenCalled();
   });
 });

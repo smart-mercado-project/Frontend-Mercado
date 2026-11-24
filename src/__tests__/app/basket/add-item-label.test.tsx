@@ -18,6 +18,7 @@ import { addCartItem, getActiveSession } from '@/services/domains/shopping';
 import { listItemHistory } from '@/services/domains/itemHistory';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 
+let mockTorchOn = false;
 const mockSearchParams = jest.fn(
   (): { mode?: string; listItem?: string } => ({}),
 );
@@ -60,6 +61,8 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
             preview: { width: 300, height: 250 },
           };
         },
+        torchOn: () => mockTorchOn,
+        turnTorchOff: () => undefined,
         listenForCode: async () => {
           const data = mockNextCode;
 
@@ -193,6 +196,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockNextCode = undefined;
   mockPhotoFails = false;
+  mockTorchOn = false;
   mockSearchParams.mockReturnValue({});
   mockSupport.mockReturnValue({ available: true });
   mockPrepare.mockResolvedValue({
@@ -370,9 +374,33 @@ describe('AddCartItemScreen reading a shelf label', () => {
     await photographLabel();
 
     expect(
-      await screen.findByText(/Não foi possível ler\. Aproxime a câmera/),
+      await screen.findByText(/Não foi possível ler\. Segure firme/),
     ).toBeTruthy();
     expect(mockAddCartItem).not.toHaveBeenCalled();
+  });
+
+  it('suggests the torch when the reading fails with it off, and not with it on', async () => {
+    mockPrepare.mockResolvedValue({ lines: [] });
+    mockReadLabel.mockResolvedValue(
+      reading({ confidence: 'NONE', prices: [], unitPrice: undefined }),
+    );
+
+    await renderScreen();
+    await photographLabel();
+
+    expect(
+      await screen.findByText(/Se estiver escuro, ligue a lanterna\./),
+    ).toBeTruthy();
+
+    mockTorchOn = true;
+    await photographLabel();
+
+    await waitFor(() =>
+      expect(screen.queryByText(/ligue a lanterna/)).toBeNull(),
+    );
+    expect(
+      screen.getByText(/Não foi possível ler\. Segure firme/),
+    ).toBeTruthy();
   });
 
   it('takes another photo by itself when the first shows text but no price', async () => {
