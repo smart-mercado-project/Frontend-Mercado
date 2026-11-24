@@ -11,6 +11,13 @@ const lines = (...rows: [string, number][]): LabelLine[] =>
     box: { left: 10, top: index * 60, width: 300, height },
   }));
 
+const box = (top: number, height: number) => ({
+  left: 10,
+  top,
+  width: 300,
+  height,
+});
+
 describe('normalizeLabelText', () => {
   it('fixes letters OCR reads for digits inside numbers', () => {
     expect(normalizeLabelText('R$ 1O,9O')).toBe('R$ 10,90');
@@ -57,8 +64,71 @@ describe('parseLabelLocally', () => {
       prices: [{ amount: '13.90', type: 'REGULAR', selected: true }],
       unitPrice: { amount: '27.80', unit: 'KG' },
     });
-    expect(reading.product).toBeUndefined();
+    expect(reading.product).toEqual({
+      name: 'Cafe Pilao Trad',
+      packageContent: { quantity: '500', unit: 'G' },
+    });
     expect(reading.gtin).toBeUndefined();
+  });
+
+  it('reads the name and the contents from the line above the price', () => {
+    const reading = parseLabelLocally('SHELF_LABEL', [
+      { text: 'ÁGUA MINERAL SEM GÁS 500ML', box: box(203, 66) },
+      { text: 'R$1,39', box: box(295, 92) },
+      { text: 'R$ 2,78 por LITRO', box: box(397, 45) },
+      { text: 'UNID', box: box(346, 19) },
+      { text: '07896371000038', box: box(358, 20) },
+    ]);
+
+    expect(reading.product).toEqual({
+      name: 'Água Mineral sem Gás',
+      packageContent: { quantity: '500', unit: 'ML' },
+    });
+  });
+
+  it('keeps label words, dates and codes out of the name', () => {
+    const reading = parseLabelLocally(
+      'SHELF_LABEL',
+      lines(
+        ['ARROZ TIPO1 CAMIL 5KG FD6', 18],
+        ['30/09/2015', 12],
+        ['Varejo', 14],
+        ['RS 12,49', 44],
+        ['Atacado', 14],
+        ['RS 9.99', 30],
+        ['17896006711251', 12],
+      ),
+    );
+
+    expect(reading.product).toEqual({
+      name: 'Arroz Tipo1 Camil FD6',
+      packageContent: { quantity: '5', unit: 'KG' },
+    });
+  });
+
+  it('joins a name printed over two lines of the same size', () => {
+    const reading = parseLabelLocally(
+      'SHELF_LABEL',
+      lines(
+        ['BISCOITO AMANTEIGADO', 18],
+        ['TRIPLO 2X100G', 17],
+        ['R$ 4,79', 44],
+      ),
+    );
+
+    expect(reading.product).toEqual({
+      name: 'Biscoito Amanteigado Triplo',
+      packageContent: { quantity: '200', unit: 'G' },
+    });
+  });
+
+  it('reads no name from a label with only prices', () => {
+    const reading = parseLabelLocally(
+      'SHELF_LABEL',
+      lines(['Varejo', 14], ['R$ 13,90', 44], ['CLUBE R$ 12,49', 18]),
+    );
+
+    expect(reading.product).toBeUndefined();
   });
 
   it('ignores a barcode and reads a price written without R$', () => {

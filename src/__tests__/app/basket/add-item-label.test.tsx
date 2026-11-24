@@ -796,6 +796,31 @@ describe('AddCartItemScreen showing a label read first on any photo', () => {
     expect(screen.getByText('Preço corrigido.')).toBeTruthy();
   });
 
+  it('shows the name read on the device before the answer, which then replaces it', async () => {
+    mockPrepare.mockResolvedValue({
+      lines: [
+        {
+          text: 'BISC AMANTEIGADO TRIPLO 200G',
+          box: { left: 0, top: 0, width: 300, height: 18 },
+        },
+        { text: 'R$ 13,90', box: { left: 0, top: 30, width: 100, height: 40 } },
+      ],
+    });
+    const confirm = await photographWaiting();
+
+    expect(
+      (await screen.findByLabelText('Nome do produto *')).props.value,
+    ).toBe('Bisc Amanteigado Triplo');
+
+    await confirm(biscuit);
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Nome do produto *').props.value).toBe(
+        'Biscoito Amanteigado Triplo',
+      ),
+    );
+  });
+
   it('fills the name the answer read into a form the shopper left untouched', async () => {
     const confirm = await photographWaiting();
 
