@@ -138,6 +138,42 @@ describe('CartItemForm', () => {
     });
   });
 
+  it('does not preview or submit a price the API would round to another value', async () => {
+    const { onSubmit } = await fromCatalog();
+
+    await typePrice('1,005');
+
+    expect(screen.getByText('Total do item')).toBeTruthy();
+    expect(screen.getByText('--')).toBeTruthy();
+
+    await submit();
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('O preço deve ter no máximo 2 casas decimais.'),
+    ).toBeTruthy();
+  });
+
+  it('does not preview or submit a weighed quantity beyond API precision', async () => {
+    const { onSubmit } = await fromCatalog({
+      draft: { ...draftFromSku(cafe), unit: 'KG' },
+    });
+
+    await typePrice('1,00');
+    await fireEvent.changeText(
+      screen.getByLabelText('Quantidade *'),
+      '1,0000005',
+    );
+
+    expect(screen.getByText('--')).toBeTruthy();
+    await submit();
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('A quantidade deve ter no máximo 6 casas decimais.'),
+    ).toBeTruthy();
+  });
+
   describe('moving through the form', () => {
     it('goes from the name to the brand on next', async () => {
       await renderForm();

@@ -21,7 +21,11 @@ import {
   typography,
 } from '@/theme/tokens';
 import { toPriceField } from '@/utils/format/money';
-import { formatCurrencyBRL, parseDecimalInput } from '@/utils/format/number';
+import {
+  exceedsDecimalScale,
+  formatCurrencyBRL,
+  parseDecimalInput,
+} from '@/utils/format/number';
 import { describePackage } from '@/utils/format/measurement';
 import { getUnitPrice } from '@/utils/pricing/unitPrice';
 import type { Quantity } from '@/services/domains/catalog';
@@ -149,8 +153,17 @@ export function QuickAddCard({
   const parsedPrice = parseDecimalInput(price);
   const parsedWeight = parseDecimalInput(weight);
   const amount = byWeight ? parsedWeight : quantity;
+  const invalidPrice = price.includes('-') || exceedsDecimalScale(price, 2);
+  const invalidWeight =
+    byWeight &&
+    (weight.includes('-') || exceedsDecimalScale(weight, 6));
   const lineTotal =
-    parsedPrice === null || amount === null ? null : parsedPrice * amount;
+    parsedPrice === null ||
+    amount === null ||
+    invalidPrice ||
+    invalidWeight
+      ? null
+      : parsedPrice * amount;
   const values = () => ({
     priceAmount: price,
     quantity: byWeight ? weight : String(quantity),
@@ -158,7 +171,7 @@ export function QuickAddCard({
   const pack = describePackage(product.packageContent, units);
 
   const unitPrice =
-    parsedPrice === null || !product.packageContent
+    parsedPrice === null || invalidPrice || !product.packageContent
       ? null
       : getUnitPrice(
           parsedPrice,

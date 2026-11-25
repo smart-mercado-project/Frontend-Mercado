@@ -119,6 +119,7 @@ import {
 } from '@/utils/compare/ranking';
 import { describePackage } from '@/utils/format/measurement';
 import {
+  exceedsDecimalScale,
   formatStoredDecimal,
   parseDecimalInput,
   toDecimalString,
@@ -1604,11 +1605,41 @@ export default function AddCartItemScreen() {
   }) => {
     if (!pending) return;
 
+    if (values.priceAmount.includes('-')) {
+      setQuickAddError('O preço deve ficar entre R$ 0,01 e R$ 99.999,00.');
+
+      return;
+    }
+
+    if (exceedsDecimalScale(values.priceAmount, MONEY_SCALE)) {
+      setQuickAddError('O preço deve ter no máximo 2 casas decimais.');
+
+      return;
+    }
+
+    if (values.quantity.includes('-')) {
+      setQuickAddError('A quantidade deve ser maior que zero.');
+
+      return;
+    }
+
+    if (exceedsDecimalScale(values.quantity, QUANTITY_SCALE)) {
+      setQuickAddError('A quantidade deve ter no máximo 6 casas decimais.');
+
+      return;
+    }
+
     const price = parseDecimalInput(values.priceAmount);
     const amount = parseDecimalInput(values.quantity);
 
     if (price === null || price <= 0) {
       setQuickAddError(captureCopy.card.priceRequired);
+
+      return;
+    }
+
+    if (amount === null || amount <= 0) {
+      setQuickAddError('Informe uma quantidade válida.');
 
       return;
     }
@@ -1631,7 +1662,7 @@ export default function AddCartItemScreen() {
     try {
       const updated = await addCartItem(await ensureSession(), {
         ...line,
-        quantity: toDecimalString(amount ?? 1, QUANTITY_SCALE),
+        quantity: toDecimalString(amount, QUANTITY_SCALE),
         priceAmount: toDecimalString(price, MONEY_SCALE),
         priceUnit: line.unit,
         entryMethod: entryMethodFor(entryPath),

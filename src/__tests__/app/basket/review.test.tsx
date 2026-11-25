@@ -14,6 +14,10 @@ import type {
   PurchaseResponse,
   ShoppingSession,
 } from '@/services/domains/shopping';
+import {
+  getSessionChangeCounts,
+  listUnsyncedChanges,
+} from '@/services/offline/shoppingRepository';
 import { api } from '@/services/http/api';
 
 const mockBack = jest.fn();
@@ -43,6 +47,21 @@ jest.mock('@/services/http/api', () => ({
   api: { get: jest.fn(), post: jest.fn() },
 }));
 
+jest.mock('@/hooks/useOfflineStatus', () => ({
+  useOfflineStatus: jest.fn(),
+}));
+
+jest.mock('@/services/offline/shoppingRepository', () => ({
+  ...jest.requireActual('@/services/offline/shoppingRepository'),
+  getSessionChangeCounts: jest.fn().mockResolvedValue({
+    pending: 0,
+    notSynced: 0,
+  }),
+  listUnsyncedChanges: jest.fn().mockResolvedValue([]),
+  retryUnsynced: jest.fn().mockResolvedValue(undefined),
+  discardChange: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock('@/services/domains/referenceData', () => ({
   ...jest.requireActual('@/services/domains/referenceData'),
   listMeasurementUnits: jest.fn(),
@@ -50,6 +69,8 @@ jest.mock('@/services/domains/referenceData', () => ({
 
 const mockApi = jest.mocked(api);
 const mockUnits = jest.mocked(listMeasurementUnits);
+const mockGetSessionChangeCounts = jest.mocked(getSessionChangeCounts);
+const mockListUnsyncedChanges = jest.mocked(listUnsyncedChanges);
 
 const session = (
   overrides: Partial<ShoppingSession> = {},
@@ -132,6 +153,11 @@ const finishButton = () => screen.getByLabelText('Finalizar compra');
 describe('ReviewScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetSessionChangeCounts.mockResolvedValue({
+      pending: 0,
+      notSynced: 0,
+    });
+    mockListUnsyncedChanges.mockResolvedValue([]);
     mockCanGoBack.mockReturnValue(true);
     mockUnits.mockResolvedValue([
       { code: 'PACKAGE', symbol: 'pct', dimension: 'PACKAGE_COUNT' },
@@ -161,6 +187,51 @@ describe('ReviewScreen', () => {
 
     expect(await screen.findByText('Seu carrinho está vazio')).toBeTruthy();
     expect(screen.queryByLabelText('Finalizar compra')).toBeNull();
+  });
+
+  it('blocks finishing while session changes are still pending', async () => {
+    mockGetSessionChangeCounts.mockResolvedValue({
+      pending: 1,
+      notSynced: 0,
+    });
+    await renderReview();
+
+    await screen.findByText('Arroz agulhinha');
+
+    expect(
+      screen.getByText(
+        'Aguarde o envio das alterações para finalizar a compra.',
+      ),
+    ).toBeTruthy();
+    expect(finishButton().props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    expect(mockApi.post).not.toHaveBeenCalled();
+  });
+
+  it('blocks finishing and opens resolution for refused session changes', async () => {
+    mockGetSessionChangeCounts.mockResolvedValue({
+      pending: 0,
+      notSynced: 1,
+    });
+    mockListUnsyncedChanges.mockResolvedValue([
+      { opId: 'op-1', description: 'Alterar Arroz' },
+    ]);
+    await renderReview();
+
+    await screen.findByText('Arroz agulhinha');
+
+    expect(finishButton().props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    await fireEvent.press(
+      screen.getByText('Revisar alterações não aceitas'),
+    );
+
+    expect(await screen.findByText('Alterações não aceitas')).toBeTruthy();
+    expect(screen.getByText('Alterar Arroz')).toBeTruthy();
+    expect(mockListUnsyncedChanges).toHaveBeenCalledWith('session-1');
+    expect(mockApi.post).not.toHaveBeenCalled();
   });
 
   it('does not offer to finish when there is no active purchase', async () => {

@@ -150,6 +150,22 @@ describe('cartItemSchema', () => {
         '99999.00',
       );
     });
+
+    it('rejects a negative amount instead of reading it as positive', () => {
+      expect(
+        messagesFor(parse({ priceAmount: '-13,90' }), 'priceAmount'),
+      ).toEqual(['O preço deve ficar entre R$ 0,01 e R$ 99.999,00.']);
+    });
+
+    it('rejects prices with more than two meaningful decimal places', () => {
+      expect(
+        messagesFor(parse({ priceAmount: '1,005' }), 'priceAmount'),
+      ).toEqual(['O preço deve ter no máximo 2 casas decimais.']);
+    });
+
+    it('allows extra trailing zeroes without changing the amount', () => {
+      expect(parse({ priceAmount: '13,9000' }).data?.priceAmount).toBe('13.90');
+    });
   });
 
   describe('quantity', () => {
@@ -162,6 +178,27 @@ describe('cartItemSchema', () => {
         'A quantidade deve ficar entre 0,001 e 9.999.',
       ]);
     });
+
+    it('rejects a negative quantity instead of reading it as positive', () => {
+      expect(messagesFor(parse({ quantity: '-0,5' }), 'quantity')).toEqual([
+        'A quantidade deve ficar entre 0,001 e 9.999.',
+      ]);
+    });
+
+    it('rejects quantities with more than six meaningful decimal places', () => {
+      expect(
+        messagesFor(parse({ quantity: '1,0000005' }), 'quantity'),
+      ).toEqual(['A quantidade deve ter no máximo 6 casas decimais.']);
+    });
+  });
+
+  it('rejects package contents beyond the API quantity scale', () => {
+    expect(
+      messagesFor(
+        parse({ packageQuantity: '500,0000005' }),
+        'packageQuantity',
+      ),
+    ).toEqual(['O conteúdo deve ter no máximo 6 casas decimais.']);
   });
 
   it.each([[''], ['A']])('rejects the name %p', (name) => {

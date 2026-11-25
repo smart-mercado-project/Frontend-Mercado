@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
-import { parseDecimalInput, toDecimalString } from '@/utils/format/number';
+import {
+  exceedsDecimalScale,
+  parseDecimalInput,
+  toDecimalString,
+} from '@/utils/format/number';
 
 /** Money is a 14,2 column in the API, so the ceiling carries two decimals. */
 const MONEY_SCALE = 2;
@@ -14,6 +18,24 @@ export const budgetSchema = z.object({
   budgetAmount: z.string().transform((text, ctx) => {
     if (!text.trim()) {
       ctx.addIssue({ code: 'custom', message: 'Informe o valor do teto.' });
+
+      return z.NEVER;
+    }
+
+    if (text.includes('-')) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'O teto deve ficar entre R$ 1,00 e R$ 999.999,00.',
+      });
+
+      return z.NEVER;
+    }
+
+    if (exceedsDecimalScale(text, MONEY_SCALE)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'O teto deve ter no máximo 2 casas decimais.',
+      });
 
       return z.NEVER;
     }

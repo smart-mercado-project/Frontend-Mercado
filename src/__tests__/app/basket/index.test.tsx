@@ -15,6 +15,10 @@ import {
   updateChecklistStatus,
   type ShoppingSession,
 } from '@/services/domains/shopping';
+import {
+  getSessionChangeCounts,
+  listUnsyncedChanges,
+} from '@/services/offline/shoppingRepository';
 
 const mockPush = jest.fn();
 
@@ -48,6 +52,17 @@ jest.mock('@/services/domains/shopping', () => ({
   updateChecklistStatus: jest.fn(),
 }));
 
+jest.mock('@/services/offline/shoppingRepository', () => ({
+  ...jest.requireActual('@/services/offline/shoppingRepository'),
+  getSessionChangeCounts: jest.fn().mockResolvedValue({
+    pending: 0,
+    notSynced: 0,
+  }),
+  listUnsyncedChanges: jest.fn().mockResolvedValue([]),
+  retryUnsynced: jest.fn().mockResolvedValue(undefined),
+  discardChange: jest.fn().mockResolvedValue(undefined),
+}));
+
 // The queue is off in these tests; each case below sets what the offline
 // runtime would report.
 let mockOfflineView: {
@@ -62,6 +77,8 @@ jest.mock('@/hooks/useOfflineStatus', () => ({
 const mockListMeasurementUnits = jest.mocked(listMeasurementUnits);
 const mockGetActiveSession = jest.mocked(getActiveSession);
 const mockUpdateChecklistStatus = jest.mocked(updateChecklistStatus);
+const mockGetSessionChangeCounts = jest.mocked(getSessionChangeCounts);
+const mockListUnsyncedChanges = jest.mocked(listUnsyncedChanges);
 
 const session = {
   id: 'session-1',
@@ -86,6 +103,11 @@ const session = {
 describe('BasketScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetSessionChangeCounts.mockResolvedValue({
+      pending: 0,
+      notSynced: 0,
+    });
+    mockListUnsyncedChanges.mockResolvedValue([]);
     mockListMeasurementUnits.mockResolvedValue([
       { code: 'G', symbol: 'g', dimension: 'MASS' },
       { code: 'PACKAGE', symbol: 'pacote', dimension: 'PACKAGE_COUNT' },
@@ -172,6 +194,10 @@ describe('BasketScreen', () => {
 
     it('waits for queued changes to arrive before finishing', async () => {
       mockGetActiveSession.mockResolvedValue(session);
+      mockGetSessionChangeCounts.mockResolvedValue({
+        pending: 1,
+        notSynced: 0,
+      });
       mockOfflineView = {
         status: {
           connectivity: 'online',
@@ -196,6 +222,36 @@ describe('BasketScreen', () => {
       await fireEvent.press(screen.getByLabelText('Finalizar compra'));
 
       expect(mockPush).not.toHaveBeenCalledWith('/basket/review');
+    });
+
+    it('blocks finishing and opens resolution for refused session changes', async () => {
+      mockGetActiveSession.mockResolvedValue(session);
+      mockGetSessionChangeCounts.mockResolvedValue({
+        pending: 0,
+        notSynced: 1,
+      });
+      mockListUnsyncedChanges.mockResolvedValue([
+        { opId: 'op-1', description: 'Adicionar Leite' },
+      ]);
+
+      await render(<BasketScreen />);
+
+      expect(
+        await screen.findByText(
+          'Revise as alterações não aceitas para finalizar a compra.',
+        ),
+      ).toBeTruthy();
+      expect(
+        screen.getByLabelText('Finalizar compra').props.accessibilityState,
+      ).toMatchObject({ disabled: true });
+
+      await fireEvent.press(
+        screen.getByText('Revisar alterações não aceitas'),
+      );
+
+      expect(await screen.findByText('Alterações não aceitas')).toBeTruthy();
+      expect(screen.getByText('Adicionar Leite')).toBeTruthy();
+      expect(mockListUnsyncedChanges).toHaveBeenCalledWith('session-1');
     });
   });
 
