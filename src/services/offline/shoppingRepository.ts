@@ -179,9 +179,7 @@ export async function getSessionChangeCounts(
 ): Promise<SessionChangeCounts> {
   if (!isOfflineQueueEnabled()) return { pending: 0, notSynced: 0 };
 
-  const operations = await (
-    await getOfflineRuntime()
-  ).pendingOperations();
+  const operations = await (await getOfflineRuntime()).pendingOperations();
   const sessionOperations = operations.filter(
     (operation) =>
       (operation.payload as { sessionId?: unknown }).sessionId === sessionId,
@@ -274,8 +272,7 @@ export async function retryUnsynced(sessionId?: string): Promise<void> {
   const refused = (await runtime.pendingOperations()).filter(
     (operation) =>
       operation.state === 'NOT_SYNCED' &&
-      (sessionId === undefined ||
-        targetsOf(operation).sessionId === sessionId),
+      (sessionId === undefined || targetsOf(operation).sessionId === sessionId),
   );
 
   for (const operation of refused) {

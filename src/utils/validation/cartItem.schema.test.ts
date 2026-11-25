@@ -186,18 +186,15 @@ describe('cartItemSchema', () => {
     });
 
     it('rejects quantities with more than six meaningful decimal places', () => {
-      expect(
-        messagesFor(parse({ quantity: '1,0000005' }), 'quantity'),
-      ).toEqual(['A quantidade deve ter no máximo 6 casas decimais.']);
+      expect(messagesFor(parse({ quantity: '1,0000005' }), 'quantity')).toEqual(
+        ['A quantidade deve ter no máximo 6 casas decimais.'],
+      );
     });
   });
 
   it('rejects package contents beyond the API quantity scale', () => {
     expect(
-      messagesFor(
-        parse({ packageQuantity: '500,0000005' }),
-        'packageQuantity',
-      ),
+      messagesFor(parse({ packageQuantity: '500,0000005' }), 'packageQuantity'),
     ).toEqual(['O conteúdo deve ter no máximo 6 casas decimais.']);
   });
 

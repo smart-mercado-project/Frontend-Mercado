@@ -70,7 +70,9 @@ describe('BudgetSheet', () => {
     await save();
 
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByText('O teto deve ter no máximo 2 casas decimais.')).toBeTruthy();
+    expect(
+      screen.getByText('O teto deve ter no máximo 2 casas decimais.'),
+    ).toBeTruthy();
   });
 
   it('clears the ceiling, which only an existing one can do', async () => {

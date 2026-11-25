@@ -224,9 +224,7 @@ describe('ReviewScreen', () => {
     expect(finishButton().props.accessibilityState).toMatchObject({
       disabled: true,
     });
-    await fireEvent.press(
-      screen.getByText('Revisar alterações não aceitas'),
-    );
+    await fireEvent.press(screen.getByText('Revisar alterações não aceitas'));
 
     expect(await screen.findByText('Alterações não aceitas')).toBeTruthy();
     expect(screen.getByText('Alterar Arroz')).toBeTruthy();

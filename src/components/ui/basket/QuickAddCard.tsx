@@ -155,13 +155,9 @@ export function QuickAddCard({
   const amount = byWeight ? parsedWeight : quantity;
   const invalidPrice = price.includes('-') || exceedsDecimalScale(price, 2);
   const invalidWeight =
-    byWeight &&
-    (weight.includes('-') || exceedsDecimalScale(weight, 6));
+    byWeight && (weight.includes('-') || exceedsDecimalScale(weight, 6));
   const lineTotal =
-    parsedPrice === null ||
-    amount === null ||
-    invalidPrice ||
-    invalidWeight
+    parsedPrice === null || amount === null || invalidPrice || invalidWeight
       ? null
       : parsedPrice * amount;
   const values = () => ({
