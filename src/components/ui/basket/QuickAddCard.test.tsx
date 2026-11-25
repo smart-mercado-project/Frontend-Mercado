@@ -110,6 +110,16 @@ describe('QuickAddCard', () => {
     expect(screen.getByText(/27,80$/)).toBeTruthy();
   });
 
+  it('does not show a rounded preview for a price with excess precision', async () => {
+    await renderCard();
+
+    await fireEvent.changeText(price(), '1,005');
+
+    expect(screen.getByText(/Total do item/)).toBeTruthy();
+    expect(screen.getByText('--')).toBeTruthy();
+    expect(screen.queryByText(/por kg/)).toBeNull();
+  });
+
   it('never steps the quantity below one', async () => {
     await renderCard();
 

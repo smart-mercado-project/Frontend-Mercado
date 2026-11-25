@@ -25,6 +25,7 @@ import {
   typography,
 } from '@/theme/tokens';
 import {
+  exceedsDecimalScale,
   formatCurrencyBRL,
   formatStoredDecimal,
   parseDecimalInput,
@@ -204,9 +205,20 @@ export function CartItemForm({
   const price = parseDecimalInput(priceText);
   const packageQuantity = parseDecimalInput(packageQuantityText);
   const quantity = parseDecimalInput(quantityText);
+  const invalidPrice =
+    priceText.includes('-') || exceedsDecimalScale(priceText, 2);
+  const invalidPackageQuantity =
+    packageQuantityText.includes('-') ||
+    exceedsDecimalScale(packageQuantityText, 6);
+  const invalidQuantity =
+    quantityText.includes('-') || exceedsDecimalScale(quantityText, 6);
 
   const unitPrice =
-    price === null || packageQuantity === null || !packageUnit
+    price === null ||
+    packageQuantity === null ||
+    !packageUnit ||
+    invalidPrice ||
+    invalidPackageQuantity
       ? null
       : getUnitPrice(price, packageQuantity, packageUnit);
 
@@ -214,15 +226,20 @@ export function CartItemForm({
    * Names the one thing still blocking the comparison. A content that does
    * not compare (a count) has nothing to ask for, so it shows no figure.
    */
-  const missingForComparison =
-    price === null
-      ? 'Informe o preço'
-      : packageQuantity === null || !packageUnit
-        ? 'Informe o conteúdo'
-        : '--';
+  const missingForComparison = invalidPrice
+    ? 'Preço inválido'
+    : invalidPackageQuantity
+      ? 'Conteúdo inválido'
+      : price === null
+        ? 'Informe o preço'
+        : packageQuantity === null || !packageUnit
+          ? 'Informe o conteúdo'
+          : '--';
 
   const lineTotal =
-    price === null || quantity === null ? null : price * quantity;
+    price === null || quantity === null || invalidPrice || invalidQuantity
+      ? null
+      : price * quantity;
 
   /**
    * What the button still waits for, said on the button itself: a blocked

@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EntryHeader, PurchaseTotalCard } from '@/components/ui/basket';
+import { UnsyncedChangesSheet } from '@/components/ui/basket/UnsyncedChangesSheet';
 import { Button } from '@/components/ui/shared';
 import {
   homeActiveSessionKey,
@@ -40,10 +41,17 @@ import { goBack } from '@/utils/navigation/goBack';
 import { checklistProgress, leftOut } from '@/utils/shopping/checklist';
 import {
   completeSession,
+  discardChange,
+  getSessionChangeCounts,
   getActiveSession,
+  listUnsyncedChanges,
   listMeasurementUnits,
   PendingChangesError,
+  retryUnsynced,
+  type SessionChangeCounts,
+  type UnsyncedChange,
 } from '@/services/offline/shoppingRepository';
+import { useOfflineStatus } from '@/hooks/useOfflineStatus';
 
 const CONFLICT_MESSAGES: Record<
   Exclude<CompleteSessionConflict, 'SHOPPING_SESSION_NOT_ACTIVE'>,
@@ -156,6 +164,12 @@ export default function ReviewScreen() {
   const [loadError, setLoadError] = useState<string>();
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string>();
+  const [sessionChanges, setSessionChanges] = useState<SessionChangeCounts>({
+    pending: 0,
+    notSynced: 0,
+  });
+  const [unsynced, setUnsynced] = useState<UnsyncedChange[] | null>(null);
+  const [resolving, setResolving] = useState(false);
   const isFinishing = useRef(false);
 
   /** `isActive` lets a load the screen has since left drop its answer. */
@@ -168,11 +182,15 @@ export default function ReviewScreen() {
         listMeasurementUnits(),
         getActiveSession(),
       ]);
+      const changes = loadedSession
+        ? await getSessionChangeCounts(loadedSession.id)
+        : { pending: 0, notSynced: 0 };
 
       if (!isActive()) return;
 
       setUnits(loadedUnits);
       setSession(loadedSession);
+      setSessionChanges(changes);
     } catch (error) {
       if (!isActive()) return;
 
@@ -198,6 +216,80 @@ export default function ReviewScreen() {
     }, [load]),
   );
 
+  const refreshSessionChanges = useCallback(async () => {
+    if (!session) return;
+
+    try {
+      setSessionChanges(await getSessionChangeCounts(session.id));
+    } catch (error) {
+      setFinishError(
+        describeRequestError(error, {
+          fallback: 'Não foi possível verificar as alterações da compra.',
+        }),
+      );
+    }
+  }, [session]);
+
+  useOfflineStatus(() => {
+    void refreshSessionChanges();
+  });
+
+  const reviewUnsynced = async () => {
+    if (!session) return;
+
+    try {
+      setUnsynced(await listUnsyncedChanges(session.id));
+    } catch (error) {
+      setFinishError(
+        describeRequestError(error, {
+          fallback: 'Não foi possível carregar as alterações não aceitas.',
+        }),
+      );
+    }
+  };
+
+  const retry = async () => {
+    if (!session) return;
+
+    setResolving(true);
+
+    try {
+      await retryUnsynced(session.id);
+      setUnsynced(null);
+    } catch (error) {
+      setFinishError(
+        describeRequestError(error, {
+          fallback: 'Não foi possível reenviar as alterações.',
+        }),
+      );
+    } finally {
+      setResolving(false);
+      await refreshSessionChanges();
+    }
+  };
+
+  const discard = async (change: UnsyncedChange) => {
+    setResolving(true);
+
+    try {
+      await discardChange(change.opId);
+      if (session) {
+        const remaining = await listUnsyncedChanges(session.id);
+
+        setUnsynced(remaining.length > 0 ? remaining : null);
+      }
+    } catch (error) {
+      setFinishError(
+        describeRequestError(error, {
+          fallback: 'Não foi possível descartar a alteração.',
+        }),
+      );
+    } finally {
+      setResolving(false);
+      await refreshSessionChanges();
+    }
+  };
+
   const finish = async () => {
     if (!session || isFinishing.current) return;
 
@@ -206,6 +298,27 @@ export default function ReviewScreen() {
     setFinishError(undefined);
 
     try {
+      const changes = await getSessionChangeCounts(session.id);
+
+      setSessionChanges(changes);
+
+      if (changes.pending > 0) {
+        setFinishError(
+          'Aguarde o envio das alterações para finalizar a compra.',
+        );
+
+        return;
+      }
+
+      if (changes.notSynced > 0) {
+        setFinishError(
+          'Revise as alterações não aceitas para finalizar a compra.',
+        );
+        setUnsynced(await listUnsyncedChanges(session.id));
+
+        return;
+      }
+
       const purchase = await completeSession(session.id);
 
       // The trip is over: the home screen must not offer to resume it, and
@@ -235,8 +348,9 @@ export default function ReviewScreen() {
       // The receipt would leave out changes still on their way to the server.
       if (error instanceof PendingChangesError) {
         setFinishError(
-          'Ainda há alterações sendo enviadas. Aguarde um momento e tente de novo.',
+          'Há alterações da compra que ainda não foram resolvidas. Revise ou aguarde a sincronização.',
         );
+        await refreshSessionChanges();
         return;
       }
 
@@ -332,8 +446,27 @@ export default function ReviewScreen() {
               </Text>
             ) : null}
 
+            {sessionChanges.pending > 0 ? (
+              <Text style={styles.pendingChanges}>
+                Aguarde o envio das alterações para finalizar a compra.
+              </Text>
+            ) : null}
+
+            {sessionChanges.notSynced > 0 ? (
+              <Button
+                onPress={() => void reviewUnsynced()}
+                title="Revisar alterações não aceitas"
+                variant="secondary"
+              />
+            ) : null}
+
             <Button
               fullWidth
+              disabled={
+                finishing ||
+                sessionChanges.pending > 0 ||
+                sessionChanges.notSynced > 0
+              }
               loading={finishing}
               onPress={() => void finish()}
               size="large"
@@ -366,6 +499,15 @@ export default function ReviewScreen() {
           </Pressable>
         )}
       </ScrollView>
+
+      <UnsyncedChangesSheet
+        busy={resolving}
+        changes={unsynced ?? []}
+        onClose={() => setUnsynced(null)}
+        onDiscard={(change) => void discard(change)}
+        onRetry={() => void retry()}
+        visible={unsynced !== null}
+      />
     </SafeAreaView>
   );
 }
@@ -488,6 +630,12 @@ const styles = StyleSheet.create({
   },
   error: {
     color: colors.status.danger,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.caption,
+    textAlign: 'center',
+  },
+  pendingChanges: {
+    color: colors.text.label,
     fontFamily: typography.family.body,
     fontSize: typography.size.caption,
     textAlign: 'center',

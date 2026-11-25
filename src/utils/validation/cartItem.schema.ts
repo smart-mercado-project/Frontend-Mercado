@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
-import { parseDecimalInput, toDecimalString } from '@/utils/format/number';
+import {
+  exceedsDecimalScale,
+  parseDecimalInput,
+  toDecimalString,
+} from '@/utils/format/number';
 
 /** Column scales the API carries: money is 14,2 and quantity is 18,6. */
 const MONEY_SCALE = 2;
@@ -10,6 +14,7 @@ type DecimalFieldOptions = {
   requiredError: string;
   invalidError: string;
   rangeError: string;
+  precisionError: string;
   min: number;
   max: number;
   scale: number;
@@ -23,6 +28,7 @@ function decimalField({
   requiredError,
   invalidError,
   rangeError,
+  precisionError,
   min,
   max,
   scale,
@@ -30,6 +36,18 @@ function decimalField({
   return z.string().transform((text, ctx) => {
     if (!text.trim()) {
       ctx.addIssue({ code: 'custom', message: requiredError });
+
+      return z.NEVER;
+    }
+
+    if (text.includes('-')) {
+      ctx.addIssue({ code: 'custom', message: rangeError });
+
+      return z.NEVER;
+    }
+
+    if (exceedsDecimalScale(text, scale)) {
+      ctx.addIssue({ code: 'custom', message: precisionError });
 
       return z.NEVER;
     }
@@ -139,6 +157,24 @@ export const cartItemSchema = z
     packageQuantity: z.string().transform((text, ctx) => {
       if (!text.trim()) return undefined;
 
+      if (text.includes('-')) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'O conteúdo deve ser maior que zero.',
+        });
+
+        return z.NEVER;
+      }
+
+      if (exceedsDecimalScale(text, QUANTITY_SCALE)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'O conteúdo deve ter no máximo 6 casas decimais.',
+        });
+
+        return z.NEVER;
+      }
+
       const value = parseDecimalInput(text);
 
       if (value === null) {
@@ -166,6 +202,7 @@ export const cartItemSchema = z
       requiredError: 'Informe a quantidade.',
       invalidError: 'Informe uma quantidade válida.',
       rangeError: 'A quantidade deve ficar entre 0,001 e 9.999.',
+      precisionError: 'A quantidade deve ter no máximo 6 casas decimais.',
       min: 0.001,
       max: 9999,
       scale: QUANTITY_SCALE,
@@ -175,6 +212,7 @@ export const cartItemSchema = z
       requiredError: 'Informe o preço da prateleira.',
       invalidError: 'Informe um preço válido.',
       rangeError: 'O preço deve ficar entre R$ 0,01 e R$ 99.999,00.',
+      precisionError: 'O preço deve ter no máximo 2 casas decimais.',
       min: 0.01,
       max: 99999,
       scale: MONEY_SCALE,
