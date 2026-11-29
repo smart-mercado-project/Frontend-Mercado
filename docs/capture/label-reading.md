@@ -162,14 +162,14 @@ Only what helps a decision or fixes a problem is said, in the words of
 `src/constants/captureCopy.ts`. Nothing confirms what the screen already shows, and words of the
 system ("catálogo", "cadastro") stay out.
 
-| Reading                                                              | Shown                                                                                     |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `HIGH`                                                               | The price filled in, nothing else                                                         |
-| `MEDIUM`                                                             | The price filled in, "Confira o preço."                                                   |
-| `LOW`                                                                | The prices as chips, none chosen, "Qual destes é o preço?"                                |
-| Read on the device                                                   | Like `MEDIUM`, "Sem internet: confira o preço."                                           |
-| `PRODUCT_MISMATCH`                                                   | "Esta etiqueta parece ser de outro produto. Usar mesmo assim?"; adding waits for that tap |
-| `PRICE_INCONSISTENT`, `MULTIBUY_NOT_APPLIED`, `MEMBER_PRICE_PRESENT` | One sentence each                                                                         |
+| Reading                                                              | Shown                                                                                                                                                                                    |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HIGH`                                                               | The price filled in, nothing else                                                                                                                                                        |
+| `MEDIUM`                                                             | The price filled in, "Confira o preço."                                                                                                                                                  |
+| `LOW`                                                                | The prices as chips, none chosen, "Qual destes é o preço?"                                                                                                                               |
+| Read on the device                                                   | Like `MEDIUM`, with why: "A leitura demorou: confira o preço." (no answer in 8 s), "Sem internet: confira o preço." (no connection) or "A leitura falhou: confira o preço." (404 or 5xx) |
+| `PRODUCT_MISMATCH`                                                   | "Esta etiqueta parece ser de outro produto. Usar mesmo assim?"; adding waits for that tap                                                                                                |
+| `PRICE_INCONSISTENT`, `MULTIBUY_NOT_APPLIED`, `MEMBER_PRICE_PRESENT` | One sentence each                                                                                                                                                                        |
 
 ## How a line records its origin
 

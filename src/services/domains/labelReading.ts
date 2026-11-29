@@ -82,7 +82,14 @@ export type LabelReading = {
   priceConsistency: Check;
   productMatch?: Check;
   warnings: LabelWarning[];
+  /**
+   * Set by the app on a LOCAL reading: why the API did not read it. It took
+   * too long, there was no connection, or the server failed.
+   */
+  localReason?: LocalReason;
 };
+
+export type LocalReason = 'timeout' | 'network' | 'unavailable';
 
 /**
  * The API can be asleep (the free host stops after a while idle and takes tens
@@ -114,14 +121,20 @@ export function prepareLines(lines: readonly LabelLine[]): LabelLine[] {
     .slice(0, MAX_LINES);
 }
 
-/** Network trouble, a slow or failing API, or one without the endpoint yet. */
-function canReadLocally(error: unknown): boolean {
+/**
+ * Why the device reads the label itself after this error: a slow API, no
+ * network, or a failing API or one without the endpoint yet. Null for an
+ * error the shopper must see.
+ */
+function localReasonOf(error: unknown): LocalReason | null {
   const failure = classifyRequestError(error);
 
-  if (failure.kind === 'timeout' || failure.kind === 'network') return true;
-  if (failure.kind !== 'http') return false;
+  if (failure.kind === 'timeout' || failure.kind === 'network') {
+    return failure.kind;
+  }
+  if (failure.kind !== 'http') return null;
 
-  return failure.status === 404 || failure.status >= 500;
+  return failure.status === 404 || failure.status >= 500 ? 'unavailable' : null;
 }
 
 /**
@@ -160,7 +173,11 @@ export async function readLabel(
 
     return response.data;
   } catch (error) {
-    if (canReadLocally(error)) return parseLabelLocally(localKind, lines);
+    const localReason = localReasonOf(error);
+
+    if (localReason) {
+      return { ...parseLabelLocally(localKind, lines), localReason };
+    }
 
     throw error;
   }
