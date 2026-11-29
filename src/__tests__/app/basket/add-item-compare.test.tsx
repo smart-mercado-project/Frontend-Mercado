@@ -24,6 +24,7 @@ import {
 } from '@/services/domains/shopping';
 import { comparisonStore } from '@/stores/comparisonStore';
 import { entryFromCartItem } from '@/utils/compare/entries';
+import { goBack } from '@/utils/navigation/goBack';
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({}),
@@ -141,6 +142,19 @@ const priced = (amount: string): LabelReading => ({
   priceConsistency: 'MATCHES',
   warnings: [],
 });
+
+const biscuitLine: CartItem = {
+  id: 'line-biscuit',
+  name: 'Biscoito',
+  packageContent: { quantity: '200.000000', unit: 'G' },
+  quantity: '1.000000',
+  unit: 'PACKAGE',
+  priceAmount: '4.79',
+  priceUnit: 'PACKAGE',
+  lineTotal: '4.79',
+  addedAt: '2026-11-15T10:05:00Z',
+  updatedAt: '2026-11-15T10:05:00Z',
+};
 
 const cartLine: CartItem = {
   id: 'line-1',
@@ -487,7 +501,12 @@ describe('AddCartItemScreen comparing products', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('starts comparing from the sheet after an item is added', async () => {
+  /** Adds a typed biscuit from the form; the cart answers with its line. */
+  async function addBiscuit() {
+    mockAddCartItem.mockResolvedValueOnce({
+      id: 'session-1',
+      items: [cartLine, biscuitLine],
+    } as unknown as Awaited<ReturnType<typeof addCartItem>>);
     await renderScreen();
     await fireEvent.press(screen.getByLabelText('Adicionar manualmente'));
     await fireEvent.changeText(
@@ -500,14 +519,56 @@ describe('AddCartItemScreen comparing products', () => {
     );
     await fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
     await screen.findByText('Item adicionado');
-
     // The sheet's button comes after the card's row of the same name.
     await fireEvent.press(
       screen.getAllByLabelText('Comparar produtos').at(-1)!,
     );
+  }
+
+  it('compares from the sheet starting with the item just added', async () => {
+    await addBiscuit();
 
     expect(screen.queryByText('Item adicionado')).toBeNull();
-    expect(screen.getByText('Comparando 0')).toBeTruthy();
+    expect(screen.getByText('Comparando 1')).toBeTruthy();
+    expect(screen.getByText(/^No carrinho · /)).toBeTruthy();
+    expect(rankedNames()).toEqual(['Biscoito']);
+  });
+
+  it('swaps the item just added for the one taken, staying on the screen', async () => {
+    await addBiscuit();
+    // R$ 19,90 the kilo, against the biscuit's R$ 23,95.
+    await read('1000', '19.90');
+    await waitFor(() => expect(rankedNames()[0]).toBe('Café 1 kg'));
+    await fireEvent.press(screen.getByLabelText('Levar o 1'));
+
+    await waitFor(() => expect(mockSubstitute).toHaveBeenCalledTimes(1));
+    expect(mockSubstitute).toHaveBeenCalledWith(
+      'session-1',
+      'line-biscuit',
+      expect.objectContaining({ skuId: 'sku-1kg' }),
+    );
+    expect(goBack).not.toHaveBeenCalled();
+    expect(screen.queryByText(/^Comparando/)).toBeNull();
+  });
+
+  it('compares from the form without adding the product', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Adicionar manualmente'));
+    await fireEvent.changeText(
+      await screen.findByLabelText('Nome do produto *'),
+      'Biscoito',
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText('Preço por embalagem (R$) *'),
+      '4,79',
+    );
+    await fireEvent.press(screen.getByLabelText('Comparar'));
+
+    expect(mockAddCartItem).not.toHaveBeenCalled();
+    expect(screen.getByText('Comparando 1')).toBeTruthy();
+    // Without contents it is not ranked yet; the comparison asks for them.
+    expect(screen.getByText('Biscoito')).toBeTruthy();
+    expect(screen.getByText('Toque para informar o conteúdo')).toBeTruthy();
   });
 
   it('opens and closes a card from the card itself', async () => {

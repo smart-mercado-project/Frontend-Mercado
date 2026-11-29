@@ -107,6 +107,7 @@ import { toPriceField } from '@/utils/format/money';
 import { checklistItemForSku } from '@/utils/shopping/checklist';
 import { comparisonStore, useComparison } from '@/stores/comparisonStore';
 import {
+  entryFromCartItem,
   lineForEntry,
   observationsFor,
   packageKey,
@@ -279,6 +280,8 @@ export default function AddCartItemScreen() {
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [addedLabel, setAddedLabel] = useState<string | null>(null);
+  /** The cart line the form just added, for "Comparar produtos" to start from. */
+  const addedLine = useRef<CartItem | null>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -1378,6 +1381,68 @@ export default function AddCartItemScreen() {
     }
   };
 
+  /** Empties and closes the form, once its product went somewhere. */
+  const closeForm = () => {
+    setListLink(undefined);
+    setDraft(EMPTY_DRAFT);
+    setReading(null);
+    setProduce(null);
+    setSku(null);
+    setScannedCode(null);
+    setNotice(null);
+    setManualOpen(false);
+    formRef.current?.fillIdentity(EMPTY_DRAFT);
+    clearSearch();
+  };
+
+  /**
+   * Starts comparing from the product on the form, as it stands, without
+   * adding it: whatever it lacks the comparison asks for. The camera is next,
+   * for the product to compare it with.
+   */
+  const compareFromForm = (values: CartItemDraft) => {
+    const name = values.name.trim();
+    const brand = values.brand.trim() || undefined;
+    const variant = values.variant.trim() || undefined;
+    const skuId =
+      sku &&
+      identityMatches(sku, {
+        ...values,
+        name,
+        brand,
+        variant,
+      } as CartItemValues)
+        ? sku.id
+        : undefined;
+    const weighed = values.unit === UNIT_CODES.kilogram;
+    const contents = weighed
+      ? { packageQuantity: '', packageUnit: '' }
+      : {
+          packageQuantity: values.packageQuantity,
+          packageUnit: values.packageUnit,
+        };
+    const entry: CompareEntry = {
+      id: comparisonStore.nextId(),
+      skuId,
+      barcode: skuId ? undefined : (scannedCode ?? undefined),
+      produceSlug: produce && name === produce.name ? produce.slug : undefined,
+      name,
+      brand,
+      variant,
+      price: values.priceAmount,
+      ...contents,
+      priceUnit: weighed ? UNIT_CODES.kilogram : undefined,
+      readAmount: reading?.prices.find((option) => option.selected)?.amount,
+      catalogPackage: skuId ? packageKey(contents) : undefined,
+      origin: entryPath,
+    };
+
+    comparisonStore.dispatch({ type: 'start', sessionId, entries: [entry] });
+    setHighlightId(entry.id);
+    closeForm();
+    scrollToCamera();
+  };
+
   const submitItem = async (values: CartItemValues) => {
     setBusy(true);
     setErrorMessage(undefined);
@@ -1421,17 +1486,17 @@ export default function AddCartItemScreen() {
           entryPath === 'produceCamera' ? produce?.feedback : undefined,
       });
 
+      // The new line, or the one it joined when the cart already had it.
+      const before = new Set(cartLines.map((line) => line.id));
+
+      addedLine.current =
+        updated.items.find((line) => !before.has(line.id)) ??
+        updated.items.find((line) =>
+          skuId ? line.skuId === skuId : line.name === values.name,
+        ) ??
+        null;
       keepList(updated);
-      setListLink(undefined);
-      setDraft(EMPTY_DRAFT);
-      setReading(null);
-      setProduce(null);
-      setSku(null);
-      setScannedCode(null);
-      setNotice(null);
-      setManualOpen(false);
-      formRef.current?.fillIdentity(EMPTY_DRAFT);
-      clearSearch();
+      closeForm();
       // The form is a deliberate detour, so this one asks where to go next.
       setAddedLabel(values.name);
     } catch (error) {
@@ -1606,6 +1671,34 @@ export default function AddCartItemScreen() {
     scrollToCamera();
   };
 
+  /**
+   * "Comparar produtos" after adding from the form: the line just added is
+   * the first product, and taking another one swaps it.
+   */
+  const compareAdded = () => {
+    const line = addedLine.current;
+
+    addedLine.current = null;
+    if (!line) {
+      startComparing();
+
+      return;
+    }
+
+    const entry = entryFromCartItem(line, comparisonStore.nextId());
+
+    comparisonStore.dispatch({
+      type: 'start',
+      sessionId,
+      entries: [entry],
+      replacingItemId: line.id,
+      openedFrom: 'added',
+    });
+    setHighlightId(entry.id);
+    setOpenEntry(null);
+    scrollToCamera();
+  };
+
   /** Starts comparing with nothing in yet: the next product read goes in. */
   const startComparing = () => {
     comparisonStore.dispatch({ type: 'start', sessionId, entries: [] });
@@ -1638,11 +1731,14 @@ export default function AddCartItemScreen() {
     if (!comparison) return;
 
     const replacingId = comparison.replacingItemId;
+    // Compared right after adding it here: the shopper stays on this screen.
+    const stays = comparison.openedFrom === 'added';
 
     // Keeping the line already in the cart changes nothing.
     if (replacingId && entry.inCart) {
       finishComparing();
-      goBack('/basket');
+      if (stays) scrollToCamera();
+      else goBack('/basket');
 
       return;
     }
@@ -1679,7 +1775,7 @@ export default function AddCartItemScreen() {
 
       keepList(updated);
       finishComparing();
-      if (replacing) {
+      if (replacing && !stays) {
         goBack('/basket');
       } else {
         setConfirmation(entry.name);
@@ -2024,6 +2120,7 @@ export default function AddCartItemScreen() {
               <CartItemForm
                 beforeSubmit={listField(sku?.id)}
                 draft={draft}
+                onCompare={comparing ? undefined : compareFromForm}
                 onPriceChange={setFormPrice}
                 onSubmit={(values) => void submitItem(values)}
                 ref={formRef}
@@ -2209,7 +2306,7 @@ export default function AddCartItemScreen() {
         }}
         onCompare={() => {
           setAddedLabel(null);
-          startComparing();
+          compareAdded();
         }}
         onOpenCart={() => {
           setAddedLabel(null);

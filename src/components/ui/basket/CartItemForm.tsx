@@ -11,10 +11,12 @@ import {
 } from 'react-native';
 
 import PlusIcon from '@assets/svg/basket/plus.svg';
+import ScaleIcon from '@assets/svg/basket/scale-small.svg';
 import { EntryField } from '@/components/ui/basket/EntryField';
 import { SkuSummaryCard } from '@/components/ui/basket/SkuSummaryCard';
 import { UnitPicker } from '@/components/ui/basket/UnitPicker';
 import { UnitPricePanel } from '@/components/ui/basket/UnitPricePanel';
+import { captureCopy } from '@/constants/captureCopy';
 import type { CatalogSku } from '@/services/domains/catalog';
 import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
 import {
@@ -134,6 +136,8 @@ type CartItemFormProps = {
   /** Hides the catalog card when the form edits a line already in the cart. */
   showSummary?: boolean;
   onSubmit: (values: CartItemValues) => void;
+  /** Compares the product as it stands, without adding it. */
+  onCompare?: (values: CartItemDraft) => void;
   /** Follows the price field, for a caller that shows what it matches. */
   onPriceChange?: (price: string) => void;
   /** Shown above the button, such as the list item the line is bought for. */
@@ -149,12 +153,14 @@ export function CartItemForm({
   submitLabel = 'Adicionar ao carrinho',
   showSummary = true,
   onSubmit,
+  onCompare,
   onPriceChange,
   beforeSubmit,
   ref,
 }: CartItemFormProps) {
   const {
     control,
+    getValues,
     handleSubmit,
     setFocus,
     setValue,
@@ -619,6 +625,24 @@ export function CartItemForm({
           ) : null}
         </View>
       </Pressable>
+
+      {onCompare ? (
+        <Pressable
+          accessibilityLabel={captureCopy.compare.enter}
+          accessibilityRole="button"
+          disabled={submitting}
+          onPress={() => onCompare(getValues())}
+          style={({ pressed }) => [
+            styles.compareAction,
+            pressed && styles.pressed,
+          ]}
+        >
+          <ScaleIcon />
+          <Text style={styles.compareActionLabel}>
+            {captureCopy.compare.enter}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -707,6 +731,23 @@ const styles = StyleSheet.create({
     fontWeight: typography.weight.heavy,
     padding: 0,
     textAlign: 'center',
+  },
+  compareAction: {
+    alignItems: 'center',
+    borderColor: colors.border.field,
+    borderRadius: radii.lg,
+    borderWidth: borderWidths.thin,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    justifyContent: 'center',
+    minHeight: 52,
+    paddingHorizontal: spacing.md,
+  },
+  compareActionLabel: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.bodySmall,
+    fontWeight: typography.weight.heavy,
   },
   primaryAction: {
     alignItems: 'center',
