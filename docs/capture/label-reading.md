@@ -45,7 +45,7 @@ the same time (`shoot` and `readCode` in `add-item.tsx`):
 Ler
  ├─ code in the box (EAN-13, EAN-8 or UPC-A, valid check digit, not a store's own number)
  │    → the catalog knows it → its quick-add card at once; the label in the same photo, if there
- │                             is one, fills its price on that card (as "Conferindo o preço…")
+ │                             is one, fills its price on that card
  │    → unknown              → the label in the photo fills the form, with the code; without a
  │                             readable label, the form opens with the code
  └─ no code → the photo is read as below
@@ -69,8 +69,6 @@ Ler → "Segure firme…" → photo at 1920×1440 (or the camera's closest size)
   │        │  if read by 150 ms after the text, or in full when the photo has no text)
   │        └─ a smaller copy of the crop, from the crop in memory (longest side ≤ 1024 px, JPEG,
   │           no EXIF); thrown away when there is no text
-  │    → the device's own reading of the text, shown at once when it has a price
-  │      (see "The price read first")
   │    → POST /api/capture/label-readings, one request, 8 s:
   │        kind AUTO (SHELF_LABEL for a product's label), the printed code as printedBarcode;
   │        the API names the product the code points to as catalogProduct
@@ -143,9 +141,7 @@ the text, so a code outside the frame (the neighbouring label) is never seen
 The code goes with the text as `printedBarcode`, and the API looks it up as a scan would while it
 reads the label, then answers with the product as `catalogProduct` (`source: PRINTED_CODE`).
 Without a printed code or a scanned product, the API looks up the GTIN it read in the text instead
-(`source: LABEL_TEXT`). Either way the app makes one reading request per photo. When the device
-read a price on the label, the app also looks the printed code up itself, as a scan does, so the
-product's card opens before the API answers (see [The price read first](#the-price-read-first)). A
+(`source: LABEL_TEXT`). Either way the app makes one reading request per photo. A
 lookup the API cannot finish in 2 s leaves the product out of that reading; the product is in the
 catalog for the next scan.
 
@@ -237,46 +233,12 @@ When it is off, nothing about label reading is shown and every other way into th
 before. In development, a line under the add screen's search field says why it is off. To run it, use a
 development build ([Android development](../development/android.md)).
 
-## The price read first
+## Nothing shown before the answer
 
-As soon as OCR is done, the device's own parser (`localLabelParser.ts`) reads the text as a shelf
-label, for every photo (`provisionalReading` in `useLabelReading`). A single price comes chosen;
-several come as chips, none chosen, as in a `LOW` reading. A value marked per kilo or per unit is
-never a price here, so a sign priced per kilo, a photo of the produce itself and a photo with no
-price show nothing early and wait for the API. The device cannot tell a sign from a label: a sign
-whose price has no unit marker opens the form early, and the API's answer then moves it to the
-produce card (below). When the screen shows the early reading, the state is `checking` until the API
-answers, and the reading says "Conferindo o preço…":
-
-| Photo                                                  | Shown at once                                                   |
-| ------------------------------------------------------ | --------------------------------------------------------------- |
-| The label of the product on screen                     | Its quick-add card, with the price                              |
-| A label whose printed code the catalog knows           | That product's quick-add card, with the price (`lookUpBarcode`) |
-| A label with no code, or one the catalog does not know | The form, with the price, name and contents read on the device  |
-| Anything while comparing                               | Nothing: the comparison waits for the API                       |
-
-When the API answers:
-
-- **On the card**, the answer replaces the reading without starting the card over: it refills the
-  price only if the shopper has not typed or chosen one. An answer that names another product than
-  the printed code did starts over with that product.
-- **On the form**, each field (price, name, brand, contents) takes the answer's value only while it
-  still holds what the device put there; what the shopper typed stays. A sure answer that changed
-  the price in an untouched field says "Preço corrigido.", until the shopper changes the price. An
-  answer that names a catalog product opens its card instead, unless the shopper already changed the
-  form.
-- **A produce sign or produce** the API or the model recognized takes the photo to its card when the
-  form is untouched; a changed form stays.
-- **No answer**: when the API fails or does not answer in time, the device's reading stays, with "Sem
-  internet: confira o preço.". A printed code still being looked up then opens its product, or the
-  form, with that reading.
-- **Nothing read by the API**, a photo replaced by the next, or adding before the answer: the
-  device's reading stays, with "Confira o preço.". On the form, a name, brand or contents the API
-  read without a price still fill the fields the shopper left untouched.
-
-Adding before the answer adds what is on screen and drops the answer; so do closing the card,
-picking another product, reading another photo and leaving the form. A late answer, or a late
-lookup of the printed code, never lands on another product.
+The screen shows nothing the device read on its own while the API reads the label: the device's
+parser (`localLabelParser.ts`) is used only when the API cannot answer (see
+[Offline reading](#offline-reading)). Closing the card, picking another product, reading another
+photo or leaving the form drops the answer, so a late one never lands on another product.
 
 ## Measuring a capture
 
@@ -289,7 +251,6 @@ development builds and in release builds made with `EXPO_PUBLIC_CAPTURE_TIMINGS=
 | `shutter`                                                   | Taking the photo (its own duration)                                            |
 | `crop`, `ocr`, `code`, `copy`, `prepared`                   | Crop saved, text read, printed code read, upload copy made, text ready to send |
 | `codeFound`                                                 | Whether the printed code came in time                                          |
-| `provisional`                                               | Price read on the device shown on the card                                     |
 | `retakes`, `retaking`                                       | Extra photos taken when the first showed no price, and how long they took      |
 | `request`                                                   | The API request (its own duration)                                             |
 | `serverRules`, `serverModel`, `serverLookup`, `serverTotal` | The API's `Server-Timing`                                                      |

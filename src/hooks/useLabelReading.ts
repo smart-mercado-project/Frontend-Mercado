@@ -43,9 +43,9 @@ export type LabelReadingState =
   | { status: 'retaking'; target: LabelTarget }
   | { status: 'reading'; target: LabelTarget }
   /**
-   * The device read the label's price and the screen shows it as provisional;
-   * the API is confirming it. The screen treats the reading as over, and the
-   * API's answer still arrives through `capture`.
+   * The label of a product already on screen is being read behind its card.
+   * The screen treats the reading as over, and the API's answer still arrives
+   * through `capture`.
    */
   | { status: 'checking'; target: LabelTarget }
   | { status: 'failed'; target: LabelTarget };
@@ -144,16 +144,6 @@ function printedCodeOf(
 
 export type CaptureOptions = {
   /**
-   * The prices the device read on the label, before the API answers, with the
-   * code printed on it when one was read; called only when the text shows a
-   * price. Returns whether the screen shows the reading.
-   */
-  onProvisional?: (
-    reading: LabelReading,
-    target: LabelTarget,
-    printedBarcode?: string,
-  ) => boolean;
-  /**
    * Takes another photo of what the camera shows. When the first photo shows
    * text but no money value, up to `MAX_RETAKES` more are taken and the most
    * complete is read. A photo with no text at all is not retaken: it is
@@ -173,30 +163,6 @@ export type CaptureOptions = {
 };
 
 /**
- * The device's own reading of the label, shown while the API confirms it: a
- * single price comes chosen; several are choices, none chosen, since the
- * device cannot tell which one is the price. Read as a shelf label, a value
- * marked per kilo or per unit is never a price here, so a produce sign, or a
- * photo with no price, gives nothing to show.
- */
-function provisionalReading(
-  lines: Parameters<typeof parseLabelLocally>[1],
-): LabelReading | null {
-  const local = parseLabelLocally('SHELF_LABEL', lines);
-
-  if (local.prices.length === 0) return null;
-
-  return {
-    ...local,
-    prices:
-      local.prices.length === 1
-        ? local.prices
-        : local.prices.map((option) => ({ ...option, selected: false })),
-    provisional: true,
-  };
-}
-
-/**
  * One reading from photo to result. The text and the printed code are read on
  * the device, and one request asks the API to interpret the text and name the
  * product the code points to; at the same time, on the same photo, the produce
@@ -207,10 +173,9 @@ function provisionalReading(
  * late answer never lands on a different product. The photo is deleted once
  * both are done.
  *
- * The prices the device reads on its own are handed to `onProvisional` as soon
- * as the text is read, when it shows any; once the screen shows them, the
- * state becomes `checking` until the API answers. Each capture logs its stage
- * times (`captureTimings`).
+ * Nothing the device reads on its own is shown while the API reads the label:
+ * its guesses were often wrong, and the answer replacing them looked like a
+ * fault. Each capture logs its stage times (`captureTimings`).
  *
  * `capture` resolves with the outcome, so the screen acts on it in the same
  * handler that took the photo.
@@ -348,20 +313,7 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
 
         const { lines, image, barcode } = prepared;
 
-        const provisional =
-          options.onProvisional && lines.length > 0
-            ? provisionalReading(lines)
-            : null;
-
-        if (
-          provisional &&
-          options.onProvisional?.(provisional, target, barcode)
-        ) {
-          setState({ status: 'checking', target });
-          timings.provisional = elapsed();
-        } else if (!options.background) {
-          setState({ status: 'reading', target });
-        }
+        if (!options.background) setState({ status: 'reading', target });
 
         const request: LabelReadingRequest = {
           // The label of a product on screen is a shelf label; anything else

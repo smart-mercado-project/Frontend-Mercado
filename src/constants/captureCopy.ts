@@ -110,8 +110,6 @@ export const captureCopy = {
   },
 
   label: {
-    checking: 'Conferindo o preço…',
-    corrected: 'Preço corrigido.',
     check: 'Confira o preço.',
     choose: 'Qual destes é o preço?',
     offline: 'Sem internet: confira o preço.',

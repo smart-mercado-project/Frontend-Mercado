@@ -79,17 +79,6 @@ export type LabelReading = {
   produceMatch?: ProduceMatch;
   /** The catalog product the label's code names; absent when unknown. */
   catalogProduct?: LabelCatalogProduct;
-  /**
-   * Set by the app, never by the API: the price the device read on its own,
-   * shown while the API confirms it.
-   */
-  provisional?: boolean;
-  /**
-   * Set by the app, never by the API: the device's reading stands although
-   * the connection did not fail (the API read nothing, or the shopper moved
-   * on before it answered), so it asks for a check without blaming it.
-   */
-  kept?: boolean;
   priceConsistency: Check;
   productMatch?: Check;
   warnings: LabelWarning[];
