@@ -36,7 +36,8 @@ import {
 } from '@/theme/tokens';
 import { describeRequestError } from '@/utils/errors/describeRequestError';
 import { requestErrorCode } from '@/utils/errors/requestErrorCode';
-import { formatCurrencyBRL, formatStoredDecimal } from '@/utils/format/number';
+import { formatLineAmount } from '@/utils/format/lineAmount';
+import { formatCurrencyBRL } from '@/utils/format/number';
 import { goBack } from '@/utils/navigation/goBack';
 import { checklistProgress, leftOut } from '@/utils/shopping/checklist';
 import {
@@ -74,11 +75,11 @@ function conflictOf(error: unknown): CompleteSessionConflict | null {
 }
 
 function describeAmount(item: CartItem, units: MeasurementUnit[]): string {
-  const symbol =
-    units.find((unit) => unit.code === item.unit)?.symbol ??
-    item.unit.toLowerCase();
-
-  return `${formatStoredDecimal(item.quantity)} ${symbol}`;
+  return formatLineAmount(
+    item,
+    (code) =>
+      units.find((unit) => unit.code === code)?.symbol ?? code.toLowerCase(),
+  );
 }
 
 /** Items left out shown before the shopper asks for the rest. */

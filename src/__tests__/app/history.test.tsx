@@ -605,7 +605,7 @@ describe('HistoryScreen', () => {
 
     expect(await screen.findByText('Compra semanal')).toBeTruthy();
     expect(screen.getByText('Itens planejados')).toBeTruthy();
-    expect(screen.getByText(/1 pct × R\$/)).toBeTruthy();
+    expect(screen.getByText(/^1 un\. × R\$/)).toBeTruthy();
     expect(screen.getByText('Café · 1 pct · Comprado')).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText('Fechar'));
