@@ -13,11 +13,13 @@ shopper without leaving the camera.
 
 It starts from:
 
-| Where                                            | First product                               |
-| ------------------------------------------------ | ------------------------------------------- |
-| **Comparar**, beside the main button on the card | The product just read, with its price       |
-| **Comparar produtos**, a row of the beige card   | None: the next product read                 |
-| **Comparar** on a cart line                      | That line, marked _No carrinho_ (see below) |
+| Where                                                | First product                                        |
+| ---------------------------------------------------- | ---------------------------------------------------- |
+| **Comparar**, beside the main button on the card     | The product just read, with its price                |
+| **Comparar produtos**, a row of the beige card       | None: the next product read                          |
+| **Comparar**, below the form's main button           | The product on the form, as typed or read, not added |
+| **Comparar produtos** on the "Item adicionado" sheet | The line just added, marked _No carrinho_            |
+| **Comparar** on a cart line                          | That line, marked _No carrinho_ (see below)          |
 
 `/basket/compare?itemId=` is kept for older links: it starts the comparison for that line and hands
 over to the add screen.
@@ -75,9 +77,10 @@ over Ler at every read.
   kilo for a price per kilo) and ends the comparison. A catalog product goes by its SKU; one whose
   contents were corrected at the shelf goes as a typed line, since the API refuses a SKU with
   contents that disagree with the catalog (`lineForEntry` in `src/utils/compare/entries.ts`).
-- Opened from a cart line, taking another product **swaps** that line
+- Opened from a cart line, or from the line just added, taking another product **swaps** that line
   (`POST .../cart-items/{id}/substitutions`), keeping how much of it was bought. Taking the line
-  itself just ends the comparison.
+  itself just ends the comparison. From a cart line the shopper goes back to the cart; from the
+  line just added, the add screen stays.
 - **Sair** ends it without taking anything.
 
 Either way, the prices seen of catalog products are recorded at once

@@ -9,6 +9,7 @@ import { formatDay } from '@/utils/format/date';
 import { formatBRL } from '@/utils/format/money';
 import { formatStoredDecimal } from '@/utils/format/number';
 import { formatUnit } from '@/utils/format/unit';
+import { formatLineAmount } from '@/utils/format/lineAmount';
 
 export function ReceiptDetailSheet({
   purchase,
@@ -81,7 +82,7 @@ export function ReceiptDetailSheet({
               </View>
               <View style={styles.lineAmountWrap}>
                 <Text style={styles.lineAmount}>
-                  {formatStoredDecimal(line.quantity)} {formatUnit(line.unit)} ×{' '}
+                  {formatLineAmount(line, formatUnit)} ×{' '}
                   {formatBRL(line.priceAmount)}
                 </Text>
                 <Text style={styles.lineTotal}>

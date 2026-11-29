@@ -110,11 +110,11 @@ export const captureCopy = {
   },
 
   label: {
-    checking: 'Conferindo o preço…',
-    corrected: 'Preço corrigido.',
     check: 'Confira o preço.',
     choose: 'Qual destes é o preço?',
     offline: 'Sem internet: confira o preço.',
+    slow: 'A leitura demorou: confira o preço.',
+    unavailable: 'A leitura falhou: confira o preço.',
     unreadable:
       'Não foi possível ler a etiqueta. Segure firme, de frente para ela, e tente de novo.',
     priceInconsistent:

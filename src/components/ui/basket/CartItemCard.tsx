@@ -11,11 +11,8 @@ import type { CartItem } from '@/services/domains/shopping';
 import type { PendingMark } from '@/services/offline/sessionOverlay';
 import { colors } from '@/theme/colors';
 import { borderWidths, radii, spacing, typography } from '@/theme/tokens';
-import {
-  formatCurrencyBRL,
-  formatStoredDecimal,
-  formatUnitRate,
-} from '@/utils/format/number';
+import { formatLineAmount } from '@/utils/format/lineAmount';
+import { formatCurrencyBRL, formatUnitRate } from '@/utils/format/number';
 
 type CartItemCardProps = {
   item: CartItem;
@@ -43,17 +40,9 @@ function symbolOf(code: string, units: MeasurementUnit[]): string {
 }
 
 function describe(item: CartItem, units: MeasurementUnit[]): string {
-  const symbolOf = (code: string) =>
-    units.find((unit) => unit.code === code)?.symbol ?? code.toLowerCase();
+  const amount = formatLineAmount(item, (code) => symbolOf(code, units));
 
-  const content = item.packageContent
-    ? `${formatStoredDecimal(item.packageContent.quantity)} ${symbolOf(item.packageContent.unit)}`
-    : null;
-  const amount = `${formatStoredDecimal(item.quantity)} ${symbolOf(item.unit)}`;
-
-  return [item.brand, item.variant, content, amount]
-    .filter(Boolean)
-    .join(' • ');
+  return [item.brand, item.variant, amount].filter(Boolean).join(' • ');
 }
 
 export function CartItemCard({

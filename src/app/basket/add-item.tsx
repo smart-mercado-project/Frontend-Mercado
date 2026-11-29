@@ -107,6 +107,7 @@ import { toPriceField } from '@/utils/format/money';
 import { checklistItemForSku } from '@/utils/shopping/checklist';
 import { comparisonStore, useComparison } from '@/stores/comparisonStore';
 import {
+  entryFromCartItem,
   lineForEntry,
   observationsFor,
   packageKey,
@@ -183,42 +184,6 @@ function draftFromReading(reading: LabelReading): CartItemDraft {
     packageQuantity: usable ? formatStoredDecimal(content.quantity) : '',
     packageUnit: usable ? content.unit : '',
     priceAmount: selected ? toPriceField(selected) : '',
-  };
-}
-
-/** Whether the shopper changed any field since the device filled the form. */
-function edited(filled: CartItemDraft, shown: CartItemDraft): boolean {
-  return (Object.keys(filled) as (keyof CartItemDraft)[]).some(
-    (field) => shown[field] !== filled[field],
-  );
-}
-
-/**
- * The fields the API's answer fills in a form the device filled first: each
- * one still holding what the device put there takes the answer's value, and
- * what the shopper typed stays. A price the answer did not choose leaves the
- * field as it is.
- */
-function answeredFields(
-  filled: CartItemDraft,
-  shown: CartItemDraft,
-  answer: CartItemDraft,
-): Partial<CartItemDraft> {
-  const untouched = (field: keyof CartItemDraft) =>
-    shown[field] === filled[field];
-
-  return {
-    ...(untouched('name') ? { name: answer.name } : {}),
-    ...(untouched('brand') ? { brand: answer.brand } : {}),
-    ...(untouched('packageQuantity') && untouched('packageUnit')
-      ? {
-          packageQuantity: answer.packageQuantity,
-          packageUnit: answer.packageUnit,
-        }
-      : {}),
-    ...(untouched('priceAmount') && answer.priceAmount
-      ? { priceAmount: answer.priceAmount }
-      : {}),
   };
 }
 
@@ -315,6 +280,8 @@ export default function AddCartItemScreen() {
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [addedLabel, setAddedLabel] = useState<string | null>(null);
+  /** The cart line the form just added, for "Comparar produtos" to start from. */
+  const addedLine = useRef<CartItem | null>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -338,8 +305,8 @@ export default function AddCartItemScreen() {
   const [formPrice, setFormPrice] = useState('');
   const readPrices = reading?.prices.map((option) => option.amount) ?? [];
   const label = useLabelReading();
-  // While the API confirms a price the device already read (`checking`), the
-  // reading is over for the screen: the card shows that price.
+  // A label read behind the card of a product on screen (`checking`) is over
+  // for the screen: the card is already up.
   const labelActive =
     label.state.status !== 'idle' && label.state.status !== 'checking';
   /**
@@ -350,27 +317,8 @@ export default function AddCartItemScreen() {
     label.state.status !== 'idle' &&
     label.state.status !== 'checking' &&
     Boolean(label.state.target.skuId || label.state.target.barcode);
-  /** The scanned product whose card shows a price the API is still confirming. */
-  const provisionalFor = useRef<string | null>(null);
-  /** Counts the photos read, so only a photo's own early reading acts on it. */
-  const photoAttempt = useRef(0);
-  /**
-   * The photo whose printed code is being looked up before the API answers,
-   * and whether the API failed meanwhile.
-   */
-  const codeLookup = useRef<{ photo: number; failed: boolean } | null>(null);
-  /** The photo whose printed code brought up the card on screen. */
-  const codeCard = useRef<number | null>(null);
-  /**
-   * The form the device filled from a photo before the API answered, and what
-   * it put there: a field still holding it takes the API's value.
-   */
-  const provisionalForm = useRef<{
-    photo: number;
-    filled: CartItemDraft;
-  } | null>(null);
-  /** The API replaced the price the device had put in the form. */
-  const [priceCorrected, setPriceCorrected] = useState(false);
+  /** The scanned product whose card waits for its label's price. */
+  const cardAwaitingLabel = useRef<string | null>(null);
   const { listItem } = useLocalSearchParams<{ listItem?: string }>();
   /** The list the purchase started from, and what the cart holds of it. */
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
@@ -521,9 +469,7 @@ export default function AddCartItemScreen() {
     // A price still being confirmed belongs to this card; its answer would
     // land on whatever comes next.
     if (label.state.status === 'checking') label.cancel();
-    provisionalFor.current = null;
-    codeLookup.current = null;
-    codeCard.current = null;
+    cardAwaitingLabel.current = null;
     setQuickAdd(null);
     setPending(null);
     setQuickAddError(undefined);
@@ -532,24 +478,17 @@ export default function AddCartItemScreen() {
     setProduce(null);
   };
 
-  /**
-   * Offers the product for a price and a quantity, without leaving.
-   * `keepReading` is for the product a reading still in flight brought up.
-   */
+  /** Offers the product for a price and a quantity, without leaving. */
   const offer = (
     product: QuickAddProduct,
     payload: PendingLine,
     path: AddPath,
-    keepReading = false,
   ) => {
     // Another product on screen: a reading still in flight was for the last one,
     // and the card starts over, even if it stayed up to show a price being
     // confirmed.
-    if (!keepReading) label.cancel();
-    provisionalFor.current = null;
-    codeLookup.current = null;
-    codeCard.current = null;
-    provisionalForm.current = null;
+    label.cancel();
+    cardAwaitingLabel.current = null;
     setReadingKey((key) => key + 1);
     setEntryPath(path);
     setReading(null);
@@ -565,24 +504,16 @@ export default function AddCartItemScreen() {
     setPending(payload);
   };
 
-  /**
-   * Opens the full form, carrying whatever is already known. `keepReading` is
-   * for a form a reading still in flight filled.
-   */
+  /** Opens the full form, carrying whatever is already known. */
   const openDetails = (
     nextDraft: CartItemDraft,
     resolved: CatalogSku | null,
     code: string | null,
     path: AddPath,
     nextNotice: string | null = null,
-    keepReading = false,
   ) => {
-    if (!keepReading) label.cancel();
-    provisionalFor.current = null;
-    codeLookup.current = null;
-    codeCard.current = null;
-    provisionalForm.current = null;
-    setPriceCorrected(false);
+    label.cancel();
+    cardAwaitingLabel.current = null;
     setEntryPath(path);
     setReading(null);
     setProductCheck(undefined);
@@ -601,12 +532,7 @@ export default function AddCartItemScreen() {
     setFormOpens((count) => count + 1);
   };
 
-  const offerSku = (
-    found: CatalogSku,
-    code: string | null,
-    path: AddPath,
-    keepReading = false,
-  ) =>
+  const offerSku = (found: CatalogSku, code: string | null, path: AddPath) =>
     offer(
       {
         name: found.name,
@@ -630,7 +556,6 @@ export default function AddCartItemScreen() {
         priceAmount: '0.00',
       },
       path,
-      keepReading,
     );
 
   const lookUp = async (code: string) => {
@@ -674,7 +599,6 @@ export default function AddCartItemScreen() {
 
   // The camera is memoized; its callback stays the same across renders.
   const handleManualEntry = useCallback(() => {
-    codeLookup.current = null;
     setEntryPath('manual');
     setManualOpen(true);
     setFormOpens((count) => count + 1);
@@ -699,8 +623,6 @@ export default function AddCartItemScreen() {
     const term = query.trim();
 
     if (!term) return;
-
-    codeLookup.current = null;
 
     if (isSupportedIdentifier(term)) {
       await lookUp(term);
@@ -797,56 +719,26 @@ export default function AddCartItemScreen() {
    * Puts a label reading where it belongs. With a scanned product it fills the
    * quick-add price; a product the label's code names, read on the photo or in
    * its text (the API names it with the reading), becomes that product;
-   * anything else fills the form for a new, manual line. A form the device
-   * already filled from the same photo (`early`), or the card its printed code
-   * brought up (`cardFromCode`), takes the answer in place.
+   * anything else fills the form for a new, manual line.
    */
   const applyReading = (
     result: LabelReading,
     target: LabelTarget,
     printedCode?: PrintedCode,
     quiet = false,
-    early: CartItemDraft | null = null,
-    cardFromCode = false,
   ) => {
     const printedSku = printedCode?.sku ?? null;
-    // The card of the product the printed code named, opened before the API
-    // answered; an answer that names another product starts over.
-    const fromCode =
-      cardFromCode &&
-      !target.skuId &&
-      (!printedSku || printedSku.id === provisionalFor.current)
-        ? provisionalFor.current
-        : null;
-    const skuId = target.skuId ?? fromCode ?? undefined;
-    // The card already shows the price the device read; the API's answer
-    // replaces that reading without starting the card over, so a price the
-    // shopper typed meanwhile stays.
-    const confirming = skuId !== undefined && provisionalFor.current === skuId;
-    const namedByText =
-      result.catalogProduct?.source === 'LABEL_TEXT'
-        ? result.catalogProduct.sku
-        : null;
-    const shown = early ? formRef.current?.values() : undefined;
+    // The card is already up: the API's answer fills its price without
+    // starting the card over, so a price the shopper typed meanwhile stays.
+    const confirming =
+      target.skuId !== undefined && cardAwaitingLabel.current === target.skuId;
 
-    provisionalFor.current = null;
-
-    // The form the device filled stays up for a new product, and for one the
-    // shopper already started on even if the answer names it.
-    if (
-      early &&
-      shown &&
-      (edited(early, shown) || (!printedSku && !namedByText))
-    ) {
-      fillFormFromAnswer(result, early, shown, printedCode?.barcode);
-
-      return;
-    }
+    cardAwaitingLabel.current = null;
 
     if (result.confidence === 'NONE') {
       if (confirming) setReading(null);
       // The code alone still names the product; its price is typed.
-      if (!skuId && printedSku) {
+      if (!target.skuId && printedSku) {
         offerSku(printedSku, printedCode?.barcode ?? null, 'shelfLabel');
         setNotice(null);
 
@@ -856,7 +748,7 @@ export default function AddCartItemScreen() {
       if (quiet) return;
       // A code nobody knows, on a label nobody could read: the form, with the
       // code, as for a scan.
-      if (target.barcode && !skuId) {
+      if (target.barcode && !target.skuId) {
         openDetails(
           EMPTY_DRAFT,
           null,
@@ -875,16 +767,14 @@ export default function AddCartItemScreen() {
 
     setNotice(null);
 
-    if (skuId) {
+    if (target.skuId) {
       setReading(result);
       setProductCheck(
         printedSku
-          ? printedSku.id === skuId
+          ? printedSku.id === target.skuId
             ? 'same'
             : 'other'
-          : fromCode
-            ? 'same'
-            : undefined,
+          : undefined,
       );
       if (!confirming) setReadingKey((key) => key + 1);
 
@@ -899,6 +789,11 @@ export default function AddCartItemScreen() {
 
       return;
     }
+
+    const namedByText =
+      result.catalogProduct?.source === 'LABEL_TEXT'
+        ? result.catalogProduct.sku
+        : null;
 
     if (namedByText) {
       offerSku(namedByText, null, 'shelfLabel');
@@ -920,35 +815,6 @@ export default function AddCartItemScreen() {
     );
     setReading(result);
     setFormPrice(nextDraft.priceAmount);
-  };
-
-  /**
-   * The form the device filled, with the API's answer in each field the
-   * shopper left as the device put it. A price the answer changed there is
-   * said; an answer with nothing read keeps the device's reading.
-   */
-  const fillFormFromAnswer = (
-    result: LabelReading,
-    early: CartItemDraft,
-    shown: CartItemDraft,
-    code: string | undefined,
-  ) => {
-    const fields = answeredFields(early, shown, draftFromReading(result));
-    const price = fields.priceAmount ?? shown.priceAmount;
-
-    formRef.current?.fillFields(fields);
-    setDraft({ ...shown, ...fields });
-    setFormPrice(price);
-    setScannedCode((current) => current ?? code ?? result.gtin ?? null);
-    setNotice(null);
-    setReading((device) =>
-      result.confidence === 'NONE'
-        ? device && { ...device, provisional: false, kept: true }
-        : result,
-    );
-    setPriceCorrected(
-      Boolean(early.priceAmount) && price !== shown.priceAmount,
-    );
   };
 
   /** A failed reading's advice; in the dark, the torch helps. */
@@ -1017,7 +883,7 @@ export default function AddCartItemScreen() {
       }
 
       // The card is up: the label's reading fills its price in place.
-      provisionalFor.current = found.id;
+      cardAwaitingLabel.current = found.id;
       void readPhoto(taken, { target: { skuId: found.id }, background: true });
 
       return;
@@ -1129,118 +995,11 @@ export default function AddCartItemScreen() {
     }
   };
 
-  /**
-   * The form, filled with what the device read, while the API reads the label;
-   * `answerDue` is false once the API failed, so nothing will come to fill it.
-   */
-  const fillFormEarly = (
-    photo: number,
-    provisional: LabelReading,
-    code: string | null,
-    answerDue = true,
-  ) => {
-    const nextDraft = draftFromReading(provisional);
-
-    openDetails(nextDraft, null, code, 'shelfLabel', null, true);
-    setReading(provisional);
-    setFormPrice(nextDraft.priceAmount);
-    if (!answerDue) return;
-    // What the form holds now: an open form keeps its quantity and unit, and
-    // its price when the device chose none.
-    provisionalForm.current = {
-      photo,
-      filled: formRef.current?.values() ?? nextDraft,
-    };
-  };
-
-  /**
-   * The prices the device read on a label, shown while the API confirms them:
-   * on the card of the product on screen; on the card of the product the
-   * label's printed code names, looked up as a scan would; or on the form, for
-   * a label without a code or with one the catalog does not know. Returns
-   * whether they are shown; a comparison waits for the API.
-   */
-  const showProvisional = (
-    photo: number,
-    provisional: LabelReading,
-    target: LabelTarget,
-    printedBarcode?: string,
-  ): boolean => {
-    if (target.skuId) {
-      // The card shows this product: the one framed, or the one a code read
-      // with the same tap brought up (whose card is already open).
-      const shown = provisionalFor.current === target.skuId;
-
-      if (!shown && pending?.skuId !== target.skuId) return false;
-
-      provisionalFor.current = target.skuId;
-      setNotice(null);
-      setReading(provisional);
-      setProductCheck(undefined);
-      // A card already up keeps what the shopper typed; one that comes back up
-      // after framing starts from the price read.
-      if (!shown) setReadingKey((key) => key + 1);
-
-      return true;
-    }
-    if (comparingRef.current) return false;
-    // No code, or the unknown code the shopper scanned before the label.
-    if (!printedBarcode || printedBarcode === target.barcode) {
-      fillFormEarly(photo, provisional, target.barcode ?? null);
-
-      return true;
-    }
-
-    const attempt = lookupAttempt.current;
-
-    codeLookup.current = { photo, failed: false };
-    void lookUpBarcode(printedBarcode)
-      // A catalog that does not answer: the form, as for an unknown code but
-      // without saying it is unknown; the API's answer may still name it.
-      .catch(() => null)
-      .then((found) => {
-        const looked = codeLookup.current;
-
-        // The API answered first, or the shopper moved on.
-        if (
-          looked?.photo !== photo ||
-          attempt !== lookupAttempt.current ||
-          comparingRef.current
-        ) {
-          return;
-        }
-
-        // The API failed meanwhile: the device's reading stands as read.
-        const shown = looked.failed
-          ? { ...provisional, provisional: false }
-          : provisional;
-
-        if (!found) {
-          fillFormEarly(photo, shown, printedBarcode, !looked.failed);
-
-          return;
-        }
-
-        offerSku(found, printedBarcode, 'shelfLabel', true);
-        if (!looked.failed) {
-          provisionalFor.current = found.id;
-          codeCard.current = photo;
-        }
-        setNotice(null);
-        setReading(shown);
-        setProductCheck('same');
-      });
-
-    return true;
-  };
-
   /** Reads the photo and puts the result to use. */
   const readPhoto = async (
     photo: LabelPhoto,
     options: Pick<CaptureOptions, 'target' | 'background'> = {},
   ) => {
-    const attempt = ++photoAttempt.current;
-    let shownEarly: LabelReading | null = null;
     const camera = scannerRef.current;
     const outcome = await label.capture(photo, {
       ...options,
@@ -1248,77 +1007,13 @@ export default function AddCartItemScreen() {
       ...(camera && !options.background
         ? { retake: () => camera.takeLabelPhoto() }
         : {}),
-      onProvisional: (provisional, target, printedBarcode) => {
-        const shown = showProvisional(
-          attempt,
-          provisional,
-          target,
-          printedBarcode,
-        );
-
-        if (shown) shownEarly = provisional;
-
-        return shown;
-      },
     });
     // A reading behind a product already on screen fills its price or stays
     // silent: the product itself is what the shopper asked for.
     const quiet = Boolean(options.background);
-    // The form this photo's early reading filled, if it is still on screen.
-    const early =
-      provisionalForm.current?.photo === attempt
-        ? provisionalForm.current.filled
-        : null;
-    // The card the printed code brought up before the API answered.
-    const cardFromCode =
-      codeCard.current === attempt && provisionalFor.current !== null;
-    /** The early reading stands as read, no longer being confirmed. */
-    const keepEarly = () =>
-      setReading((shown) =>
-        shown === shownEarly && shown?.provisional
-          ? { ...shown, provisional: false, kept: true }
-          : shown,
-      );
-    const looking = codeLookup.current?.photo === attempt;
-
-    if (codeCard.current === attempt) codeCard.current = null;
-    if (early) provisionalForm.current = null;
-
-    // A printed code still being looked up when the API failed opens its
-    // product, or the form, with the device's reading.
-    if (looking && outcome.status === 'failed' && codeLookup.current) {
-      codeLookup.current.failed = true;
-
-      return;
-    }
-    if (looking) codeLookup.current = null;
-
-    // A photo replaced by the next leaves its early reading as read.
-    if (outcome.status === 'cancelled') {
-      if (early) keepEarly();
-      // The card it filled no longer waits for this photo's answer.
-      if (
-        cardFromCode ||
-        (options.target?.skuId &&
-          provisionalFor.current === options.target.skuId)
-      ) {
-        provisionalFor.current = null;
-      }
-
-      return;
-    }
-
-    // A failed one leaves its price, to be checked by eye.
-    if (outcome.status === 'failed' && (provisionalFor.current || early)) {
-      provisionalFor.current = null;
-      setReading((shown) =>
-        shown?.provisional ? { ...shown, provisional: false } : shown,
-      );
-      // The form or the card the early reading filled stays as it is.
-      if (early || cardFromCode) return;
-    }
 
     if (outcome.status === 'failed') {
+      cardAwaitingLabel.current = null;
       const code = options.target?.barcode;
 
       // The code was read even if the label was not: the form, with it.
@@ -1330,40 +1025,22 @@ export default function AddCartItemScreen() {
 
       return;
     }
+    if (outcome.status !== 'done') return;
 
     const { reading: read, target, printedCode, guess } = outcome;
     const decision = decideRead({
       reading: read,
-      forProduct: Boolean(target.skuId) || cardFromCode,
+      forProduct: Boolean(target.skuId),
       catalogProduct: Boolean(read?.catalogProduct),
       guess,
       notFoundLabel: recognition.notFoundLabel,
       preselect: recognition.preselect,
     });
 
-    // The form the device filled was not a product label after all. Untouched,
-    // it gives way to what the photo was; changed, it stays. An answer with no
-    // price keeps the device's price, and still fills the name it read.
-    if (early && decision.kind !== 'label') {
-      const shown = formRef.current?.values();
-
-      if (decision.kind === 'nothing' && read && shown) {
-        fillFormFromAnswer(read, early, shown, printedCode?.barcode);
-
-        return;
-      }
-      if (decision.kind === 'nothing' || (shown && edited(early, shown))) {
-        keepEarly();
-
-        return;
-      }
-    }
-
     switch (decision.kind) {
       case 'label':
-        if (read) {
-          applyReading(read, target, printedCode, quiet, early, cardFromCode);
-        } else if (!quiet) setNotice(unreadable(CAMERA.unreadable));
+        if (read) applyReading(read, target, printedCode, quiet);
+        else if (!quiet) setNotice(unreadable(CAMERA.unreadable));
 
         return;
       case 'produce':
@@ -1442,20 +1119,26 @@ export default function AddCartItemScreen() {
       quickAdd.origin === 'produce'
         ? { ...EMPTY_DRAFT, name: quickAdd.name, unit: quickAdd.unit }
         : quickAdd.origin === 'history'
-          ? draftFromHistoryEntry({
-              name: quickAdd.name,
-              brand: quickAdd.brand,
-              variant: quickAdd.variant,
-              packageContent: quickAdd.packageContent,
-              lastPrice: {
-                amount: pending?.priceAmount ?? '0',
-                unit: quickAdd.unit,
-                observedAt: new Date().toISOString(),
-              },
-              skuId: pending?.skuId ?? null,
-              timesPurchased: 1,
-              lastPurchasedAt: new Date().toISOString(),
-            })
+          ? {
+              ...draftFromHistoryEntry({
+                name: quickAdd.name,
+                brand: quickAdd.brand,
+                variant: quickAdd.variant,
+                packageContent: quickAdd.packageContent,
+                lastPrice: {
+                  amount: pending?.priceAmount ?? '0',
+                  unit: quickAdd.unit,
+                  observedAt: new Date().toISOString(),
+                },
+                skuId: pending?.skuId ?? null,
+                timesPurchased: 1,
+                lastPurchasedAt: new Date().toISOString(),
+              }),
+              // Bought by the kilo last time, it opens sold by the kilo.
+              ...(quickAdd.unit === UNIT_CODES.kilogram
+                ? { unit: UNIT_CODES.kilogram }
+                : {}),
+            }
           : draftFromSku({
               id: pending?.skuId ?? 'sku',
               name: quickAdd.name,
@@ -1698,21 +1381,71 @@ export default function AddCartItemScreen() {
     }
   };
 
+  /** Empties and closes the form, once its product went somewhere. */
+  const closeForm = () => {
+    setListLink(undefined);
+    setDraft(EMPTY_DRAFT);
+    setReading(null);
+    setProduce(null);
+    setSku(null);
+    setScannedCode(null);
+    setNotice(null);
+    setManualOpen(false);
+    formRef.current?.fillIdentity(EMPTY_DRAFT);
+    clearSearch();
+  };
+
+  /**
+   * Starts comparing from the product on the form, as it stands, without
+   * adding it: whatever it lacks the comparison asks for. The camera is next,
+   * for the product to compare it with.
+   */
+  const compareFromForm = (values: CartItemDraft) => {
+    const name = values.name.trim();
+    const brand = values.brand.trim() || undefined;
+    const variant = values.variant.trim() || undefined;
+    const skuId =
+      sku &&
+      identityMatches(sku, {
+        ...values,
+        name,
+        brand,
+        variant,
+      } as CartItemValues)
+        ? sku.id
+        : undefined;
+    const weighed = values.unit === UNIT_CODES.kilogram;
+    const contents = weighed
+      ? { packageQuantity: '', packageUnit: '' }
+      : {
+          packageQuantity: values.packageQuantity,
+          packageUnit: values.packageUnit,
+        };
+    const entry: CompareEntry = {
+      id: comparisonStore.nextId(),
+      skuId,
+      barcode: skuId ? undefined : (scannedCode ?? undefined),
+      produceSlug: produce && name === produce.name ? produce.slug : undefined,
+      name,
+      brand,
+      variant,
+      price: values.priceAmount,
+      ...contents,
+      priceUnit: weighed ? UNIT_CODES.kilogram : undefined,
+      readAmount: reading?.prices.find((option) => option.selected)?.amount,
+      catalogPackage: skuId ? packageKey(contents) : undefined,
+      origin: entryPath,
+    };
+
+    comparisonStore.dispatch({ type: 'start', sessionId, entries: [entry] });
+    setHighlightId(entry.id);
+    closeForm();
+    scrollToCamera();
+  };
+
   const submitItem = async (values: CartItemValues) => {
     setBusy(true);
     setErrorMessage(undefined);
-
-    // Added before the API answered: what is on screen is added, and the
-    // answer is dropped.
-    if (provisionalForm.current) {
-      label.cancel();
-      provisionalForm.current = null;
-      setReading((shown) =>
-        shown?.provisional
-          ? { ...shown, provisional: false, kept: true }
-          : shown,
-      );
-    }
 
     const skuId = sku && identityMatches(sku, values) ? sku.id : undefined;
     // A renamed fruit no longer names the produce item: the line is the
@@ -1753,17 +1486,17 @@ export default function AddCartItemScreen() {
           entryPath === 'produceCamera' ? produce?.feedback : undefined,
       });
 
+      // The new line, or the one it joined when the cart already had it.
+      const before = new Set(cartLines.map((line) => line.id));
+
+      addedLine.current =
+        updated.items.find((line) => !before.has(line.id)) ??
+        updated.items.find((line) =>
+          skuId ? line.skuId === skuId : line.name === values.name,
+        ) ??
+        null;
       keepList(updated);
-      setListLink(undefined);
-      setDraft(EMPTY_DRAFT);
-      setReading(null);
-      setProduce(null);
-      setSku(null);
-      setScannedCode(null);
-      setNotice(null);
-      setManualOpen(false);
-      formRef.current?.fillIdentity(EMPTY_DRAFT);
-      clearSearch();
+      closeForm();
       // The form is a deliberate detour, so this one asks where to go next.
       setAddedLabel(values.name);
     } catch (error) {
@@ -1938,9 +1671,36 @@ export default function AddCartItemScreen() {
     scrollToCamera();
   };
 
+  /**
+   * "Comparar produtos" after adding from the form: the line just added is
+   * the first product, and taking another one swaps it.
+   */
+  const compareAdded = () => {
+    const line = addedLine.current;
+
+    addedLine.current = null;
+    if (!line) {
+      startComparing();
+
+      return;
+    }
+
+    const entry = entryFromCartItem(line, comparisonStore.nextId());
+
+    comparisonStore.dispatch({
+      type: 'start',
+      sessionId,
+      entries: [entry],
+      replacingItemId: line.id,
+      openedFrom: 'added',
+    });
+    setHighlightId(entry.id);
+    setOpenEntry(null);
+    scrollToCamera();
+  };
+
   /** Starts comparing with nothing in yet: the next product read goes in. */
   const startComparing = () => {
-    codeLookup.current = null;
     comparisonStore.dispatch({ type: 'start', sessionId, entries: [] });
     setOpenEntry(null);
     scrollToCamera();
@@ -1971,11 +1731,14 @@ export default function AddCartItemScreen() {
     if (!comparison) return;
 
     const replacingId = comparison.replacingItemId;
+    // Compared right after adding it here: the shopper stays on this screen.
+    const stays = comparison.openedFrom === 'added';
 
     // Keeping the line already in the cart changes nothing.
     if (replacingId && entry.inCart) {
       finishComparing();
-      goBack('/basket');
+      if (stays) scrollToCamera();
+      else goBack('/basket');
 
       return;
     }
@@ -2012,7 +1775,7 @@ export default function AddCartItemScreen() {
 
       keepList(updated);
       finishComparing();
-      if (replacing) {
+      if (replacing && !stays) {
         goBack('/basket');
       } else {
         setConfirmation(entry.name);
@@ -2239,15 +2002,7 @@ export default function AddCartItemScreen() {
             <Pressable
               accessibilityLabel={`${ENTRY.back}. ${formTitle}`}
               accessibilityRole="button"
-              onPress={() => {
-                // Left before the API answered: the answer is dropped, and
-                // never brings the form back.
-                if (provisionalForm.current) {
-                  label.cancel();
-                  provisionalForm.current = null;
-                }
-                setManualOpen(false);
-              }}
+              onPress={() => setManualOpen(false)}
               style={({ pressed }) => [
                 styles.formHeader,
                 pressed && styles.pressed,
@@ -2355,11 +2110,9 @@ export default function AddCartItemScreen() {
               {reading ? (
                 <LabelReadingPanel
                   onSelectPrice={(amount) => {
-                    setPriceCorrected(false);
                     setFormPrice(toPriceField(amount));
                     formRef.current?.setPrice(toPriceField(amount));
                   }}
-                  corrected={priceCorrected}
                   price={formPrice}
                   reading={reading}
                 />
@@ -2367,10 +2120,8 @@ export default function AddCartItemScreen() {
               <CartItemForm
                 beforeSubmit={listField(sku?.id)}
                 draft={draft}
-                onPriceChange={(price) => {
-                  setPriceCorrected(false);
-                  setFormPrice(price);
-                }}
+                onCompare={comparing ? undefined : compareFromForm}
+                onPriceChange={setFormPrice}
                 onSubmit={(values) => void submitItem(values)}
                 ref={formRef}
                 sku={sku}
@@ -2555,7 +2306,7 @@ export default function AddCartItemScreen() {
         }}
         onCompare={() => {
           setAddedLabel(null);
-          startComparing();
+          compareAdded();
         }}
         onOpenCart={() => {
           setAddedLabel(null);

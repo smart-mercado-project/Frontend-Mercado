@@ -1,13 +1,22 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useImperativeHandle, type ReactNode, type Ref } from 'react';
+import { useImperativeHandle, useState, type ReactNode, type Ref } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import PlusIcon from '@assets/svg/basket/plus.svg';
+import ScaleIcon from '@assets/svg/basket/scale-small.svg';
 import { EntryField } from '@/components/ui/basket/EntryField';
 import { SkuSummaryCard } from '@/components/ui/basket/SkuSummaryCard';
 import { UnitPicker } from '@/components/ui/basket/UnitPicker';
 import { UnitPricePanel } from '@/components/ui/basket/UnitPricePanel';
+import { captureCopy } from '@/constants/captureCopy';
 import type { CatalogSku } from '@/services/domains/catalog';
 import type { ItemHistoryEntry } from '@/services/domains/itemHistory';
 import {
@@ -32,6 +41,7 @@ import {
 } from '@/utils/format/number';
 import { joinPt } from '@/utils/format/list';
 import { getUnitPrice } from '@/utils/pricing/unitPrice';
+import { quantityModeOf } from '@/utils/shopping/quantityMode';
 import {
   cartItemSchema,
   type CartItemInput,
@@ -114,10 +124,6 @@ export type CartItemFormHandle = {
   fillIdentity: (draft: CartItemDraft) => void;
   /** Puts a price chosen elsewhere, such as from a label reading, in the field. */
   setPrice: (price: string) => void;
-  /** Every field as it stands now. */
-  values: () => CartItemDraft;
-  /** Puts the given values in their fields, leaving the others as they are. */
-  fillFields: (fields: Partial<CartItemDraft>) => void;
 };
 
 type CartItemFormProps = {
@@ -130,6 +136,8 @@ type CartItemFormProps = {
   /** Hides the catalog card when the form edits a line already in the cart. */
   showSummary?: boolean;
   onSubmit: (values: CartItemValues) => void;
+  /** Compares the product as it stands, without adding it. */
+  onCompare?: (values: CartItemDraft) => void;
   /** Follows the price field, for a caller that shows what it matches. */
   onPriceChange?: (price: string) => void;
   /** Shown above the button, such as the list item the line is bought for. */
@@ -145,6 +153,7 @@ export function CartItemForm({
   submitLabel = 'Adicionar ao carrinho',
   showSummary = true,
   onSubmit,
+  onCompare,
   onPriceChange,
   beforeSubmit,
   ref,
@@ -167,6 +176,32 @@ export function CartItemForm({
     resolver: zodResolver(cartItemSchema),
   });
 
+  const [
+    nameText,
+    packageQuantityText,
+    packageUnit,
+    quantityText,
+    priceText,
+    unit,
+  ] = useWatch({
+    control,
+    name: [
+      'name',
+      'packageQuantity',
+      'packageUnit',
+      'quantity',
+      'priceAmount',
+      'unit',
+    ],
+  });
+  const mode = quantityModeOf(unit);
+  const [countUnit] = useState<string>(
+    draft.unit === UNIT_CODES.unit ? UNIT_CODES.unit : UNIT_CODES.package,
+  );
+  const unitDimension = units.find((known) => known.code === unit)?.dimension;
+  const unitSymbol =
+    units.find((known) => known.code === unit)?.symbol ?? unit.toLowerCase();
+
   useImperativeHandle(ref, () => ({
     fillIdentity: (next) => {
       setValue('name', next.name, { shouldValidate: true });
@@ -182,25 +217,7 @@ export function CartItemForm({
       setValue('priceAmount', price, { shouldValidate: true });
       onPriceChange?.(price);
     },
-    values: () => getValues(),
-    fillFields: (fields) => {
-      for (const [field, value] of Object.entries(fields)) {
-        setValue(field as keyof CartItemDraft, value);
-      }
-    },
   }));
-
-  const [nameText, packageQuantityText, packageUnit, quantityText, priceText] =
-    useWatch({
-      control,
-      name: [
-        'name',
-        'packageQuantity',
-        'packageUnit',
-        'quantity',
-        'priceAmount',
-      ],
-    });
 
   const price = parseDecimalInput(priceText);
   const packageQuantity = parseDecimalInput(packageQuantityText);
@@ -210,17 +227,29 @@ export function CartItemForm({
   const invalidPackageQuantity =
     packageQuantityText.includes('-') ||
     exceedsDecimalScale(packageQuantityText, 6);
+  // A count is whole and a weight goes to the gram; an older unit keeps the
+  // API's six places.
   const invalidQuantity =
-    quantityText.includes('-') || exceedsDecimalScale(quantityText, 6);
+    quantityText.includes('-') ||
+    exceedsDecimalScale(
+      quantityText,
+      mode === 'count' ? 0 : mode === 'weight' ? 3 : 6,
+    );
 
+  // A price per kilo is already what compares; a package compares by what it
+  // holds, as the server derives it.
   const unitPrice =
-    price === null ||
-    packageQuantity === null ||
-    !packageUnit ||
-    invalidPrice ||
-    invalidPackageQuantity
+    price === null || invalidPrice
       ? null
-      : getUnitPrice(price, packageQuantity, packageUnit);
+      : mode === 'weight'
+        ? { amount: price, unitSymbol: 'kg' }
+        : // An older line priced per litre or per gram is already a rate.
+          mode === 'other' &&
+            (unitDimension === 'MASS' || unitDimension === 'VOLUME')
+          ? getUnitPrice(price, 1, unit)
+          : packageQuantity === null || !packageUnit || invalidPackageQuantity
+            ? null
+            : getUnitPrice(price, packageQuantity, packageUnit);
 
   /**
    * Names the one thing still blocking the comparison. A content that does
@@ -228,11 +257,11 @@ export function CartItemForm({
    */
   const missingForComparison = invalidPrice
     ? 'Preço inválido'
-    : invalidPackageQuantity
+    : invalidPackageQuantity && mode !== 'weight'
       ? 'Conteúdo inválido'
       : price === null
         ? 'Informe o preço'
-        : packageQuantity === null || !packageUnit
+        : unitPrice === null && (packageQuantity === null || !packageUnit)
           ? 'Informe o conteúdo'
           : '--';
 
@@ -249,9 +278,9 @@ export function CartItemForm({
   const hasContent = Boolean(packageQuantityText?.trim());
   const missing = [
     !nameText?.trim() && 'nome',
-    hasContent && !packageUnit && 'unidade',
-    !hasContent && Boolean(packageUnit) && 'conteúdo',
-    !quantityText?.trim() && 'quantidade',
+    mode !== 'weight' && hasContent && !packageUnit && 'unidade',
+    mode !== 'weight' && !hasContent && Boolean(packageUnit) && 'conteúdo',
+    !quantityText?.trim() && (mode === 'weight' ? 'peso' : 'quantidade'),
     !priceText?.trim() && 'preço',
   ].filter((word): word is string => Boolean(word));
   const missingLabel = missing.length > 0 ? `Falta ${joinPt(missing)}` : null;
@@ -261,9 +290,46 @@ export function CartItemForm({
   const contentUnits = units.filter((unit) =>
     CONTENT_DIMENSIONS.has(unit.dimension),
   );
-  const quantityUnits = units.filter(
-    (unit) => unit.dimension !== 'LENGTH' && unit.dimension !== 'SERVING',
-  );
+  const priceLabel =
+    mode === 'weight'
+      ? 'Preço por kg (R$) *'
+      : unit === UNIT_CODES.package
+        ? 'Preço por embalagem (R$) *'
+        : unit === UNIT_CODES.unit
+          ? 'Preço por unidade (R$) *'
+          : `Preço por ${unitSymbol} (R$) *`;
+
+  /** Sold by the kilo or by the package: the weight and the count start over. */
+  const setSoldByWeight = (byWeight: boolean) => {
+    // A loose item counted one by one stays one when the switch goes back.
+    setValue('unit', byWeight ? UNIT_CODES.kilogram : countUnit);
+    setValue('quantity', byWeight ? '' : '1', {
+      shouldValidate: Boolean(errors.quantity),
+    });
+    // Nothing weighed is packed: contents typed before would block the
+    // submit from fields no longer shown.
+    if (byWeight) {
+      setValue('packageQuantity', '');
+      setValue('packageUnit', '');
+    }
+  };
+  const count = parseDecimalInput(quantityText);
+  const stepCount = (delta: number) => {
+    const current = count !== null && Number.isInteger(count) ? count : 1;
+
+    setValue('quantity', String(Math.min(999, Math.max(1, current + delta))), {
+      shouldValidate: Boolean(errors.quantity),
+    });
+  };
+
+  // Sold by the kilo, nothing is packed: what was typed as contents is left
+  // out of the line.
+  const submit = (values: CartItemValues) =>
+    onSubmit(
+      mode === 'weight'
+        ? { ...values, packageQuantity: undefined, packageUnit: '' }
+        : values,
+    );
 
   // "Next" on the keyboard walks the form without closing it. The quantity is
   // almost always 1, so the contents lead straight to the price.
@@ -339,86 +405,166 @@ export function CartItemForm({
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.cardHint}>
-          O conteúdo da embalagem é o que permite comparar tamanhos diferentes.
-        </Text>
+        {mode === 'other' ? null : (
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>Vendido por kg</Text>
+            <Switch
+              accessibilityLabel="Vendido por kg"
+              ios_backgroundColor={colors.border.strong}
+              onValueChange={setSoldByWeight}
+              thumbColor={
+                mode === 'weight' ? colors.gold.action : colors.surface.raised
+              }
+              trackColor={{
+                false: colors.border.strong,
+                true: colors.brand.primary,
+              }}
+              value={mode === 'weight'}
+            />
+          </View>
+        )}
 
-        {/* One row per pair: side by side, four labels did not fit a phone. */}
-        <View style={styles.pair}>
-          <Controller
-            control={control}
-            name="packageQuantity"
-            render={({ field: { onBlur, onChange, ref: inputRef, value } }) => (
-              <EntryField
-                containerStyle={styles.pairValue}
-                errorMessage={errors.packageQuantity?.message}
-                keyboardType="decimal-pad"
-                label="Conteúdo"
-                onBlur={onBlur}
-                onChangeText={onChange}
-                placeholder="Ex.: 500"
-                ref={inputRef}
-                value={value}
-                {...next('priceAmount')}
-              />
-            )}
-          />
-          <Controller
-            control={control}
-            name="packageUnit"
-            render={({ field: { onChange, ref: pickerRef, value } }) => (
-              <View style={styles.pairUnit}>
-                <UnitPicker
-                  errorMessage={errors.packageUnit?.message}
-                  label="Unidade do conteúdo"
-                  onChange={onChange}
-                  ref={pickerRef}
-                  title="Unidade"
-                  units={contentUnits}
-                  value={value}
-                />
-              </View>
-            )}
-          />
-        </View>
-
-        <View style={styles.pair}>
+        {mode === 'weight' ? (
           <Controller
             control={control}
             name="quantity"
             render={({ field: { onBlur, onChange, ref: inputRef, value } }) => (
               <EntryField
-                containerStyle={styles.pairValue}
                 errorMessage={errors.quantity?.message}
                 keyboardType="decimal-pad"
-                label="Quantidade *"
+                label="Peso (kg) *"
                 onBlur={onBlur}
                 onChangeText={onChange}
-                placeholder="1"
+                placeholder="0,000"
                 ref={inputRef}
                 value={value}
                 {...next('priceAmount')}
               />
             )}
           />
-          <Controller
-            control={control}
-            name="unit"
-            render={({ field: { onChange, ref: pickerRef, value } }) => (
-              <View style={styles.pairUnit}>
-                <UnitPicker
-                  errorMessage={errors.unit?.message}
-                  label="Unidade da quantidade"
-                  onChange={onChange}
-                  ref={pickerRef}
-                  title="Unidade"
-                  units={quantityUnits}
-                  value={value}
-                />
-              </View>
+        ) : (
+          <>
+            <Text style={styles.cardHint}>
+              O conteúdo da embalagem é o que permite comparar tamanhos
+              diferentes.
+            </Text>
+
+            {/* One row per pair: side by side, four labels did not fit a phone. */}
+            <View style={styles.pair}>
+              <Controller
+                control={control}
+                name="packageQuantity"
+                render={({
+                  field: { onBlur, onChange, ref: inputRef, value },
+                }) => (
+                  <EntryField
+                    containerStyle={styles.pairValue}
+                    errorMessage={errors.packageQuantity?.message}
+                    keyboardType="decimal-pad"
+                    label="Conteúdo"
+                    onBlur={onBlur}
+                    onChangeText={onChange}
+                    placeholder="Ex.: 500"
+                    ref={inputRef}
+                    value={value}
+                    {...next('priceAmount')}
+                  />
+                )}
+              />
+              <Controller
+                control={control}
+                name="packageUnit"
+                render={({ field: { onChange, ref: pickerRef, value } }) => (
+                  <View style={styles.pairUnit}>
+                    <UnitPicker
+                      errorMessage={errors.packageUnit?.message}
+                      label="Unidade do conteúdo"
+                      onChange={onChange}
+                      ref={pickerRef}
+                      title="Unidade"
+                      units={contentUnits}
+                      value={value}
+                    />
+                  </View>
+                )}
+              />
+            </View>
+
+            {mode === 'count' ? (
+              <Controller
+                control={control}
+                name="quantity"
+                render={({
+                  field: { onBlur, onChange, ref: inputRef, value },
+                }) => (
+                  <View style={styles.stepper}>
+                    <Text style={styles.stepperLabel}>Quantidade *</Text>
+                    <View style={styles.stepperRow}>
+                      <Pressable
+                        accessibilityLabel="Diminuir quantidade"
+                        accessibilityRole="button"
+                        onPress={() => stepCount(-1)}
+                        style={({ pressed }) => [
+                          styles.step,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text style={styles.stepLabel}>−</Text>
+                      </Pressable>
+                      <TextInput
+                        accessibilityLabel="Quantidade *"
+                        keyboardType="number-pad"
+                        onBlur={onBlur}
+                        onChangeText={onChange}
+                        ref={inputRef}
+                        selectTextOnFocus
+                        style={styles.count}
+                        value={value}
+                      />
+                      <Pressable
+                        accessibilityLabel="Aumentar quantidade"
+                        accessibilityRole="button"
+                        onPress={() => stepCount(1)}
+                        style={({ pressed }) => [
+                          styles.step,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text style={styles.stepLabel}>+</Text>
+                      </Pressable>
+                    </View>
+                    {errors.quantity?.message ? (
+                      <Text accessibilityRole="alert" style={styles.error}>
+                        {errors.quantity.message}
+                      </Text>
+                    ) : null}
+                  </View>
+                )}
+              />
+            ) : (
+              // A line saved in another unit before quantities counted
+              // packages keeps it: changing it would change its total.
+              <Controller
+                control={control}
+                name="quantity"
+                render={({
+                  field: { onBlur, onChange, ref: inputRef, value },
+                }) => (
+                  <EntryField
+                    errorMessage={errors.quantity?.message}
+                    keyboardType="decimal-pad"
+                    label={`Quantidade (${unitSymbol}) *`}
+                    onBlur={onBlur}
+                    onChangeText={onChange}
+                    ref={inputRef}
+                    value={value}
+                    {...next('priceAmount')}
+                  />
+                )}
+              />
             )}
-          />
-        </View>
+          </>
+        )}
       </View>
 
       <View style={styles.card}>
@@ -429,7 +575,7 @@ export function CartItemForm({
             <EntryField
               errorMessage={errors.priceAmount?.message}
               keyboardType="decimal-pad"
-              label="Preço por embalagem (R$) *"
+              label={priceLabel}
               onBlur={onBlur}
               onChangeText={(text) => {
                 onChange(text);
@@ -460,7 +606,7 @@ export function CartItemForm({
         accessibilityRole="button"
         accessibilityState={{ busy: submitting, disabled: submitting }}
         disabled={submitting}
-        onPress={() => void handleSubmit(onSubmit)()}
+        onPress={() => void handleSubmit(submit)()}
         style={({ pressed }) => [
           styles.primaryAction,
           pressed && styles.pressed,
@@ -479,6 +625,24 @@ export function CartItemForm({
           ) : null}
         </View>
       </Pressable>
+
+      {onCompare ? (
+        <Pressable
+          accessibilityLabel={captureCopy.compare.enter}
+          accessibilityRole="button"
+          disabled={submitting}
+          onPress={() => onCompare(getValues())}
+          style={({ pressed }) => [
+            styles.compareAction,
+            pressed && styles.pressed,
+          ]}
+        >
+          <ScaleIcon />
+          <Text style={styles.compareActionLabel}>
+            {captureCopy.compare.enter}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -507,6 +671,84 @@ const styles = StyleSheet.create({
   pair: { alignItems: 'flex-start', flexDirection: 'row', gap: spacing.sm },
   pairValue: { flex: 1 },
   pairUnit: { width: 128 },
+  switchRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  switchLabel: {
+    color: colors.text.primary,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.bodySmall,
+    fontWeight: typography.weight.bold,
+  },
+  stepper: { gap: spacing.xs },
+  stepperLabel: {
+    color: colors.text.label,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.label,
+    fontWeight: typography.weight.heavy,
+    letterSpacing: typography.letterSpacing.caps,
+    textTransform: 'uppercase',
+  },
+  stepperRow: {
+    alignItems: 'center',
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.field,
+    borderRadius: radii.md,
+    borderWidth: borderWidths.thin,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    padding: spacing.xs,
+  },
+  step: {
+    alignItems: 'center',
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.field,
+    borderRadius: radii.sm,
+    borderWidth: borderWidths.thin,
+    height: 36,
+    justifyContent: 'center',
+    width: 36,
+  },
+  stepLabel: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.subtitle,
+    fontWeight: typography.weight.heavy,
+    lineHeight: typography.lineHeight.subtitle,
+  },
+  error: {
+    color: colors.status.danger,
+    fontFamily: typography.family.body,
+    fontSize: typography.size.micro,
+  },
+  count: {
+    color: colors.text.primary,
+    flex: 1,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.body,
+    fontWeight: typography.weight.heavy,
+    padding: 0,
+    textAlign: 'center',
+  },
+  compareAction: {
+    alignItems: 'center',
+    borderColor: colors.border.field,
+    borderRadius: radii.lg,
+    borderWidth: borderWidths.thin,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    justifyContent: 'center',
+    minHeight: 52,
+    paddingHorizontal: spacing.md,
+  },
+  compareActionLabel: {
+    color: colors.text.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.bodySmall,
+    fontWeight: typography.weight.heavy,
+  },
   primaryAction: {
     alignItems: 'center',
     backgroundColor: colors.brand.primary,

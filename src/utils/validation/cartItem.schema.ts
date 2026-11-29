@@ -5,6 +5,7 @@ import {
   parseDecimalInput,
   toDecimalString,
 } from '@/utils/format/number';
+import { quantityModeOf } from '@/utils/shopping/quantityMode';
 
 /** Column scales the API carries: money is 14,2 and quantity is 18,6. */
 const MONEY_SCALE = 2;
@@ -85,6 +86,39 @@ function optionalText(max: number, maxError: string) {
 
     return trimmed;
   });
+}
+
+/**
+ * What is wrong with a line's quantity, for its unit: a count of packages or
+ * items is a whole number from 1 to 999; a weight in kilos goes from 0,001 to
+ * 999,999; a unit an older line was saved in keeps the old range.
+ */
+function quantityIssue(text: string, unit: string): string | undefined {
+  const mode = quantityModeOf(unit);
+  const value = parseDecimalInput(text);
+
+  if (!text.trim()) {
+    return mode === 'weight' ? 'Informe o peso.' : 'Informe a quantidade.';
+  }
+  if (text.includes('-') || value === null) {
+    return mode === 'weight'
+      ? 'Informe um peso válido.'
+      : 'Informe uma quantidade válida.';
+  }
+  if (mode === 'count') {
+    return Number.isInteger(value) && value >= 1 && value <= 999
+      ? undefined
+      : 'Informe quantas embalagens, de 1 a 999.';
+  }
+  if (mode === 'weight') {
+    return value >= 0.001 && value <= 999.999 && !exceedsDecimalScale(text, 3)
+      ? undefined
+      : 'O peso deve ficar entre 0,001 e 999,999 kg.';
+  }
+
+  return value >= 0.001 && value <= 9999 && !exceedsDecimalScale(text, 6)
+    ? undefined
+    : 'A quantidade deve ficar entre 0,001 e 9.999.';
 }
 
 const BARCODE_LENGTHS = [8, 12, 13, 14];
@@ -198,15 +232,8 @@ export const cartItemSchema = z
       return toDecimalString(value, QUANTITY_SCALE);
     }),
     packageUnit: z.string(),
-    quantity: decimalField({
-      requiredError: 'Informe a quantidade.',
-      invalidError: 'Informe uma quantidade válida.',
-      rangeError: 'A quantidade deve ficar entre 0,001 e 9.999.',
-      precisionError: 'A quantidade deve ter no máximo 6 casas decimais.',
-      min: 0.001,
-      max: 9999,
-      scale: QUANTITY_SCALE,
-    }),
+    // Checked below, with the unit: what a valid quantity is depends on it.
+    quantity: z.string(),
     unit: z.string().min(1, { error: 'Selecione a unidade.' }),
     priceAmount: decimalField({
       requiredError: 'Informe o preço da prateleira.',
@@ -224,6 +251,13 @@ export const cartItemSchema = z
   // a quantity that failed to parse still counts as given.
   .superRefine(
     (values, ctx) => {
+      const issue = quantityIssue(values.quantity ?? '', values.unit ?? '');
+
+      if (issue) {
+        ctx.addIssue({ code: 'custom', message: issue, path: ['quantity'] });
+      }
+      // Sold by the kilo, nothing is packed: contents are not asked for.
+      if (quantityModeOf(values.unit ?? '') === 'weight') return;
       if (values.packageQuantity && !values.packageUnit) {
         ctx.addIssue({
           code: 'custom',
@@ -240,7 +274,14 @@ export const cartItemSchema = z
       }
     },
     { when: () => true },
-  );
+  )
+  .transform((values) => ({
+    ...values,
+    quantity: toDecimalString(
+      parseDecimalInput(values.quantity) ?? 0,
+      QUANTITY_SCALE,
+    ),
+  }));
 
 export type ProductSearchValues = z.output<typeof productSearchSchema>;
 export type CartItemInput = z.input<typeof cartItemSchema>;

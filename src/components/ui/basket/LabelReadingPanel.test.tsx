@@ -41,11 +41,22 @@ describe('LabelReadingPanel', () => {
     expect(screen.getByText('Confira o preço.')).toBeTruthy();
   });
 
-  it('says the reading was made offline', async () => {
-    await renderPanel({ interpreter: 'LOCAL', confidence: 'MEDIUM' });
+  it.each([
+    ['network', 'Sem internet: confira o preço.'],
+    ['timeout', 'A leitura demorou: confira o preço.'],
+    ['unavailable', 'A leitura falhou: confira o preço.'],
+  ] as const)(
+    'says why the device read it after a %s failure',
+    async (localReason, advice) => {
+      await renderPanel({
+        interpreter: 'LOCAL',
+        confidence: 'MEDIUM',
+        localReason,
+      });
 
-    expect(screen.getByText('Sem internet: confira o preço.')).toBeTruthy();
-  });
+      expect(screen.getByText(advice)).toBeTruthy();
+    },
+  );
 
   it('offers every price as a chip and fills the field with the tapped one', async () => {
     const { onSelectPrice } = await renderPanel(

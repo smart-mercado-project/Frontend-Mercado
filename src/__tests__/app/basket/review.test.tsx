@@ -169,7 +169,7 @@ describe('ReviewScreen', () => {
 
     expect(await screen.findByText('Arroz agulhinha')).toBeTruthy();
     expect(screen.getByText('Café torrado e moído')).toBeTruthy();
-    expect(screen.getByText('2 pct')).toBeTruthy();
+    expect(screen.getByText('2 un.')).toBeTruthy();
     expect(screen.getByText(/27,80$/)).toBeTruthy();
     expect(screen.getByText(/56,70$/)).toBeTruthy();
     expect(screen.getByText(/^3 itens • teto de/)).toBeTruthy();
