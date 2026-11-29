@@ -1116,20 +1116,26 @@ export default function AddCartItemScreen() {
       quickAdd.origin === 'produce'
         ? { ...EMPTY_DRAFT, name: quickAdd.name, unit: quickAdd.unit }
         : quickAdd.origin === 'history'
-          ? draftFromHistoryEntry({
-              name: quickAdd.name,
-              brand: quickAdd.brand,
-              variant: quickAdd.variant,
-              packageContent: quickAdd.packageContent,
-              lastPrice: {
-                amount: pending?.priceAmount ?? '0',
-                unit: quickAdd.unit,
-                observedAt: new Date().toISOString(),
-              },
-              skuId: pending?.skuId ?? null,
-              timesPurchased: 1,
-              lastPurchasedAt: new Date().toISOString(),
-            })
+          ? {
+              ...draftFromHistoryEntry({
+                name: quickAdd.name,
+                brand: quickAdd.brand,
+                variant: quickAdd.variant,
+                packageContent: quickAdd.packageContent,
+                lastPrice: {
+                  amount: pending?.priceAmount ?? '0',
+                  unit: quickAdd.unit,
+                  observedAt: new Date().toISOString(),
+                },
+                skuId: pending?.skuId ?? null,
+                timesPurchased: 1,
+                lastPurchasedAt: new Date().toISOString(),
+              }),
+              // Bought by the kilo last time, it opens sold by the kilo.
+              ...(quickAdd.unit === UNIT_CODES.kilogram
+                ? { unit: UNIT_CODES.kilogram }
+                : {}),
+            }
           : draftFromSku({
               id: pending?.skuId ?? 'sku',
               name: quickAdd.name,

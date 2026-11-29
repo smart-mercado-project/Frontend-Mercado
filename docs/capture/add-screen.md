@@ -91,13 +91,28 @@ quick-add card stays out of sight: what it would show goes into the comparison.
 
 `CartItemForm`, shared with editing a line in the cart:
 
+- **Quantidade** is how many packages, or loose items, the shopper takes: a whole number from 1 to
+  999, with − and + around it and no unit. **Conteúdo** is what each package holds (500 g, 1 L,
+  12 un), optional, and what lets packages of different sizes compare. Two packs of 200 ml are
+  quantity 2, contents 200 ml, and the price is per package ("Preço por embalagem"; "Preço por
+  unidade" for a line counted in loose items).
+- **Vendido por kg**, a switch above them, is for what has no package and is weighed: the
+  quantity becomes **Peso (kg)** (0,001 to 999,999), the price **Preço por kg**, and the contents
+  go away, since a price per kilo already compares. A produce sign without a known product, an item
+  planned by the kilo without a package, the produce card's **Mais detalhes** for a weighed item
+  and a line weighed in kilos open the form this way. The line goes to the API in `PACKAGE` (or
+  `UNIT`) or in `KG`, for both its quantity and its price.
+- A line saved before quantities counted packages, in another unit (litres, washes), keeps it: the
+  field reads "Quantidade (L)", the price "Preço por L", and there is no switch.
+- The price per measure under the price follows the server: the price per kilo itself when sold
+  by the kilo, otherwise the price over the contents.
 - Nothing is called wrong while it is being typed: the first submit names everything missing at
   once and puts the cursor on the first of it; from then on, each field clears as it is fixed.
 - Contents and unit go together. The error goes on the half that is missing: "Escolha a unidade."
   on the picker, which opens its list when it is the first thing missing, or "Informe o conteúdo."
   on the field.
-- "Next" on the keyboard walks name, brand, variant, contents and price without closing it. The
-  quantity, almost always 1, is left out of the walk.
+- "Next" on the keyboard walks name, brand, variant, contents (or the weight) and price without
+  closing it. The count, almost always 1, is left out of the walk.
 - While anything required is empty, the button says what under its label ("Falta nome e preço");
   once nothing is, it shows the line total.
 - The unit picker reads "Escolher" while empty and carries a chevron in every state, under a

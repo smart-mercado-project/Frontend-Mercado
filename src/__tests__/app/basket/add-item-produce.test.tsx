@@ -399,7 +399,7 @@ describe('AddCartItemScreen reading a produce sign alone', () => {
     expect(line.produceSlug).toBeUndefined();
   });
 
-  it('fills the form with the price of a sign without a name', async () => {
+  it('fills the form sold by the kilo with the price of a sign without a name', async () => {
     mockReadLabel.mockResolvedValue(
       sign({ produceMatch: undefined, product: undefined }),
     );
@@ -409,9 +409,11 @@ describe('AddCartItemScreen reading a produce sign alone', () => {
     expect(
       (await screen.findByLabelText('Nome do produto *')).props.value,
     ).toBe('');
-    expect(
-      screen.getByLabelText('Preço por embalagem (R$) *').props.value,
-    ).toBe('6,99');
+    expect(screen.getByLabelText('Preço por kg (R$) *').props.value).toBe(
+      '6,99',
+    );
+    expect(screen.getByLabelText('Peso (kg) *')).toBeTruthy();
+    expect(screen.queryByLabelText('Conteúdo')).toBeNull();
   });
 });
 
