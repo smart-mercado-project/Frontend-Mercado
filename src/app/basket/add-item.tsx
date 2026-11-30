@@ -159,6 +159,10 @@ const DOCK_ROOM = 84;
 const CODE_WINDOW_MS = 800;
 const CODE_ONLY_WINDOW_MS = 2_000;
 
+/** The search typed in a comparison waits for a pause and two letters. */
+const TYPED_SEARCH_DELAY_MS = 300;
+const TYPED_SEARCH_MIN = 2;
+
 /** Package contents the form can hold: what a price is compared by. */
 const CONTENT_UNITS = new Set([
   'G',
@@ -364,6 +368,10 @@ export default function AddCartItemScreen() {
   const [highlightId, setHighlightId] = useState<string | null>(null);
   /** The search, opened from inside the comparison to put a product in. */
   const [compareSearch, setCompareSearch] = useState(false);
+  // That search runs as the shopper types, with no key to press; each run
+  // counts, so an answer for an older term never replaces a newer one.
+  const typedSearch = comparing && compareSearch;
+  const searchRun = useRef(0);
   /**
    * The product the card would show, put in the comparison while its price
    * may still be on its way: a label read with the same tap lands later, and
@@ -1266,6 +1274,7 @@ export default function AddCartItemScreen() {
 
   /** Clears the field so the next read or search starts from nothing. */
   const clearSearch = () => {
+    searchRun.current += 1;
     setQuery('');
     setResults([]);
     setSearched(false);
@@ -1274,13 +1283,51 @@ export default function AddCartItemScreen() {
 
   /** An emptied field is a search given up: the card goes back to the ways in. */
   const changeQuery = (text: string) => {
-    if (text.trim()) setQuery(text);
-    else clearSearch();
+    if (!text.trim()) {
+      clearSearch();
+
+      return;
+    }
+    setQuery(text);
+    // Too short to search: what an older term found would no longer match.
+    if (typedSearch && text.trim().length < TYPED_SEARCH_MIN) {
+      searchRun.current += 1;
+      setResults([]);
+    }
   };
+
+  useEffect(() => {
+    const term = query.trim();
+
+    if (!typedSearch || term.length < TYPED_SEARCH_MIN) return;
+
+    const run = ++searchRun.current;
+    const timer = setTimeout(() => {
+      searchSkus(term).then(
+        (found) => {
+          if (run !== searchRun.current) return;
+          setResults(found);
+          setErrorMessage(undefined);
+        },
+        (error: unknown) => {
+          if (run !== searchRun.current) return;
+          setResults([]);
+          setErrorMessage(
+            describeRequestError(error, { fallback: SEARCH.failed }),
+          );
+        },
+      );
+    }, TYPED_SEARCH_DELAY_MS);
+
+    return () => clearTimeout(timer);
+  }, [query, typedSearch]);
+
+  /** The term a typed product is named by: what is in the field, as typed. */
+  const termToAdd = typedSearch ? query.trim() : searchedTerm;
 
   /** What was searched becomes the name, so it is never typed twice. */
   const addSearchedTerm = () =>
-    openDetails({ ...EMPTY_DRAFT, name: searchedTerm }, null, null, 'manual');
+    openDetails({ ...EMPTY_DRAFT, name: termToAdd }, null, null, 'manual');
 
   const addQuickly = async (values: {
     priceAmount: string;
@@ -1901,7 +1948,9 @@ export default function AddCartItemScreen() {
       ? 'comparison'
       : manualOpen && !comparing
         ? 'form'
-        : searching
+        : typedSearch && query.trim()
+          ? 'results'
+          : searching
           ? 'searching'
           : results.length > 0
             ? 'results'
@@ -2161,7 +2210,7 @@ export default function AddCartItemScreen() {
                 divider={results.length > 0}
                 icon={<PlusIcon />}
                 onPress={addSearchedTerm}
-                title={ENTRY.addTerm(searchedTerm)}
+                title={ENTRY.addTerm(termToAdd)}
               />
             </View>
           ) : comparing ? null : (

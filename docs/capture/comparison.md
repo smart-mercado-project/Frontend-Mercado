@@ -33,10 +33,11 @@ product or reads the next one, late readings no longer touch it.
 
 From inside the comparison:
 
-- **Buscar ou digitar**: a result goes in; `Adicionar "<termo>"` goes in named as searched, open for
-  its price and contents.
 - **Do histórico**: only what the shopper picks goes in, its last price shown as a dated suggestion
   ("visto há 3 dias, confira") until it is edited.
+- **Buscar ou digitar**: the catalog is searched as the name is typed, from two letters and after a
+  300 ms pause, with no key to press. A result goes in; `Adicionar "<termo>"`, shown as soon as
+  anything is typed, goes in named as typed, open for its price and contents.
 - **Da minha lista**: a planned item goes in as a card with what the list planned (name, brand,
   contents, product) and its last price as a suggestion, open at the price.
 - **Para a lista**, under the title, says which planned item the product taken counts for, and lets

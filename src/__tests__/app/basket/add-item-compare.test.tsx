@@ -11,7 +11,7 @@ import { TextInput } from 'react-native';
 import AddCartItemScreen from '@/app/basket/add-item';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
 import { prepareLabelImage } from '@/services/device/labelImage';
-import { lookUpBarcode } from '@/services/domains/catalog';
+import { lookUpBarcode, searchSkus } from '@/services/domains/catalog';
 import { listItemHistory } from '@/services/domains/itemHistory';
 import { readLabel, type LabelReading } from '@/services/domains/labelReading';
 import { recordPriceObservations } from '@/services/domains/priceObservations';
@@ -115,6 +115,7 @@ const mockSupport = jest.mocked(useLabelReadingSupport);
 const mockPrepare = jest.mocked(prepareLabelImage);
 const mockReadLabel = jest.mocked(readLabel);
 const mockLookUpBarcode = jest.mocked(lookUpBarcode);
+const mockSearchSkus = jest.mocked(searchSkus);
 const mockListItemHistory = jest.mocked(listItemHistory);
 const mockAddCartItem = jest.mocked(addCartItem);
 const mockSubstitute = jest.mocked(substituteCartItem);
@@ -569,6 +570,28 @@ describe('AddCartItemScreen comparing products', () => {
     // Without contents it is not ranked yet; the comparison asks for them.
     expect(screen.getByText('Biscoito')).toBeTruthy();
     expect(screen.getByText('Toque para informar o conteúdo')).toBeTruthy();
+  });
+
+  it('searches the catalog as the name is typed, with no key to press', async () => {
+    mockSearchSkus.mockImplementation(async (term) =>
+      term === 'yoPro' ? [{ id: 'sku-yopro', name: 'YoPro' }] : [],
+    );
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+    await fireEvent.press(screen.getByText('Buscar ou digitar'));
+
+    const field = screen.getByPlaceholderText('Nome ou código de barras');
+
+    await fireEvent.changeText(field, 'y');
+    // One letter is not searched, but can already go in by its name.
+    expect(screen.getByText('Adicionar "y"')).toBeTruthy();
+
+    await fireEvent.changeText(field, 'yoPro');
+    await fireEvent.press(await screen.findByLabelText('Adicionar YoPro'));
+
+    expect(mockSearchSkus).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Comparando 1')).toBeTruthy();
+    expect(screen.getByText('YoPro')).toBeTruthy();
   });
 
   it('opens and closes a card from the card itself', async () => {

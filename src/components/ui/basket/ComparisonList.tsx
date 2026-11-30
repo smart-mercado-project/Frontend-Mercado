@@ -180,19 +180,19 @@ export function ComparisonList({
       )}
 
       <View style={styles.sources}>
-        <EntryOptionRow
-          icon={<SearchIcon height={16} width={16} />}
-          onPress={onSearch}
-          title={COPY.search}
-        />
         {onHistory ? (
           <EntryOptionRow
-            divider
             icon={<HistoryIcon />}
             onPress={onHistory}
             title={captureCopy.entry.history}
           />
         ) : null}
+        <EntryOptionRow
+          divider={Boolean(onHistory)}
+          icon={<SearchIcon height={16} width={16} />}
+          onPress={onSearch}
+          title={COPY.search}
+        />
         {onList ? (
           <EntryOptionRow
             divider
