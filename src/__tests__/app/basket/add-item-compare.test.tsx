@@ -214,11 +214,16 @@ const lastFocused = () =>
       { props: { accessibilityLabel?: string } } | undefined
   )?.props.accessibilityLabel;
 
-/** The ranked rows, in order, by what they say first. */
+/**
+ * The ranked rows, by the position each says first. The cards keep the order
+ * they came in and are only moved on screen, so the position is the order.
+ */
 const rankedNames = () =>
   screen
     .getAllByLabelText(/^\dº, /)
-    .map((row) => String(row.props.accessibilityLabel).split(', ')[1]);
+    .map((row) => String(row.props.accessibilityLabel).split(', '))
+    .sort(([a], [b]) => parseInt(a, 10) - parseInt(b, 10))
+    .map(([, name]) => name);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -308,7 +313,7 @@ describe('AddCartItemScreen comparing products', () => {
     expect(screen.queryByLabelText('Adicionar e continuar lendo')).toBeNull();
   });
 
-  it('re-ranks as a price is corrected', async () => {
+  it('re-ranks a corrected price once the typing pauses, not at each digit', async () => {
     await renderScreen();
     await fireEvent.press(screen.getByLabelText('Comparar produtos'));
     await read('500', '13.90');
@@ -321,7 +326,16 @@ describe('AddCartItemScreen comparing products', () => {
       '9,90',
     );
 
-    expect(rankedNames()).toEqual(['Café 500 g', 'Café 1 kg']);
+    // Right after the digit, the cards and their positions hold still.
+    expect(rankedNames()).toEqual(['Café 1 kg', 'Café 500 g']);
+    expect(screen.getByLabelText(/^2º, Café 500 g/)).toBeTruthy();
+
+    // Once the typing pauses they move, with the product still open.
+    await waitFor(() =>
+      expect(rankedNames()).toEqual(['Café 500 g', 'Café 1 kg']),
+    );
+    expect(screen.getByLabelText(/^1º, Café 500 g/)).toBeTruthy();
+    expect(screen.getByLabelText('Preço — Café 500 g')).toBeTruthy();
   });
 
   it('takes the cheapest as a new line and ends the comparison', async () => {

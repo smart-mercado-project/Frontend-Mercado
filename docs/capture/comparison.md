@@ -56,6 +56,10 @@ produce sign). The cheapest comes first; the others show how far above it they a
 - A product missing its name, price or contents waits below, with the button that fixes it.
 - Rates are shown with cents; ranking uses the full value, so R$ 0,066 and R$ 0,074 per wash rank in
   their order. Ties keep the order the products came in.
+- While a product is open, the cards hold their places as its price is typed, so a price typed
+  digit by digit does not move them at each digit. Once the typing pauses for 700 ms, or the
+  product closes, they move to their new places, animated. The positions shown follow the cards on
+  screen.
 
 Each product is a white card that opens, with a chevron saying so; tapping anywhere on it opens or
 closes it, growing in place. Closed, it shows the rate and how far above the cheapest it is. The
