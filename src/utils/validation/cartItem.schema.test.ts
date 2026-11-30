@@ -60,7 +60,6 @@ describe('cartItemSchema', () => {
 
   it('reads the comma a pt-BR keypad produces', () => {
     expect(parse({ priceAmount: '13,90' }).data?.priceAmount).toBe('13.90');
-    expect(parse({ quantity: '0,738' }).data?.quantity).toBe('0.738000');
   });
 
   it('drops optional text the shopper left empty', () => {
@@ -150,18 +149,91 @@ describe('cartItemSchema', () => {
         '99999.00',
       );
     });
+
+    it('rejects a negative amount instead of reading it as positive', () => {
+      expect(
+        messagesFor(parse({ priceAmount: '-13,90' }), 'priceAmount'),
+      ).toEqual(['O preço deve ficar entre R$ 0,01 e R$ 99.999,00.']);
+    });
+
+    it('rejects prices with more than two meaningful decimal places', () => {
+      expect(
+        messagesFor(parse({ priceAmount: '1,005' }), 'priceAmount'),
+      ).toEqual(['O preço deve ter no máximo 2 casas decimais.']);
+    });
+
+    it('allows extra trailing zeroes without changing the amount', () => {
+      expect(parse({ priceAmount: '13,9000' }).data?.priceAmount).toBe('13.90');
+    });
   });
 
   describe('quantity', () => {
-    it('accepts a weighed amount', () => {
-      expect(parse({ quantity: '0,738' }).data?.quantity).toBe('0.738000');
+    const weighed = {
+      unit: UNIT_CODES.kilogram,
+      packageQuantity: '',
+      packageUnit: '',
+    };
+
+    it('counts packages in whole numbers from 1 to 999', () => {
+      expect(parse({ quantity: '2' }).data?.quantity).toBe('2.000000');
     });
 
-    it.each([['0'], ['10000']])('rejects %p', (quantity) => {
+    it.each([['0'], ['1000'], ['1,5']])('rejects %p packages', (quantity) => {
       expect(messagesFor(parse({ quantity }), 'quantity')).toEqual([
-        'A quantidade deve ficar entre 0,001 e 9.999.',
+        'Informe quantas embalagens, de 1 a 999.',
       ]);
     });
+
+    it('rejects a negative count instead of reading it as positive', () => {
+      expect(messagesFor(parse({ quantity: '-2' }), 'quantity')).toEqual([
+        'Informe uma quantidade válida.',
+      ]);
+    });
+
+    it('accepts a weight in kilos, with the comma of a pt-BR keypad', () => {
+      expect(parse({ ...weighed, quantity: '0,738' }).data?.quantity).toBe(
+        '0.738000',
+      );
+    });
+
+    it.each([['0'], ['1000'], ['0,0005']])(
+      'rejects the weight %p',
+      (quantity) => {
+        expect(
+          messagesFor(parse({ ...weighed, quantity }), 'quantity'),
+        ).toEqual(['O peso deve ficar entre 0,001 e 999,999 kg.']);
+      },
+    );
+
+    it('asks for no contents when weighed', () => {
+      expect(
+        parse({ ...weighed, quantity: '1', packageQuantity: '500' }).success,
+      ).toBe(true);
+    });
+
+    it('asks for the weight by its name', () => {
+      expect(
+        messagesFor(parse({ ...weighed, quantity: '' }), 'quantity'),
+      ).toEqual(['Informe o peso.']);
+    });
+
+    it('keeps the old range for a line saved in another unit', () => {
+      expect(
+        parse({ unit: UNIT_CODES.litre, quantity: '1,5' }).data?.quantity,
+      ).toBe('1.500000');
+      expect(
+        messagesFor(
+          parse({ unit: UNIT_CODES.litre, quantity: '10000' }),
+          'quantity',
+        ),
+      ).toEqual(['A quantidade deve ficar entre 0,001 e 9.999.']);
+    });
+  });
+
+  it('rejects package contents beyond the API quantity scale', () => {
+    expect(
+      messagesFor(parse({ packageQuantity: '500,0000005' }), 'packageQuantity'),
+    ).toEqual(['O conteúdo deve ter no máximo 6 casas decimais.']);
   });
 
   it.each([[''], ['A']])('rejects the name %p', (name) => {

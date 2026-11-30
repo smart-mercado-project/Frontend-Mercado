@@ -107,6 +107,7 @@ import { toPriceField } from '@/utils/format/money';
 import { checklistItemForSku } from '@/utils/shopping/checklist';
 import { comparisonStore, useComparison } from '@/stores/comparisonStore';
 import {
+  entryFromCartItem,
   lineForEntry,
   observationsFor,
   packageKey,
@@ -119,6 +120,7 @@ import {
 } from '@/utils/compare/ranking';
 import { describePackage } from '@/utils/format/measurement';
 import {
+  exceedsDecimalScale,
   formatStoredDecimal,
   parseDecimalInput,
   toDecimalString,
@@ -156,6 +158,10 @@ const DOCK_ROOM = 84;
  */
 const CODE_WINDOW_MS = 800;
 const CODE_ONLY_WINDOW_MS = 2_000;
+
+/** The search typed in a comparison waits for a pause and two letters. */
+const TYPED_SEARCH_DELAY_MS = 300;
+const TYPED_SEARCH_MIN = 2;
 
 /** Package contents the form can hold: what a price is compared by. */
 const CONTENT_UNITS = new Set([
@@ -278,6 +284,8 @@ export default function AddCartItemScreen() {
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [addedLabel, setAddedLabel] = useState<string | null>(null);
+  /** The cart line the form just added, for "Comparar produtos" to start from. */
+  const addedLine = useRef<CartItem | null>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -301,8 +309,8 @@ export default function AddCartItemScreen() {
   const [formPrice, setFormPrice] = useState('');
   const readPrices = reading?.prices.map((option) => option.amount) ?? [];
   const label = useLabelReading();
-  // While the API confirms a price the device already read (`checking`), the
-  // reading is over for the screen: the card shows that price.
+  // A label read behind the card of a product on screen (`checking`) is over
+  // for the screen: the card is already up.
   const labelActive =
     label.state.status !== 'idle' && label.state.status !== 'checking';
   /**
@@ -313,8 +321,8 @@ export default function AddCartItemScreen() {
     label.state.status !== 'idle' &&
     label.state.status !== 'checking' &&
     Boolean(label.state.target.skuId || label.state.target.barcode);
-  /** The scanned product whose card shows a price the API is still confirming. */
-  const provisionalFor = useRef<string | null>(null);
+  /** The scanned product whose card waits for its label's price. */
+  const cardAwaitingLabel = useRef<string | null>(null);
   const { listItem } = useLocalSearchParams<{ listItem?: string }>();
   /** The list the purchase started from, and what the cart holds of it. */
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
@@ -360,6 +368,10 @@ export default function AddCartItemScreen() {
   const [highlightId, setHighlightId] = useState<string | null>(null);
   /** The search, opened from inside the comparison to put a product in. */
   const [compareSearch, setCompareSearch] = useState(false);
+  // That search runs as the shopper types, with no key to press; each run
+  // counts, so an answer for an older term never replaces a newer one.
+  const typedSearch = comparing && compareSearch;
+  const searchRun = useRef(0);
   /**
    * The product the card would show, put in the comparison while its price
    * may still be on its way: a label read with the same tap lands later, and
@@ -465,7 +477,7 @@ export default function AddCartItemScreen() {
     // A price still being confirmed belongs to this card; its answer would
     // land on whatever comes next.
     if (label.state.status === 'checking') label.cancel();
-    provisionalFor.current = null;
+    cardAwaitingLabel.current = null;
     setQuickAdd(null);
     setPending(null);
     setQuickAddError(undefined);
@@ -484,7 +496,7 @@ export default function AddCartItemScreen() {
     // and the card starts over, even if it stayed up to show a price being
     // confirmed.
     label.cancel();
-    provisionalFor.current = null;
+    cardAwaitingLabel.current = null;
     setReadingKey((key) => key + 1);
     setEntryPath(path);
     setReading(null);
@@ -509,7 +521,7 @@ export default function AddCartItemScreen() {
     nextNotice: string | null = null,
   ) => {
     label.cancel();
-    provisionalFor.current = null;
+    cardAwaitingLabel.current = null;
     setEntryPath(path);
     setReading(null);
     setProductCheck(undefined);
@@ -724,13 +736,12 @@ export default function AddCartItemScreen() {
     quiet = false,
   ) => {
     const printedSku = printedCode?.sku ?? null;
-    // The card already shows the price the device read; the API's answer
-    // replaces that reading without starting the card over, so a price the
-    // shopper typed meanwhile stays.
+    // The card is already up: the API's answer fills its price without
+    // starting the card over, so a price the shopper typed meanwhile stays.
     const confirming =
-      target.skuId !== undefined && provisionalFor.current === target.skuId;
+      target.skuId !== undefined && cardAwaitingLabel.current === target.skuId;
 
-    provisionalFor.current = null;
+    cardAwaitingLabel.current = null;
 
     if (result.confidence === 'NONE') {
       if (confirming) setReading(null);
@@ -757,7 +768,7 @@ export default function AddCartItemScreen() {
         return;
       }
 
-      setNotice(LABEL.unreadable);
+      setNotice(unreadable(LABEL.unreadable));
 
       return;
     }
@@ -813,6 +824,12 @@ export default function AddCartItemScreen() {
     setReading(result);
     setFormPrice(nextDraft.priceAmount);
   };
+
+  /** A failed reading's advice; in the dark, the torch helps. */
+  const unreadable = (advice: string) =>
+    scannerRef.current?.torchOn() === false
+      ? `${advice} ${CAMERA.dark}`
+      : advice;
 
   /** Lets go of a photo nobody will read. */
   const discardLater = (photo: Promise<LabelPhoto | null>) =>
@@ -874,7 +891,7 @@ export default function AddCartItemScreen() {
       }
 
       // The card is up: the label's reading fills its price in place.
-      provisionalFor.current = found.id;
+      cardAwaitingLabel.current = found.id;
       void readPhoto(taken, { target: { skuId: found.id }, background: true });
 
       return;
@@ -940,7 +957,7 @@ export default function AddCartItemScreen() {
       return;
     }
     if (!taken) {
-      setNotice(takesPhoto ? CAMERA.unreadable : CAMERA.noCode);
+      setNotice(takesPhoto ? unreadable(CAMERA.unreadable) : CAMERA.noCode);
 
       return;
     }
@@ -987,55 +1004,31 @@ export default function AddCartItemScreen() {
   };
 
   /** Reads the photo and puts the result to use. */
-  /**
-   * The price the device read on the label of the product on screen, shown
-   * while the API confirms it.
-   */
-  const showProvisional = (provisional: LabelReading, target: LabelTarget) => {
-    // The card shows this product: the one framed, or the one a code read
-    // with the same tap brought up (whose card is already open).
-    const shown = provisionalFor.current === target.skuId;
-
-    if (!target.skuId || (!shown && pending?.skuId !== target.skuId)) return;
-
-    provisionalFor.current = target.skuId;
-    setNotice(null);
-    setReading(provisional);
-    setProductCheck(undefined);
-    // A card already up keeps what the shopper typed; one that comes back up
-    // after framing starts from the price read.
-    if (!shown) setReadingKey((key) => key + 1);
-  };
-
   const readPhoto = async (
     photo: LabelPhoto,
     options: Pick<CaptureOptions, 'target' | 'background'> = {},
   ) => {
+    const camera = scannerRef.current;
     const outcome = await label.capture(photo, {
       ...options,
-      onProvisional: showProvisional,
+      // A product already on screen is not held up by another photo.
+      ...(camera && !options.background
+        ? { retake: () => camera.takeLabelPhoto() }
+        : {}),
     });
     // A reading behind a product already on screen fills its price or stays
     // silent: the product itself is what the shopper asked for.
     const quiet = Boolean(options.background);
 
-    // A cancelled photo was replaced or its card closed; the newer state owns
-    // the card. A failed one leaves its price, to be checked by eye.
-    if (outcome.status === 'failed' && provisionalFor.current) {
-      provisionalFor.current = null;
-      setReading((shown) =>
-        shown?.provisional ? { ...shown, provisional: false } : shown,
-      );
-    }
-
     if (outcome.status === 'failed') {
+      cardAwaitingLabel.current = null;
       const code = options.target?.barcode;
 
       // The code was read even if the label was not: the form, with it.
       if (code && !options.target?.skuId) {
         openDetails(EMPTY_DRAFT, null, code, 'manual', LOOKUP.notFound);
       } else if (!quiet) {
-        setNotice(framing ? LABEL.unreadable : CAMERA.unreadable);
+        setNotice(unreadable(framing ? LABEL.unreadable : CAMERA.unreadable));
       }
 
       return;
@@ -1055,7 +1048,7 @@ export default function AddCartItemScreen() {
     switch (decision.kind) {
       case 'label':
         if (read) applyReading(read, target, printedCode, quiet);
-        else if (!quiet) setNotice(CAMERA.unreadable);
+        else if (!quiet) setNotice(unreadable(CAMERA.unreadable));
 
         return;
       case 'produce':
@@ -1112,7 +1105,9 @@ export default function AddCartItemScreen() {
 
           return;
         }
-        setNotice(target.skuId ? LABEL.unreadable : CAMERA.unreadable);
+        setNotice(
+          unreadable(target.skuId ? LABEL.unreadable : CAMERA.unreadable),
+        );
     }
   };
 
@@ -1132,20 +1127,26 @@ export default function AddCartItemScreen() {
       quickAdd.origin === 'produce'
         ? { ...EMPTY_DRAFT, name: quickAdd.name, unit: quickAdd.unit }
         : quickAdd.origin === 'history'
-          ? draftFromHistoryEntry({
-              name: quickAdd.name,
-              brand: quickAdd.brand,
-              variant: quickAdd.variant,
-              packageContent: quickAdd.packageContent,
-              lastPrice: {
-                amount: pending?.priceAmount ?? '0',
-                unit: quickAdd.unit,
-                observedAt: new Date().toISOString(),
-              },
-              skuId: pending?.skuId ?? null,
-              timesPurchased: 1,
-              lastPurchasedAt: new Date().toISOString(),
-            })
+          ? {
+              ...draftFromHistoryEntry({
+                name: quickAdd.name,
+                brand: quickAdd.brand,
+                variant: quickAdd.variant,
+                packageContent: quickAdd.packageContent,
+                lastPrice: {
+                  amount: pending?.priceAmount ?? '0',
+                  unit: quickAdd.unit,
+                  observedAt: new Date().toISOString(),
+                },
+                skuId: pending?.skuId ?? null,
+                timesPurchased: 1,
+                lastPurchasedAt: new Date().toISOString(),
+              }),
+              // Bought by the kilo last time, it opens sold by the kilo.
+              ...(quickAdd.unit === UNIT_CODES.kilogram
+                ? { unit: UNIT_CODES.kilogram }
+                : {}),
+            }
           : draftFromSku({
               id: pending?.skuId ?? 'sku',
               name: quickAdd.name,
@@ -1273,6 +1274,7 @@ export default function AddCartItemScreen() {
 
   /** Clears the field so the next read or search starts from nothing. */
   const clearSearch = () => {
+    searchRun.current += 1;
     setQuery('');
     setResults([]);
     setSearched(false);
@@ -1281,13 +1283,51 @@ export default function AddCartItemScreen() {
 
   /** An emptied field is a search given up: the card goes back to the ways in. */
   const changeQuery = (text: string) => {
-    if (text.trim()) setQuery(text);
-    else clearSearch();
+    if (!text.trim()) {
+      clearSearch();
+
+      return;
+    }
+    setQuery(text);
+    // Too short to search: what an older term found would no longer match.
+    if (typedSearch && text.trim().length < TYPED_SEARCH_MIN) {
+      searchRun.current += 1;
+      setResults([]);
+    }
   };
+
+  useEffect(() => {
+    const term = query.trim();
+
+    if (!typedSearch || term.length < TYPED_SEARCH_MIN) return;
+
+    const run = ++searchRun.current;
+    const timer = setTimeout(() => {
+      searchSkus(term).then(
+        (found) => {
+          if (run !== searchRun.current) return;
+          setResults(found);
+          setErrorMessage(undefined);
+        },
+        (error: unknown) => {
+          if (run !== searchRun.current) return;
+          setResults([]);
+          setErrorMessage(
+            describeRequestError(error, { fallback: SEARCH.failed }),
+          );
+        },
+      );
+    }, TYPED_SEARCH_DELAY_MS);
+
+    return () => clearTimeout(timer);
+  }, [query, typedSearch]);
+
+  /** The term a typed product is named by: what is in the field, as typed. */
+  const termToAdd = typedSearch ? query.trim() : searchedTerm;
 
   /** What was searched becomes the name, so it is never typed twice. */
   const addSearchedTerm = () =>
-    openDetails({ ...EMPTY_DRAFT, name: searchedTerm }, null, null, 'manual');
+    openDetails({ ...EMPTY_DRAFT, name: termToAdd }, null, null, 'manual');
 
   const addQuickly = async (values: {
     priceAmount: string;
@@ -1295,11 +1335,41 @@ export default function AddCartItemScreen() {
   }) => {
     if (!pending) return;
 
+    if (values.priceAmount.includes('-')) {
+      setQuickAddError('O preço deve ficar entre R$ 0,01 e R$ 99.999,00.');
+
+      return;
+    }
+
+    if (exceedsDecimalScale(values.priceAmount, MONEY_SCALE)) {
+      setQuickAddError('O preço deve ter no máximo 2 casas decimais.');
+
+      return;
+    }
+
+    if (values.quantity.includes('-')) {
+      setQuickAddError('A quantidade deve ser maior que zero.');
+
+      return;
+    }
+
+    if (exceedsDecimalScale(values.quantity, QUANTITY_SCALE)) {
+      setQuickAddError('A quantidade deve ter no máximo 6 casas decimais.');
+
+      return;
+    }
+
     const price = parseDecimalInput(values.priceAmount);
     const amount = parseDecimalInput(values.quantity);
 
     if (price === null || price <= 0) {
       setQuickAddError(captureCopy.card.priceRequired);
+
+      return;
+    }
+
+    if (amount === null || amount <= 0) {
+      setQuickAddError('Informe uma quantidade válida.');
 
       return;
     }
@@ -1322,7 +1392,7 @@ export default function AddCartItemScreen() {
     try {
       const updated = await addCartItem(await ensureSession(), {
         ...line,
-        quantity: toDecimalString(amount ?? 1, QUANTITY_SCALE),
+        quantity: toDecimalString(amount, QUANTITY_SCALE),
         priceAmount: toDecimalString(price, MONEY_SCALE),
         priceUnit: line.unit,
         entryMethod: entryMethodFor(entryPath),
@@ -1356,6 +1426,68 @@ export default function AddCartItemScreen() {
         }),
       );
     }
+  };
+
+  /** Empties and closes the form, once its product went somewhere. */
+  const closeForm = () => {
+    setListLink(undefined);
+    setDraft(EMPTY_DRAFT);
+    setReading(null);
+    setProduce(null);
+    setSku(null);
+    setScannedCode(null);
+    setNotice(null);
+    setManualOpen(false);
+    formRef.current?.fillIdentity(EMPTY_DRAFT);
+    clearSearch();
+  };
+
+  /**
+   * Starts comparing from the product on the form, as it stands, without
+   * adding it: whatever it lacks the comparison asks for. The camera is next,
+   * for the product to compare it with.
+   */
+  const compareFromForm = (values: CartItemDraft) => {
+    const name = values.name.trim();
+    const brand = values.brand.trim() || undefined;
+    const variant = values.variant.trim() || undefined;
+    const skuId =
+      sku &&
+      identityMatches(sku, {
+        ...values,
+        name,
+        brand,
+        variant,
+      } as CartItemValues)
+        ? sku.id
+        : undefined;
+    const weighed = values.unit === UNIT_CODES.kilogram;
+    const contents = weighed
+      ? { packageQuantity: '', packageUnit: '' }
+      : {
+          packageQuantity: values.packageQuantity,
+          packageUnit: values.packageUnit,
+        };
+    const entry: CompareEntry = {
+      id: comparisonStore.nextId(),
+      skuId,
+      barcode: skuId ? undefined : (scannedCode ?? undefined),
+      produceSlug: produce && name === produce.name ? produce.slug : undefined,
+      name,
+      brand,
+      variant,
+      price: values.priceAmount,
+      ...contents,
+      priceUnit: weighed ? UNIT_CODES.kilogram : undefined,
+      readAmount: reading?.prices.find((option) => option.selected)?.amount,
+      catalogPackage: skuId ? packageKey(contents) : undefined,
+      origin: entryPath,
+    };
+
+    comparisonStore.dispatch({ type: 'start', sessionId, entries: [entry] });
+    setHighlightId(entry.id);
+    closeForm();
+    scrollToCamera();
   };
 
   const submitItem = async (values: CartItemValues) => {
@@ -1401,17 +1533,17 @@ export default function AddCartItemScreen() {
           entryPath === 'produceCamera' ? produce?.feedback : undefined,
       });
 
+      // The new line, or the one it joined when the cart already had it.
+      const before = new Set(cartLines.map((line) => line.id));
+
+      addedLine.current =
+        updated.items.find((line) => !before.has(line.id)) ??
+        updated.items.find((line) =>
+          skuId ? line.skuId === skuId : line.name === values.name,
+        ) ??
+        null;
       keepList(updated);
-      setListLink(undefined);
-      setDraft(EMPTY_DRAFT);
-      setReading(null);
-      setProduce(null);
-      setSku(null);
-      setScannedCode(null);
-      setNotice(null);
-      setManualOpen(false);
-      formRef.current?.fillIdentity(EMPTY_DRAFT);
-      clearSearch();
+      closeForm();
       // The form is a deliberate detour, so this one asks where to go next.
       setAddedLabel(values.name);
     } catch (error) {
@@ -1553,6 +1685,9 @@ export default function AddCartItemScreen() {
   useFocusEffect(
     useCallback(
       () => () => {
+        // The torch is for this screen only.
+        scannerRef.current?.turnTorchOff();
+
         const left = comparisonStore.get();
 
         if (!left) return;
@@ -1580,6 +1715,34 @@ export default function AddCartItemScreen() {
     setHighlightId(entry.id);
     closeQuickAdd();
     live.current = null;
+    scrollToCamera();
+  };
+
+  /**
+   * "Comparar produtos" after adding from the form: the line just added is
+   * the first product, and taking another one swaps it.
+   */
+  const compareAdded = () => {
+    const line = addedLine.current;
+
+    addedLine.current = null;
+    if (!line) {
+      startComparing();
+
+      return;
+    }
+
+    const entry = entryFromCartItem(line, comparisonStore.nextId());
+
+    comparisonStore.dispatch({
+      type: 'start',
+      sessionId,
+      entries: [entry],
+      replacingItemId: line.id,
+      openedFrom: 'added',
+    });
+    setHighlightId(entry.id);
+    setOpenEntry(null);
     scrollToCamera();
   };
 
@@ -1615,11 +1778,14 @@ export default function AddCartItemScreen() {
     if (!comparison) return;
 
     const replacingId = comparison.replacingItemId;
+    // Compared right after adding it here: the shopper stays on this screen.
+    const stays = comparison.openedFrom === 'added';
 
     // Keeping the line already in the cart changes nothing.
     if (replacingId && entry.inCart) {
       finishComparing();
-      goBack('/basket');
+      if (stays) scrollToCamera();
+      else goBack('/basket');
 
       return;
     }
@@ -1656,7 +1822,7 @@ export default function AddCartItemScreen() {
 
       keepList(updated);
       finishComparing();
-      if (replacing) {
+      if (replacing && !stays) {
         goBack('/basket');
       } else {
         setConfirmation(entry.name);
@@ -1782,13 +1948,15 @@ export default function AddCartItemScreen() {
       ? 'comparison'
       : manualOpen && !comparing
         ? 'form'
-        : searching
-          ? 'searching'
-          : results.length > 0
-            ? 'results'
-            : searched
-              ? 'empty'
-              : 'options';
+        : typedSearch && query.trim()
+          ? 'results'
+          : searching
+            ? 'searching'
+            : results.length > 0
+              ? 'results'
+              : searched
+                ? 'empty'
+                : 'options';
   // A way in shows only when it leads somewhere. The history row goes only
   // once the history came back empty: loading, or failing, it stays, and its
   // sheet says the rest.
@@ -1858,6 +2026,7 @@ export default function AddCartItemScreen() {
               label.state.status === 'processing' ||
               label.state.status === 'reading'
             }
+            holdStill={shooting || label.state.status === 'retaking'}
             message={cameraNotice}
             mode={framing ? 'label' : 'barcode'}
             onManualEntry={handleManualEntry}
@@ -2000,6 +2169,7 @@ export default function AddCartItemScreen() {
               <CartItemForm
                 beforeSubmit={listField(sku?.id)}
                 draft={draft}
+                onCompare={comparing ? undefined : compareFromForm}
                 onPriceChange={setFormPrice}
                 onSubmit={(values) => void submitItem(values)}
                 ref={formRef}
@@ -2040,7 +2210,7 @@ export default function AddCartItemScreen() {
                 divider={results.length > 0}
                 icon={<PlusIcon />}
                 onPress={addSearchedTerm}
-                title={ENTRY.addTerm(searchedTerm)}
+                title={ENTRY.addTerm(termToAdd)}
               />
             </View>
           ) : comparing ? null : (
@@ -2185,7 +2355,7 @@ export default function AddCartItemScreen() {
         }}
         onCompare={() => {
           setAddedLabel(null);
-          startComparing();
+          compareAdded();
         }}
         onOpenCart={() => {
           setAddedLabel(null);

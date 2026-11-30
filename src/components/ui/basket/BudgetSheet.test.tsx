@@ -53,6 +53,28 @@ describe('BudgetSheet', () => {
     expect(screen.getByText(/entre R\$ 1,00 e R\$ 999\.999,00/)).toBeTruthy();
   });
 
+  it('rejects a pasted negative ceiling instead of reading it as positive', async () => {
+    const { onSave } = await renderSheet();
+
+    await fireEvent.changeText(field(), '-50,00');
+    await save();
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText(/entre R\$ 1,00 e R\$ 999\.999,00/)).toBeTruthy();
+  });
+
+  it('rejects a ceiling with more than two meaningful decimal places', async () => {
+    const { onSave } = await renderSheet();
+
+    await fireEvent.changeText(field(), '50,005');
+    await save();
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('O teto deve ter no máximo 2 casas decimais.'),
+    ).toBeTruthy();
+  });
+
   it('clears the ceiling, which only an existing one can do', async () => {
     const { onSave } = await renderSheet({ budgetAmount: '200.00' });
 

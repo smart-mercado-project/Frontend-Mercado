@@ -74,20 +74,32 @@ describe('CartItemCard', () => {
     expect(screen.queryByText(/por kg/)).toBeNull();
   });
 
-  it('summarises brand, variant, contents and how many', async () => {
+  it('summarises brand, variant, and how many packages of what', async () => {
     await renderCard();
 
-    expect(
-      screen.getByText('Pilão • Extraforte • 500 g • 4 pacote'),
-    ).toBeTruthy();
+    expect(screen.getByText('Pilão • Extraforte • 4 × 500 g')).toBeTruthy();
   });
 
-  it('falls back to the stored code before the units load', async () => {
-    await renderCard({ units: [] });
+  it('shows a weight in kilos', async () => {
+    await renderCard({
+      item: {
+        ...item,
+        packageContent: undefined,
+        quantity: '1.250000',
+        unit: 'KG',
+      },
+    });
 
-    expect(
-      screen.getByText('Pilão • Extraforte • 500 g • 4 package'),
-    ).toBeTruthy();
+    expect(screen.getByText('Pilão • Extraforte • 1,25 kg')).toBeTruthy();
+  });
+
+  it('falls back to the stored code of an older unit before the units load', async () => {
+    await renderCard({
+      units: [],
+      item: { ...item, packageContent: undefined, unit: 'WASH' },
+    });
+
+    expect(screen.getByText('Pilão • Extraforte • 4 wash')).toBeTruthy();
   });
 
   it('drops the parts a manual line does not have', async () => {
@@ -100,7 +112,7 @@ describe('CartItemCard', () => {
       },
     });
 
-    expect(screen.getByText('4 pacote')).toBeTruthy();
+    expect(screen.getByText('4 un.')).toBeTruthy();
   });
 
   it.each([

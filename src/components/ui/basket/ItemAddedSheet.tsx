@@ -34,51 +34,62 @@ export function ItemAddedSheet({
   if (itemName === null) return null;
 
   return (
+    // The actions go in the footer, which never scrolls: the sheet grows to
+    // show all of them.
     <BottomSheet
       description={`${itemName} entrou no carrinho.`}
+      footer={
+        <View style={styles.actions}>
+          <Pressable
+            accessibilityLabel="Ir para o carrinho"
+            accessibilityRole="button"
+            onPress={onOpenCart}
+            style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+          >
+            <Text style={styles.primaryLabel}>Ir para o carrinho</Text>
+            <ChevronRightIcon />
+          </Pressable>
+
+          <Pressable
+            accessibilityLabel={captureCopy.entry.addAnother}
+            accessibilityRole="button"
+            onPress={onAddAnother}
+            style={({ pressed }) => [
+              styles.secondary,
+              pressed && styles.pressed,
+            ]}
+          >
+            <PlusIcon />
+            <Text style={styles.secondaryLabel}>
+              {captureCopy.entry.addAnother}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityLabel={captureCopy.compare.row}
+            accessibilityRole="button"
+            onPress={onCompare}
+            style={({ pressed }) => [
+              styles.secondary,
+              pressed && styles.pressed,
+            ]}
+          >
+            <ScaleIcon />
+            <Text style={styles.secondaryLabel}>{captureCopy.compare.row}</Text>
+          </Pressable>
+        </View>
+      }
       onClose={onClose}
       title="Item adicionado"
       visible
     >
-      <View style={styles.actions}>
-        <Pressable
-          accessibilityLabel="Ir para o carrinho"
-          accessibilityRole="button"
-          onPress={onOpenCart}
-          style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
-        >
-          <Text style={styles.primaryLabel}>Ir para o carrinho</Text>
-          <ChevronRightIcon />
-        </Pressable>
-
-        <Pressable
-          accessibilityLabel={captureCopy.entry.addAnother}
-          accessibilityRole="button"
-          onPress={onAddAnother}
-          style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
-        >
-          <PlusIcon />
-          <Text style={styles.secondaryLabel}>
-            {captureCopy.entry.addAnother}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityLabel={captureCopy.compare.row}
-          accessibilityRole="button"
-          onPress={onCompare}
-          style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
-        >
-          <ScaleIcon />
-          <Text style={styles.secondaryLabel}>{captureCopy.compare.row}</Text>
-        </Pressable>
-      </View>
+      {null}
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  actions: { gap: spacing.md },
+  actions: { gap: spacing.md, paddingBottom: spacing.sm },
   primary: {
     alignItems: 'center',
     backgroundColor: colors.brand.primary,

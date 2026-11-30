@@ -106,6 +106,11 @@ export async function syncNow(): Promise<void> {
 /** A change the server refused, worded for the shopper. */
 export type UnsyncedChange = { opId: string; description: string };
 
+export type SessionChangeCounts = {
+  pending: number;
+  notSynced: number;
+};
+
 const CHECKLIST_VERBS = {
   CHECKED: 'Marcar como coletado',
   SKIPPED: 'Pular',
@@ -169,7 +174,30 @@ function describeChange(
  * names what it was about: lines and checklist entries are named from what
  * the device knows of the trip, including lines added offline.
  */
-export async function listUnsyncedChanges(): Promise<UnsyncedChange[]> {
+export async function getSessionChangeCounts(
+  sessionId: string,
+): Promise<SessionChangeCounts> {
+  if (!isOfflineQueueEnabled()) return { pending: 0, notSynced: 0 };
+
+  const operations = await (await getOfflineRuntime()).pendingOperations();
+  const sessionOperations = operations.filter(
+    (operation) =>
+      (operation.payload as { sessionId?: unknown }).sessionId === sessionId,
+  );
+
+  return {
+    pending: sessionOperations.filter(
+      (operation) => operation.state === 'PENDING',
+    ).length,
+    notSynced: sessionOperations.filter(
+      (operation) => operation.state === 'NOT_SYNCED',
+    ).length,
+  };
+}
+
+export async function listUnsyncedChanges(
+  sessionId?: string,
+): Promise<UnsyncedChange[]> {
   if (!isOfflineQueueEnabled()) return [];
 
   const runtime = await getOfflineRuntime();
@@ -190,7 +218,12 @@ export async function listUnsyncedChanges(): Promise<UnsyncedChange[]> {
   }
 
   return state.operations
-    .filter((operation) => operation.state === 'NOT_SYNCED')
+    .filter(
+      (operation) =>
+        operation.state === 'NOT_SYNCED' &&
+        (sessionId === undefined ||
+          targetsOf(operation).sessionId === sessionId),
+    )
     .map((operation) => ({
       opId: operation.opId,
       description: describeChange(operation, names),
@@ -232,12 +265,14 @@ export async function discardChange(opId: string): Promise<void> {
 }
 
 /** Puts every refused change back in line, in its original place. */
-export async function retryUnsynced(): Promise<void> {
+export async function retryUnsynced(sessionId?: string): Promise<void> {
   if (!isOfflineQueueEnabled()) return;
 
   const runtime = await getOfflineRuntime();
   const refused = (await runtime.pendingOperations()).filter(
-    (operation) => operation.state === 'NOT_SYNCED',
+    (operation) =>
+      operation.state === 'NOT_SYNCED' &&
+      (sessionId === undefined || targetsOf(operation).sessionId === sessionId),
   );
 
   for (const operation of refused) {
@@ -313,11 +348,11 @@ export async function completeSession(
   if (!isOfflineQueueEnabled()) return shopping.completeSession(sessionId);
 
   const runtime = await getOfflineRuntime();
-  // A refused change is the shopper's to retry or discard; only one still on
-  // its way would be missing from the receipt without anyone deciding so.
+  // Both in-flight and refused changes can make the receipt disagree with the
+  // cart shown on the device.
   const waiting = (await runtime.pendingOperations()).some(
     (operation) =>
-      operation.state === 'PENDING' &&
+      (operation.state === 'PENDING' || operation.state === 'NOT_SYNCED') &&
       (operation.payload as { sessionId?: unknown }).sessionId === sessionId,
   );
 

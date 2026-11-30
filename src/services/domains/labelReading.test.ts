@@ -69,17 +69,18 @@ describe('readLabel', () => {
   });
 
   it.each([
-    ['a timeout', timeout],
-    ['no network', offline],
-    ['a missing endpoint', () => httpError(404)],
-    ['a server error', () => httpError(503)],
-  ])('reads on the device after %s', async (_, failure) => {
+    ['a timeout', timeout, 'timeout'],
+    ['no network', offline, 'network'],
+    ['a missing endpoint', () => httpError(404), 'unavailable'],
+    ['a server error', () => httpError(503), 'unavailable'],
+  ])('reads on the device after %s', async (_, failure, localReason) => {
     mockPost.mockRejectedValue(failure());
 
     const reading = await readLabel(request);
 
     expect(reading).toMatchObject({
       interpreter: 'LOCAL',
+      localReason,
       confidence: 'MEDIUM',
       prices: [{ amount: '13.90', selected: true }],
     });

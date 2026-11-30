@@ -33,6 +33,22 @@ export function formatBucketAxisLabel(
   return `${start.month}/${bucket.start.slice(2, 4)}`;
 }
 
+/**
+ * The short label under a bar. Weeks show only their first day, since the
+ * full range does not fit under a narrow bar; the selection card and the
+ * screen reader summary still read the whole interval.
+ */
+export function formatBucketTick(
+  bucket: Pick<SpendingSeriesBucket, 'start' | 'end'>,
+  granularity: SpendingSeriesGranularity,
+): string {
+  if (granularity !== 'WEEK') return formatBucketAxisLabel(bucket, granularity);
+
+  const start = dateParts(bucket.start);
+
+  return `${Number(start.day)}/${start.month}`;
+}
+
 function inferredGranularity(
   bucket: SpendingSeriesBucket,
 ): SpendingSeriesGranularity {

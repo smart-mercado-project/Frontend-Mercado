@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { captureCopy } from '@/constants/captureCopy';
 import type {
+  LocalReason,
   LabelReading,
   LabelWarning,
   PriceType,
@@ -26,6 +27,13 @@ const WARNINGS: Partial<Record<LabelWarning, string>> = {
 
 const money = (amount: string) => formatCurrencyBRL(Number(amount));
 
+/** Why the device read the label itself, in the shopper's words. */
+const LOCAL_ADVICE: Record<LocalReason, string> = {
+  timeout: captureCopy.label.slow,
+  network: captureCopy.label.offline,
+  unavailable: captureCopy.label.unavailable,
+};
+
 /**
  * What the shopper should do about the price, if anything. A confident
  * reading says nothing: the price is already in the field.
@@ -33,11 +41,11 @@ const money = (amount: string) => formatCurrencyBRL(Number(amount));
 function status(
   reading: LabelReading,
 ): { text: string; check: boolean } | null {
-  // Read on the device a moment ago; the API's answer replaces it shortly.
-  if (reading.provisional)
-    return { text: captureCopy.label.checking, check: false };
   if (reading.interpreter === 'LOCAL') {
-    return { text: captureCopy.label.offline, check: true };
+    return {
+      text: LOCAL_ADVICE[reading.localReason ?? 'network'],
+      check: true,
+    };
   }
   if (reading.confidence === 'HIGH') return null;
   if (reading.confidence === 'MEDIUM') {

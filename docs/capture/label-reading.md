@@ -45,7 +45,7 @@ the same time (`shoot` and `readCode` in `add-item.tsx`):
 Ler
  ├─ code in the box (EAN-13, EAN-8 or UPC-A, valid check digit, not a store's own number)
  │    → the catalog knows it → its quick-add card at once; the label in the same photo, if there
- │                             is one, fills its price on that card (as "Conferindo o preço…")
+ │                             is one, fills its price on that card
  │    → unknown              → the label in the photo fills the form, with the code; without a
  │                             readable label, the form opens with the code
  └─ no code → the photo is read as below
@@ -59,9 +59,11 @@ framed on purpose, so its tap takes only the photo. Without label reading (iOS, 
 ## Flow
 
 ```
-Ler → photo, kept in memory as the upright image (no JPEG written and read back)
+Ler → "Segure firme…" → photo at 1920×1440 (or the camera's closest size), kept in memory as
+       the upright image (no JPEG written and read back); a light vibration says it is taken, and
+       the reading box dims while it is read
   ├─ text (src/services/device/labelImage.ts)
-  │    → crop to the reading box (full resolution, JPEG 0.95), then at the same time:
+  │    → crop to the reading box (the photo's resolution, JPEG 0.95), then at the same time:
   │        ├─ on-device OCR (ML Kit) → lines with boxes
   │        ├─ printed product code (expo-camera scanFromURLAsync, 1.5 s at most; counts only
   │        │  if read by 150 ms after the text, or in full when the photo has no text)
@@ -76,15 +78,36 @@ Ler → photo, kept in memory as the upright image (no JPEG written and read bac
       catalog product or shelf label → as below
       produce the model recognized   → produce card (identity from the photo, price from a sign)
       a produce sign alone           → produce card, or a line named after the sign, or the form
-      nothing                        → "Não foi possível ler. Aproxime a câmera e tente novamente."
+      nothing                        → "Não foi possível ler. Segure firme…" (see "Torch and failure advice")
   → a label:
       scanned product        → its quick-add card, price filled in
       code on the label      → that catalog product, price filled in
       anything else          → the full form, filled from the label
 ```
 
-`useLabelReading` holds the steps (`framing`, `processing`, `reading`, `failed`). One photo is taken
-at a time; cancelling or leaving the screen drops a reading still in flight.
+`useLabelReading` holds the steps (`framing`, `processing`, `retaking`, `reading`, `failed`). One
+photo is read at a time; cancelling or leaving the screen drops a reading still in flight.
+
+## Another photo when the first shows no price
+
+A slanted label or a moving hand often gives text without a price. When the first photo's text has
+no money value at all (a value per kilo or per unit counts), the app takes up to two more photos by
+itself (`retaking`, "Segure firme…"), reads each one and keeps the most complete: more money values
+first, then more lines. It stops at the first photo that shows a price. A photo with no text is not
+retaken: it is produce, or too far to read. A product already on screen, read behind its card, is
+not retaken either.
+
+Only the chosen photo goes on: its crop is the one sent, as with a single photo. The produce model
+reads the first photo only. Every photo and every crop is deleted once read.
+
+## Torch and failure advice
+
+The camera has a torch button in its corner (**Ligar lanterna** / **Desligar lanterna**). It lights
+the camera's flash without reconfiguring the camera; a phone without a flash ignores it. It turns
+off when the screen loses focus.
+
+A failed reading says "Não foi possível ler. Segure firme, de frente para a etiqueta, e tente de
+novo." and, with the torch off, adds "Se estiver escuro, ligue a lanterna.".
 
 With `kind: AUTO` the API tells a shelf label from a produce sign and answers which one it read.
 Read on the device, without the API, the text is treated as a shelf label.
@@ -118,9 +141,9 @@ the text, so a code outside the frame (the neighbouring label) is never seen
 The code goes with the text as `printedBarcode`, and the API looks it up as a scan would while it
 reads the label, then answers with the product as `catalogProduct` (`source: PRINTED_CODE`).
 Without a printed code or a scanned product, the API looks up the GTIN it read in the text instead
-(`source: LABEL_TEXT`). Either way the app makes one request per photo. A lookup the API cannot
-finish in 2 s leaves the product out of that reading; the product is in the catalog for the next
-scan.
+(`source: LABEL_TEXT`). Either way the app makes one reading request per photo. A
+lookup the API cannot finish in 2 s leaves the product out of that reading; the product is in the
+catalog for the next scan.
 
 | Reading for       | Code on the photo    | Result                                                                                     |
 | ----------------- | -------------------- | ------------------------------------------------------------------------------------------ |
@@ -139,14 +162,14 @@ Only what helps a decision or fixes a problem is said, in the words of
 `src/constants/captureCopy.ts`. Nothing confirms what the screen already shows, and words of the
 system ("catálogo", "cadastro") stay out.
 
-| Reading                                                              | Shown                                                                                     |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `HIGH`                                                               | The price filled in, nothing else                                                         |
-| `MEDIUM`                                                             | The price filled in, "Confira o preço."                                                   |
-| `LOW`                                                                | The prices as chips, none chosen, "Qual destes é o preço?"                                |
-| Read on the device                                                   | Like `MEDIUM`, "Sem internet: confira o preço."                                           |
-| `PRODUCT_MISMATCH`                                                   | "Esta etiqueta parece ser de outro produto. Usar mesmo assim?"; adding waits for that tap |
-| `PRICE_INCONSISTENT`, `MULTIBUY_NOT_APPLIED`, `MEMBER_PRICE_PRESENT` | One sentence each                                                                         |
+| Reading                                                              | Shown                                                                                                                                                                                    |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HIGH`                                                               | The price filled in, nothing else                                                                                                                                                        |
+| `MEDIUM`                                                             | The price filled in, "Confira o preço."                                                                                                                                                  |
+| `LOW`                                                                | The prices as chips, none chosen, "Qual destes é o preço?"                                                                                                                               |
+| Read on the device                                                   | Like `MEDIUM`, with why: "A leitura demorou: confira o preço." (no answer in 8 s), "Sem internet: confira o preço." (no connection) or "A leitura falhou: confira o preço." (404 or 5xx) |
+| `PRODUCT_MISMATCH`                                                   | "Esta etiqueta parece ser de outro produto. Usar mesmo assim?"; adding waits for that tap                                                                                                |
+| `PRICE_INCONSISTENT`, `MULTIBUY_NOT_APPLIED`, `MEMBER_PRICE_PRESENT` | One sentence each                                                                                                                                                                        |
 
 ## How a line records its origin
 
@@ -171,8 +194,12 @@ keeps corrected readings measurable.
 
 When the API cannot answer, `src/utils/capture/localLabelParser.ts` reads the money values on the
 device: the tallest one is the price, and a value followed by a unit marker (`/KG`, `100G`,
-`/LITRO`, `UN`...) is the price per kilo, litre or unit. It has no dictionaries and makes no checks,
-so its result is never more than `MEDIUM`.
+`/LITRO`, `UN`...) is the price per kilo, litre or unit. The name and the contents come from the
+first line with words above the price, joined with the next one when it is the same size: the
+contents (`500ML`, `2X100G`, `5 KG`) are taken out of the name, and so are codes, numbers and words
+such as "Varejo" or "Clube". It has no dictionaries and makes no checks, so abbreviations and
+brands stay in the name as printed ("Bisc Amanteigado Triplo"), and its result is never more than
+`MEDIUM`.
 
 ## What leaves the phone, and what is kept
 
@@ -206,15 +233,12 @@ When it is off, nothing about label reading is shown and every other way into th
 before. In development, a line under the add screen's search field says why it is off. To run it, use a
 development build ([Android development](../development/android.md)).
 
-## The price read first
+## Nothing shown before the answer
 
-For the label of a scanned product, the device's own parser (`localLabelParser.ts`) reads the text
-as soon as OCR is done. When it finds a single price, the quick-add card shows it at once with
-"Conferindo o preço…" while the API reads the label (`checking` in `useLabelReading`). The API's
-answer then replaces that reading on the same card: it refills the price only if the shopper has
-not typed or chosen one. Adding before the answer adds the price on the card and drops the answer;
-so does closing the card or picking another product. Other photos wait for the API, since the
-product itself (a printed code, a new product's form) comes from it.
+The screen shows nothing the device read on its own while the API reads the label: the device's
+parser (`localLabelParser.ts`) is used only when the API cannot answer (see
+[Offline reading](#offline-reading)). Closing the card, picking another product, reading another
+photo or leaving the form drops the answer, so a late one never lands on another product.
 
 ## Measuring a capture
 
@@ -227,7 +251,7 @@ development builds and in release builds made with `EXPO_PUBLIC_CAPTURE_TIMINGS=
 | `shutter`                                                   | Taking the photo (its own duration)                                            |
 | `crop`, `ocr`, `code`, `copy`, `prepared`                   | Crop saved, text read, printed code read, upload copy made, text ready to send |
 | `codeFound`                                                 | Whether the printed code came in time                                          |
-| `provisional`                                               | Price read on the device shown on the card                                     |
+| `retakes`, `retaking`                                       | Extra photos taken when the first showed no price, and how long they took      |
 | `request`                                                   | The API request (its own duration)                                             |
 | `serverRules`, `serverModel`, `serverLookup`, `serverTotal` | The API's `Server-Timing`                                                      |
 | `modelWait`, `decidedByText`                                | Time waiting for the produce model, and whether the text made it unnecessary   |

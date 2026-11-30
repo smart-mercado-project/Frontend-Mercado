@@ -9,6 +9,12 @@ export type Comparison = {
   entries: CompareEntry[];
   /** The cart line this comparison may swap out; set when opened from it. */
   replacingItemId?: string;
+  /**
+   * Where that line was compared from: the cart (the default), which the
+   * shopper goes back to once done, or the add screen right after adding it,
+   * which stays.
+   */
+  openedFrom?: 'cart' | 'added';
 };
 
 export type ComparisonAction =
@@ -17,6 +23,7 @@ export type ComparisonAction =
       sessionId: string | null;
       entries?: CompareEntry[];
       replacingItemId?: string;
+      openedFrom?: 'cart' | 'added';
     }
   | { type: 'add'; entry: CompareEntry }
   /**
@@ -43,6 +50,7 @@ export function comparisonReducer(
         sessionId: action.sessionId,
         entries: action.entries ?? [],
         replacingItemId: action.replacingItemId,
+        openedFrom: action.openedFrom,
       };
     case 'clear':
       return null;

@@ -138,6 +138,201 @@ describe('CartItemForm', () => {
     });
   });
 
+  it('does not preview or submit a price the API would round to another value', async () => {
+    const { onSubmit } = await fromCatalog();
+
+    await typePrice('1,005');
+
+    expect(screen.getByText('Total do item')).toBeTruthy();
+    expect(screen.getByText('--')).toBeTruthy();
+
+    await submit();
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('O preço deve ter no máximo 2 casas decimais.'),
+    ).toBeTruthy();
+  });
+
+  it('does not total or submit a weight beyond the gram', async () => {
+    const { onSubmit } = await renderForm({
+      draft: { ...EMPTY_DRAFT, name: 'Tomate', unit: 'KG', quantity: '' },
+    });
+
+    await fireEvent.changeText(
+      screen.getByLabelText('Preço por kg (R$) *'),
+      '7,50',
+    );
+    await fireEvent.changeText(screen.getByLabelText('Peso (kg) *'), '1,2505');
+
+    expect(screen.getByLabelText('Adicionar ao carrinho')).toBeTruthy();
+    expect(screen.queryByText(/Adicionar ao carrinho \(/)).toBeNull();
+    await submit();
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('O peso deve ficar entre 0,001 e 999,999 kg.'),
+    ).toBeTruthy();
+  });
+
+  describe('counting packages or weighing', () => {
+    it('counts packages with no unit to choose', async () => {
+      await fromCatalog();
+
+      expect(screen.queryByLabelText('Unidade da quantidade')).toBeNull();
+
+      await fireEvent.press(screen.getByLabelText('Aumentar quantidade'));
+      await fireEvent.press(screen.getByLabelText('Aumentar quantidade'));
+      await fireEvent.press(screen.getByLabelText('Diminuir quantidade'));
+
+      expect(screen.getByLabelText('Quantidade *').props.value).toBe('2');
+    });
+
+    it('never counts below one package', async () => {
+      await fromCatalog();
+
+      await fireEvent.press(screen.getByLabelText('Diminuir quantidade'));
+
+      expect(screen.getByLabelText('Quantidade *').props.value).toBe('1');
+    });
+
+    it('refuses part of a package', async () => {
+      const { onSubmit } = await fromCatalog();
+
+      await typePrice('13,90');
+      await fireEvent.changeText(screen.getByLabelText('Quantidade *'), '1,5');
+      await submit();
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(
+        screen.getByText('Informe quantas embalagens, de 1 a 999.'),
+      ).toBeTruthy();
+    });
+
+    it('sold by the kilo, asks for the weight and the price per kilo, and leaves contents out', async () => {
+      const { onSubmit } = await fromCatalog();
+
+      await fireEvent(
+        screen.getByLabelText('Vendido por kg'),
+        'valueChange',
+        true,
+      );
+
+      expect(screen.queryByLabelText('Conteúdo')).toBeNull();
+      expect(screen.queryByLabelText('Preço por embalagem (R$) *')).toBeNull();
+
+      await fireEvent.changeText(screen.getByLabelText('Peso (kg) *'), '1,25');
+      await fireEvent.changeText(
+        screen.getByLabelText('Preço por kg (R$) *'),
+        '7,50',
+      );
+
+      expect(screen.getByText(/7,50 por kg$/)).toBeTruthy();
+      expect(
+        screen.getByText(/Adicionar ao carrinho \(R\$\s?9,38\)/),
+      ).toBeTruthy();
+      await submit();
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          quantity: '1.250000',
+          unit: 'KG',
+          packageQuantity: undefined,
+          packageUnit: '',
+          priceAmount: '7.50',
+        }),
+      );
+    });
+
+    it('submits by the kilo even after contents were half typed', async () => {
+      const { onSubmit } = await renderForm({
+        draft: { ...EMPTY_DRAFT, name: 'Tomate' },
+      });
+
+      await fireEvent.changeText(screen.getByLabelText('Conteúdo'), '500');
+      await fireEvent(
+        screen.getByLabelText('Vendido por kg'),
+        'valueChange',
+        true,
+      );
+      await fireEvent.changeText(screen.getByLabelText('Peso (kg) *'), '1');
+      await fireEvent.changeText(
+        screen.getByLabelText('Preço por kg (R$) *'),
+        '7,50',
+      );
+      await submit();
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    });
+
+    it('keeps a loose item counted one by one across the switch', async () => {
+      await renderForm({
+        draft: draftFromCartItem({
+          ...cartLine,
+          packageContent: undefined,
+          unit: 'UNIT',
+        }),
+      });
+
+      await fireEvent(
+        screen.getByLabelText('Vendido por kg'),
+        'valueChange',
+        true,
+      );
+      await fireEvent(
+        screen.getByLabelText('Vendido por kg'),
+        'valueChange',
+        false,
+      );
+
+      expect(screen.getByLabelText('Preço por unidade (R$) *')).toBeTruthy();
+    });
+
+    it('goes back to one package when no longer sold by the kilo', async () => {
+      await fromCatalog({
+        draft: { ...draftFromSku(cafe), unit: 'KG', quantity: '0,8' },
+      });
+
+      await fireEvent(
+        screen.getByLabelText('Vendido por kg'),
+        'valueChange',
+        false,
+      );
+
+      expect(screen.getByLabelText('Quantidade *').props.value).toBe('1');
+      expect(screen.getByLabelText('Preço por embalagem (R$) *')).toBeTruthy();
+    });
+
+    it('opens a line weighed in kilos sold by the kilo', async () => {
+      await renderForm({
+        draft: draftFromCartItem({
+          ...cartLine,
+          packageContent: undefined,
+          quantity: '1.250000',
+          unit: 'KG',
+          priceAmount: '7.50',
+        }),
+      });
+
+      expect(screen.getByLabelText('Peso (kg) *').props.value).toBe('1,25');
+      expect(screen.getByLabelText('Vendido por kg').props.value).toBe(true);
+    });
+
+    it('keeps the unit an older line was saved in, with no switch', async () => {
+      await renderForm({
+        draft: draftFromCartItem({
+          ...cartLine,
+          quantity: '1.500000',
+          unit: 'L',
+        }),
+      });
+
+      expect(screen.getByLabelText('Quantidade (L) *').props.value).toBe('1,5');
+      expect(screen.getByLabelText('Preço por L (R$) *')).toBeTruthy();
+      expect(screen.queryByLabelText('Vendido por kg')).toBeNull();
+    });
+  });
+
   describe('moving through the form', () => {
     it('goes from the name to the brand on next', async () => {
       await renderForm();

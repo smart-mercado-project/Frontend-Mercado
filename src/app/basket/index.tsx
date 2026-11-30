@@ -38,6 +38,7 @@ import { goBack } from '@/utils/navigation/goBack';
 import {
   listMeasurementUnits,
   discardChange,
+  getSessionChangeCounts,
   getActiveSessionView,
   listUnsyncedChanges,
   removeCartItem,
@@ -48,6 +49,7 @@ import {
   updateCartItem,
   updateChecklistStatus,
   type UnsyncedChange,
+  type SessionChangeCounts,
 } from '@/services/offline/shoppingRepository';
 import { UnsyncedChangesSheet } from '@/components/ui/basket/UnsyncedChangesSheet';
 import type { PendingMark } from '@/services/offline/sessionOverlay';
@@ -70,6 +72,10 @@ export default function BasketScreen() {
   const [checklistError, setChecklistError] = useState<string>();
   /** Lines whose change the server does not have yet, or has refused. */
   const [marks, setMarks] = useState<Record<string, PendingMark>>({});
+  const [sessionChanges, setSessionChanges] = useState<SessionChangeCounts>({
+    pending: 0,
+    notSynced: 0,
+  });
   /** The refused changes, while their sheet is open. */
   const [unsynced, setUnsynced] = useState<UnsyncedChange[] | null>(null);
   const [resolving, setResolving] = useState(false);
@@ -83,9 +89,13 @@ export default function BasketScreen() {
 
     try {
       const view = await getActiveSessionView();
+      const changes = view.session
+        ? await getSessionChangeCounts(view.session.id)
+        : { pending: 0, notSynced: 0 };
 
       setSession(view.session);
       setMarks(view.overlay.items);
+      setSessionChanges(changes);
     } catch (error) {
       setErrorMessage(
         describeRequestError(error, {
@@ -110,12 +120,16 @@ export default function BasketScreen() {
             listMeasurementUnits(),
             getActiveSessionView(),
           ]);
+          const changes = view.session
+            ? await getSessionChangeCounts(view.session.id)
+            : { pending: 0, notSynced: 0 };
 
           if (!active) return;
 
           setUnits(loadedUnits);
           setSession(view.session);
           setMarks(view.overlay.items);
+          setSessionChanges(changes);
           setErrorMessage(undefined);
         } catch (error) {
           if (!active) return;
@@ -145,18 +159,32 @@ export default function BasketScreen() {
   });
 
   const review = async () => {
-    setUnsynced(await listUnsyncedChanges().catch(() => []));
+    try {
+      setUnsynced(await listUnsyncedChanges(session?.id));
+    } catch (error) {
+      setErrorMessage(
+        describeRequestError(error, {
+          fallback: 'Não foi possível carregar as alterações não aceitas.',
+        }),
+      );
+    }
   };
 
   const retry = async () => {
     setResolving(true);
 
     try {
-      await retryUnsynced();
+      await retryUnsynced(session?.id);
       setUnsynced(null);
+      await reload();
+    } catch (error) {
+      setErrorMessage(
+        describeRequestError(error, {
+          fallback: 'Não foi possível reenviar as alterações.',
+        }),
+      );
     } finally {
       setResolving(false);
-      await reload();
     }
   };
 
@@ -166,13 +194,19 @@ export default function BasketScreen() {
     try {
       await discardChange(change.opId);
 
-      const left = await listUnsyncedChanges().catch(() => []);
+      const left = await listUnsyncedChanges(session?.id);
 
       // Nothing left to decide: the sheet has done its job.
       setUnsynced(left.length > 0 ? left : null);
+      await reload();
+    } catch (error) {
+      setErrorMessage(
+        describeRequestError(error, {
+          fallback: 'Não foi possível descartar a alteração.',
+        }),
+      );
     } finally {
       setResolving(false);
-      await reload();
     }
   };
 
@@ -303,8 +337,10 @@ export default function BasketScreen() {
 
   if (offline?.connectivity === 'offline') {
     finishBlocked = 'Para finalizar a compra, é preciso estar conectado.';
-  } else if (offline && offline.pending > 0) {
+  } else if (sessionChanges.pending > 0) {
     finishBlocked = 'Aguarde o envio das alterações para finalizar a compra.';
+  } else if (sessionChanges.notSynced > 0) {
+    finishBlocked = 'Revise as alterações não aceitas para finalizar a compra.';
   }
   const progress = session ? checklistProgress(session) : null;
   // Before the first item there is no session, and so no summary to show.
@@ -471,6 +507,17 @@ export default function BasketScreen() {
         >
           {finishBlocked ? (
             <Text style={styles.finishBlocked}>{finishBlocked}</Text>
+          ) : null}
+          {sessionChanges.notSynced > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void review()}
+              style={({ pressed }) => pressed && styles.pressed}
+            >
+              <Text style={styles.finishBlockedLink}>
+                Revisar alterações não aceitas
+              </Text>
+            </Pressable>
           ) : null}
           <Pressable
             accessibilityLabel="Adicionar produto"
@@ -717,6 +764,14 @@ const styles = StyleSheet.create({
     fontSize: typography.size.caption,
     fontWeight: typography.weight.semibold,
     lineHeight: typography.lineHeight.caption,
+    textAlign: 'center',
+  },
+  finishBlockedLink: {
+    color: colors.brand.primary,
+    fontFamily: typography.family.display,
+    fontSize: typography.size.caption,
+    fontWeight: typography.weight.heavy,
+    textDecorationLine: 'underline',
     textAlign: 'center',
   },
 });

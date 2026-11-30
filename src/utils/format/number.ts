@@ -33,6 +33,24 @@ export function parseDecimalInput(text: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+/** True when meaningful fractional digits exceed the scale the API stores. */
+export function exceedsDecimalScale(text: string, scale: number): boolean {
+  const cleaned = text.trim().replace(/[^\d.,]/g, '');
+  const decimalIndex = Math.max(
+    cleaned.lastIndexOf(','),
+    cleaned.lastIndexOf('.'),
+  );
+
+  if (decimalIndex === -1) return false;
+
+  const fraction = cleaned
+    .slice(decimalIndex + 1)
+    .replace(/[.,]/g, '')
+    .replace(/0+$/, '');
+
+  return fraction.length > scale;
+}
+
 export function formatCurrencyBRL(value: number): string {
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',

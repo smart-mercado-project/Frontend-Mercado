@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { LabelPhoto } from '@/components/ui/basket/BarcodeScannerView';
-import { prepareLabelImage } from '@/services/device/labelImage';
+import {
+  prepareLabelImage,
+  type PreparedLabel,
+} from '@/services/device/labelImage';
 import type { CatalogSku } from '@/services/domains/catalog';
 import {
   readLabel,
@@ -33,11 +36,16 @@ export type LabelReadingState =
   | { status: 'idle' }
   | { status: 'framing'; target: LabelTarget }
   | { status: 'processing'; target: LabelTarget }
+  /**
+   * The photo showed text but no price, as from a slanted label or a shaking
+   * hand: another one is being taken, and the camera must stay still.
+   */
+  | { status: 'retaking'; target: LabelTarget }
   | { status: 'reading'; target: LabelTarget }
   /**
-   * The device read the price of a scanned product's label and handed it over
-   * as provisional; the API is confirming it. The screen treats the reading as
-   * over, and the API's answer still arrives through `capture`.
+   * The label of a product already on screen is being read behind its card.
+   * The screen treats the reading as over, and the API's answer still arrives
+   * through `capture`.
    */
   | { status: 'checking'; target: LabelTarget }
   | { status: 'failed'; target: LabelTarget };
@@ -90,6 +98,21 @@ const DEFAULTS: Dependencies = {
  */
 export const RECOGNITION_GRACE_MS = 1_500;
 
+/** Photos taken after the first, at most, when none shows a price. */
+export const MAX_RETAKES = 2;
+
+/** How many money values the text shows, marked per kilo or unit or not. */
+function moneyCount(lines: Parameters<typeof parseLabelLocally>[1]): number {
+  // Read as a sign, a value per kilo or per unit counts too.
+  const read = parseLabelLocally('PRODUCE_SIGN', lines);
+
+  return read.prices.length + (read.unitPrice ? 1 : 0);
+}
+
+/** The more money values, then the more lines, the more complete a photo. */
+const completeness = (prepared: PreparedLabel) =>
+  moneyCount(prepared.lines) * 100 + prepared.lines.length;
+
 /** The answer, or null once `ms` pass; the timer never outlives the answer. */
 function within<T>(answer: Promise<T | null>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -121,10 +144,12 @@ function printedCodeOf(
 
 export type CaptureOptions = {
   /**
-   * The price the device read on a scanned product's label, before the API
-   * answers; called only when the text shows a single price.
+   * Takes another photo of what the camera shows. When the first photo shows
+   * text but no money value, up to `MAX_RETAKES` more are taken and the most
+   * complete is read. A photo with no text at all is not retaken: it is
+   * produce, or too far to read.
    */
-  onProvisional?: (reading: LabelReading, target: LabelTarget) => void;
+  retake?: () => Promise<LabelPhoto>;
   /**
    * What the photo is for, when the screen learned it after the reading was
    * framed: the product a code read with the same tap named, or that code.
@@ -138,20 +163,6 @@ export type CaptureOptions = {
 };
 
 /**
- * The device's own reading of a scanned product's label, when it is sure
- * enough to show while the API confirms it: one price, nothing to choose.
- */
-function provisionalReading(
-  lines: Parameters<typeof parseLabelLocally>[1],
-): LabelReading | null {
-  const local = parseLabelLocally('SHELF_LABEL', lines);
-
-  return local.prices.length === 1 && local.prices[0].selected
-    ? { ...local, provisional: true }
-    : null;
-}
-
-/**
  * One reading from photo to result. The text and the printed code are read on
  * the device, and one request asks the API to interpret the text and name the
  * product the code points to; at the same time, on the same photo, the produce
@@ -162,10 +173,9 @@ function provisionalReading(
  * late answer never lands on a different product. The photo is deleted once
  * both are done.
  *
- * For the label of a scanned product, the price the device reads on its own is
- * handed to `onProvisional` as soon as the text is read, when it shows a single
- * price, and the state becomes `checking` until the API answers. Each capture
- * logs its stage times (`captureTimings`).
+ * Nothing the device reads on its own is shown while the API reads the label:
+ * its guesses were often wrong, and the answer replacing them looked like a
+ * fault. Each capture logs its stage times (`captureTimings`).
  *
  * `capture` resolves with the outcome, so the screen acts on it in the same
  * handler that took the photo.
@@ -202,7 +212,11 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
       // One photo at a time. Without a product to read the label for, the
       // photo is simply whatever the camera sees; a failed attempt keeps the
       // target, so the next photo is a retry.
-      if (state.status === 'processing' || state.status === 'reading') {
+      if (
+        state.status === 'processing' ||
+        state.status === 'retaking' ||
+        state.status === 'reading'
+      ) {
         return { status: 'cancelled' };
       }
 
@@ -245,26 +259,61 @@ export function useLabelReading(dependencies: Dependencies = DEFAULTS) {
         dependencies.discard(source),
       );
 
+      /**
+       * The first photo, or a better one when it showed text but no price.
+       * Each extra photo is read and let go before the next is taken.
+       */
+      const bestPrepared = async (): Promise<PreparedLabel | undefined> => {
+        let best = await preparing;
+
+        Object.assign(timings, best.timings);
+
+        const needsAnother = (prepared: PreparedLabel) =>
+          prepared.lines.length > 0 && moneyCount(prepared.lines) === 0;
+
+        if (!options.retake || !needsAnother(best)) return best;
+
+        const retaking = stopwatch();
+        let taken = 0;
+
+        while (taken < MAX_RETAKES && needsAnother(best)) {
+          if (controller.signal.aborted) return undefined;
+          setState({ status: 'retaking', target });
+
+          const next = await options.retake().catch(() => null);
+
+          if (!next) break;
+          taken++;
+          if (controller.signal.aborted) {
+            dependencies.discard(next.photo.source);
+
+            return undefined;
+          }
+          if (!options.background) setState({ status: 'processing', target });
+
+          const prepared = await dependencies.prepare(next).catch(() => null);
+
+          if (prepared && completeness(prepared) > completeness(best)) {
+            best = prepared;
+          }
+        }
+
+        timings.retakes = taken;
+        timings.retaking = retaking();
+
+        return best;
+      };
+
       const readText = async () => {
-        const prepared = await preparing;
+        const prepared = await bestPrepared();
+
+        timings.prepared = elapsed();
+
+        if (!prepared || controller.signal.aborted) return undefined;
+
         const { lines, image, barcode } = prepared;
 
-        Object.assign(timings, prepared.timings, { prepared: elapsed() });
-
-        if (controller.signal.aborted) return undefined;
-
-        const provisional =
-          target.skuId && options.onProvisional && lines.length > 0
-            ? provisionalReading(lines)
-            : null;
-
-        if (provisional) {
-          setState({ status: 'checking', target });
-          options.onProvisional?.(provisional, target);
-          timings.provisional = elapsed();
-        } else if (!options.background) {
-          setState({ status: 'reading', target });
-        }
+        if (!options.background) setState({ status: 'reading', target });
 
         const request: LabelReadingRequest = {
           // The label of a product on screen is a shelf label; anything else

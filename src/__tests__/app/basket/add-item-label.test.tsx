@@ -18,6 +18,7 @@ import { addCartItem, getActiveSession } from '@/services/domains/shopping';
 import { listItemHistory } from '@/services/domains/itemHistory';
 import { listMeasurementUnits } from '@/services/domains/referenceData';
 
+let mockTorchOn = false;
 const mockSearchParams = jest.fn(
   (): { mode?: string; listItem?: string } => ({}),
 );
@@ -60,6 +61,8 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
             preview: { width: 300, height: 250 },
           };
         },
+        torchOn: () => mockTorchOn,
+        turnTorchOff: () => undefined,
         listenForCode: async () => {
           const data = mockNextCode;
 
@@ -193,6 +196,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockNextCode = undefined;
   mockPhotoFails = false;
+  mockTorchOn = false;
   mockSearchParams.mockReturnValue({});
   mockSupport.mockReturnValue({ available: true });
   mockPrepare.mockResolvedValue({
@@ -362,9 +366,53 @@ describe('AddCartItemScreen reading a shelf label', () => {
     await photographLabel();
 
     expect(
-      await screen.findByText(/Não foi possível ler\. Aproxime a câmera/),
+      await screen.findByText(/Não foi possível ler\. Segure firme/),
     ).toBeTruthy();
     expect(mockAddCartItem).not.toHaveBeenCalled();
+  });
+
+  it('suggests the torch when the reading fails with it off, and not with it on', async () => {
+    mockPrepare.mockResolvedValue({ lines: [] });
+    mockReadLabel.mockResolvedValue(
+      reading({ confidence: 'NONE', prices: [], unitPrice: undefined }),
+    );
+
+    await renderScreen();
+    await photographLabel();
+
+    expect(
+      await screen.findByText(/Se estiver escuro, ligue a lanterna\./),
+    ).toBeTruthy();
+
+    mockTorchOn = true;
+    await photographLabel();
+
+    await waitFor(() =>
+      expect(screen.queryByText(/ligue a lanterna/)).toBeNull(),
+    );
+    expect(
+      screen.getByText(/Não foi possível ler\. Segure firme/),
+    ).toBeTruthy();
+  });
+
+  it('takes another photo by itself when the first shows text but no price', async () => {
+    const line = (text: string, height: number, top: number) => ({
+      text,
+      box: { left: 0, top, width: 200, height },
+    });
+
+    mockPrepare
+      .mockResolvedValueOnce({ lines: [line('AGUA MINERAL', 18, 0)] })
+      .mockResolvedValueOnce({
+        lines: [line('AGUA MINERAL', 18, 0), line('R$ 1,39', 40, 30)],
+      });
+
+    await renderScreen();
+    await photographLabel();
+
+    await waitFor(() => expect(mockReadLabel).toHaveBeenCalled());
+    expect(mockPrepare).toHaveBeenCalledTimes(2);
+    expect(mockReadLabel.mock.calls[0][0].lines).toHaveLength(2);
   });
 
   it('waits for a tap before using a label that seems to be of another product', async () => {
@@ -652,94 +700,23 @@ describe('AddCartItemScreen reading a shelf label', () => {
   });
 });
 
-describe('AddCartItemScreen showing the price the device read first', () => {
-  /** A label read for the scanned coffee whose API answer waits for `answer`. */
-  async function readCoffeeLabel() {
+describe('AddCartItemScreen while the API reads a label', () => {
+  it('shows nothing the device read until the API answers', async () => {
     let answer: (value: LabelReading) => void = () => {};
 
-    mockLookUpBarcode.mockResolvedValue(coffee);
     mockReadLabel.mockImplementationOnce(
       () => new Promise<LabelReading>((resolve) => (answer = resolve)),
     );
-
     await renderScreen();
-    await scanCode();
-    await fireEvent.press(
-      await screen.findByLabelText('Ler a etiqueta deste produto'),
-    );
     await photographLabel();
 
-    return (value: LabelReading) => act(async () => answer(value));
-  }
+    expect(screen.queryByLabelText('Preço por embalagem (R$) *')).toBeNull();
 
-  it('fills the price at once and says it is being checked', async () => {
-    const confirm = await readCoffeeLabel();
+    await act(async () => answer(reading()));
 
     expect(
-      (await screen.findByLabelText('Preço na prateleira')).props.value,
+      (await screen.findByLabelText('Preço por embalagem (R$) *')).props.value,
     ).toBe('13,90');
-    expect(screen.getByText('Conferindo o preço…')).toBeTruthy();
-
-    await confirm(reading());
-
-    await waitFor(() =>
-      expect(screen.queryByText('Conferindo o preço…')).toBeNull(),
-    );
-    expect(screen.getByLabelText('Preço na prateleira').props.value).toBe(
-      '13,90',
-    );
-  });
-
-  it('takes the price the API read when the shopper has not touched it', async () => {
-    const confirm = await readCoffeeLabel();
-
-    await screen.findByText('Conferindo o preço…');
-    await confirm(
-      reading({
-        prices: [{ amount: '12.90', type: 'PROMOTIONAL', selected: true }],
-      }),
-    );
-
-    await waitFor(() =>
-      expect(screen.getByLabelText('Preço na prateleira').props.value).toBe(
-        '12,90',
-      ),
-    );
-  });
-
-  it('keeps a price the shopper typed while it was being checked', async () => {
-    const confirm = await readCoffeeLabel();
-
-    await fireEvent.changeText(
-      await screen.findByLabelText('Preço na prateleira'),
-      '11,50',
-    );
-    await confirm(
-      reading({
-        prices: [{ amount: '12.90', type: 'PROMOTIONAL', selected: true }],
-      }),
-    );
-
-    expect(screen.getByLabelText('Preço na prateleira').props.value).toBe(
-      '11,50',
-    );
-  });
-
-  it('adds with the price read on the device and drops the late answer', async () => {
-    const confirm = await readCoffeeLabel();
-
-    await screen.findByText('Conferindo o preço…');
-    await fireEvent.press(screen.getByLabelText('Adicionar e continuar lendo'));
-
-    expect(await addedLine()).toMatchObject({
-      skuId: 'sku-cafe',
-      priceAmount: '13.90',
-      priceSource: 'SHELF_LABEL',
-    });
-
-    await confirm(reading());
-
-    expect(screen.queryByLabelText('Preço na prateleira')).toBeNull();
   });
 });
 

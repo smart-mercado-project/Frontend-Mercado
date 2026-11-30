@@ -11,7 +11,7 @@ import { TextInput } from 'react-native';
 import AddCartItemScreen from '@/app/basket/add-item';
 import { useLabelReadingSupport } from '@/hooks/useLabelReadingSupport';
 import { prepareLabelImage } from '@/services/device/labelImage';
-import { lookUpBarcode } from '@/services/domains/catalog';
+import { lookUpBarcode, searchSkus } from '@/services/domains/catalog';
 import { listItemHistory } from '@/services/domains/itemHistory';
 import { readLabel, type LabelReading } from '@/services/domains/labelReading';
 import { recordPriceObservations } from '@/services/domains/priceObservations';
@@ -24,6 +24,7 @@ import {
 } from '@/services/domains/shopping';
 import { comparisonStore } from '@/stores/comparisonStore';
 import { entryFromCartItem } from '@/utils/compare/entries';
+import { goBack } from '@/utils/navigation/goBack';
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({}),
@@ -37,6 +38,7 @@ jest.mock('@/utils/navigation/goBack', () => ({ goBack: jest.fn() }));
 
 // The camera hands over the code a tap on Ler finds (`mockNextCode`) and a
 // photo, the way the real view does.
+let mockTorchOn = false;
 let mockNextCode: string | undefined;
 let mockPhotoFails = false;
 
@@ -56,6 +58,8 @@ jest.mock('@/components/ui/basket/BarcodeScannerView', () => {
             preview: { width: 300, height: 250 },
           };
         },
+        torchOn: () => mockTorchOn,
+        turnTorchOff: () => undefined,
         listenForCode: async () => {
           const data = mockNextCode;
 
@@ -111,6 +115,7 @@ const mockSupport = jest.mocked(useLabelReadingSupport);
 const mockPrepare = jest.mocked(prepareLabelImage);
 const mockReadLabel = jest.mocked(readLabel);
 const mockLookUpBarcode = jest.mocked(lookUpBarcode);
+const mockSearchSkus = jest.mocked(searchSkus);
 const mockListItemHistory = jest.mocked(listItemHistory);
 const mockAddCartItem = jest.mocked(addCartItem);
 const mockSubstitute = jest.mocked(substituteCartItem);
@@ -138,6 +143,19 @@ const priced = (amount: string): LabelReading => ({
   priceConsistency: 'MATCHES',
   warnings: [],
 });
+
+const biscuitLine: CartItem = {
+  id: 'line-biscuit',
+  name: 'Biscoito',
+  packageContent: { quantity: '200.000000', unit: 'G' },
+  quantity: '1.000000',
+  unit: 'PACKAGE',
+  priceAmount: '4.79',
+  priceUnit: 'PACKAGE',
+  lineTotal: '4.79',
+  addedAt: '2026-11-15T10:05:00Z',
+  updatedAt: '2026-11-15T10:05:00Z',
+};
 
 const cartLine: CartItem = {
   id: 'line-1',
@@ -196,11 +214,16 @@ const lastFocused = () =>
       { props: { accessibilityLabel?: string } } | undefined
   )?.props.accessibilityLabel;
 
-/** The ranked rows, in order, by what they say first. */
+/**
+ * The ranked rows, by the position each says first. The cards keep the order
+ * they came in and are only moved on screen, so the position is the order.
+ */
 const rankedNames = () =>
   screen
     .getAllByLabelText(/^\dº, /)
-    .map((row) => String(row.props.accessibilityLabel).split(', ')[1]);
+    .map((row) => String(row.props.accessibilityLabel).split(', '))
+    .sort(([a], [b]) => parseInt(a, 10) - parseInt(b, 10))
+    .map(([, name]) => name);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -290,7 +313,7 @@ describe('AddCartItemScreen comparing products', () => {
     expect(screen.queryByLabelText('Adicionar e continuar lendo')).toBeNull();
   });
 
-  it('re-ranks as a price is corrected', async () => {
+  it('re-ranks a corrected price once the typing pauses, not at each digit', async () => {
     await renderScreen();
     await fireEvent.press(screen.getByLabelText('Comparar produtos'));
     await read('500', '13.90');
@@ -303,7 +326,16 @@ describe('AddCartItemScreen comparing products', () => {
       '9,90',
     );
 
-    expect(rankedNames()).toEqual(['Café 500 g', 'Café 1 kg']);
+    // Right after the digit, the cards and their positions hold still.
+    expect(rankedNames()).toEqual(['Café 1 kg', 'Café 500 g']);
+    expect(screen.getByLabelText(/^2º, Café 500 g/)).toBeTruthy();
+
+    // Once the typing pauses they move, with the product still open.
+    await waitFor(() =>
+      expect(rankedNames()).toEqual(['Café 500 g', 'Café 1 kg']),
+    );
+    expect(screen.getByLabelText(/^1º, Café 500 g/)).toBeTruthy();
+    expect(screen.getByLabelText('Preço — Café 500 g')).toBeTruthy();
   });
 
   it('takes the cheapest as a new line and ends the comparison', async () => {
@@ -484,7 +516,12 @@ describe('AddCartItemScreen comparing products', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('starts comparing from the sheet after an item is added', async () => {
+  /** Adds a typed biscuit from the form; the cart answers with its line. */
+  async function addBiscuit() {
+    mockAddCartItem.mockResolvedValueOnce({
+      id: 'session-1',
+      items: [cartLine, biscuitLine],
+    } as unknown as Awaited<ReturnType<typeof addCartItem>>);
     await renderScreen();
     await fireEvent.press(screen.getByLabelText('Adicionar manualmente'));
     await fireEvent.changeText(
@@ -497,14 +534,78 @@ describe('AddCartItemScreen comparing products', () => {
     );
     await fireEvent.press(screen.getByLabelText('Adicionar ao carrinho'));
     await screen.findByText('Item adicionado');
-
     // The sheet's button comes after the card's row of the same name.
     await fireEvent.press(
       screen.getAllByLabelText('Comparar produtos').at(-1)!,
     );
+  }
+
+  it('compares from the sheet starting with the item just added', async () => {
+    await addBiscuit();
 
     expect(screen.queryByText('Item adicionado')).toBeNull();
-    expect(screen.getByText('Comparando 0')).toBeTruthy();
+    expect(screen.getByText('Comparando 1')).toBeTruthy();
+    expect(screen.getByText(/^No carrinho · /)).toBeTruthy();
+    expect(rankedNames()).toEqual(['Biscoito']);
+  });
+
+  it('swaps the item just added for the one taken, staying on the screen', async () => {
+    await addBiscuit();
+    // R$ 19,90 the kilo, against the biscuit's R$ 23,95.
+    await read('1000', '19.90');
+    await waitFor(() => expect(rankedNames()[0]).toBe('Café 1 kg'));
+    await fireEvent.press(screen.getByLabelText('Levar o 1'));
+
+    await waitFor(() => expect(mockSubstitute).toHaveBeenCalledTimes(1));
+    expect(mockSubstitute).toHaveBeenCalledWith(
+      'session-1',
+      'line-biscuit',
+      expect.objectContaining({ skuId: 'sku-1kg' }),
+    );
+    expect(goBack).not.toHaveBeenCalled();
+    expect(screen.queryByText(/^Comparando/)).toBeNull();
+  });
+
+  it('compares from the form without adding the product', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Adicionar manualmente'));
+    await fireEvent.changeText(
+      await screen.findByLabelText('Nome do produto *'),
+      'Biscoito',
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText('Preço por embalagem (R$) *'),
+      '4,79',
+    );
+    await fireEvent.press(screen.getByLabelText('Comparar'));
+
+    expect(mockAddCartItem).not.toHaveBeenCalled();
+    expect(screen.getByText('Comparando 1')).toBeTruthy();
+    // Without contents it is not ranked yet; the comparison asks for them.
+    expect(screen.getByText('Biscoito')).toBeTruthy();
+    expect(screen.getByText('Toque para informar o conteúdo')).toBeTruthy();
+  });
+
+  it('searches the catalog as the name is typed, with no key to press', async () => {
+    mockSearchSkus.mockImplementation(async (term) =>
+      term === 'yoPro' ? [{ id: 'sku-yopro', name: 'YoPro' }] : [],
+    );
+    await renderScreen();
+    await fireEvent.press(screen.getByLabelText('Comparar produtos'));
+    await fireEvent.press(screen.getByText('Buscar ou digitar'));
+
+    const field = screen.getByPlaceholderText('Nome ou código de barras');
+
+    await fireEvent.changeText(field, 'y');
+    // One letter is not searched, but can already go in by its name.
+    expect(screen.getByText('Adicionar "y"')).toBeTruthy();
+
+    await fireEvent.changeText(field, 'yoPro');
+    await fireEvent.press(await screen.findByLabelText('Adicionar YoPro'));
+
+    expect(mockSearchSkus).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Comparando 1')).toBeTruthy();
+    expect(screen.getByText('YoPro')).toBeTruthy();
   });
 
   it('opens and closes a card from the card itself', async () => {

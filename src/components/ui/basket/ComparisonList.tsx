@@ -7,6 +7,7 @@ import {
 } from 'react';
 import {
   Animated,
+  Easing,
   LayoutAnimation,
   Pressable,
   StyleSheet,
@@ -107,12 +108,81 @@ export function ComparisonList({
   onList,
   listLink,
 }: ComparisonListProps) {
+  // While a product is open, the cards hold their places as its price is
+  // typed, which would otherwise move them at each digit, and move once the
+  // typing pauses. Positions follow the cards on screen.
+  const live = orderOf(ranking);
+  const [held, setHeld] = useState<Order | null>(null);
+
+  if (open && !held) setHeld(live);
+  if (!open && held) setHeld(null);
+
+  useEffect(() => {
+    if (!held) return;
+
+    const timer = setTimeout(() => {
+      const settled = orderOf(ranking);
+
+      if (!sameOrder(keepOrder(held, settled), settled)) setHeld(settled);
+    }, REORDER_DELAY_MS);
+
+    return () => clearTimeout(timer);
+  }, [held, ranking]);
+
+  const order = held ? keepOrder(held, live) : live;
+  const rankedIds = new Set(live.ranked);
+  const shownRanked = order.ranked.filter((id) => rankedIds.has(id));
+  const rows = new Map<
+    string,
+    { entry: CompareEntry; rated?: RankedEntry; missing?: Missing }
+  >([
+    ...[...ranking.ranked, ...ranking.otherMeasure].map(
+      (rated) => [rated.entry.id, { entry: rated.entry, rated }] as const,
+    ),
+    ...ranking.incomplete.map(
+      ({ entry, missing }) => [entry.id, { entry, missing }] as const,
+    ),
+  ]);
+
+  // Each card keeps one place in the tree, the order it came in, and moves on
+  // screen by its offset alone: a card moved in the tree would lose the field
+  // being typed in, and the keyboard would drop and rise again.
+  const [slots, setSlots] = useState<string[]>([]);
+  const nextSlots = [
+    ...slots.filter((id) => rows.has(id)),
+    ...[...rows.keys()].filter((id) => !slots.includes(id)),
+  ];
+
+  if (nextSlots.join() !== slots.join()) setSlots(nextSlots);
+
+  const [heights, setHeights] = useState<Record<string, number>>({});
+  const measure = (key: string, height: number) =>
+    setHeights((known) =>
+      known[key] === height ? known : { ...known, [key]: height },
+    );
+  // Top to bottom as shown: the ranked, the other measure under its label,
+  // then the ones still missing something.
+  const shown = [
+    ...order.ranked,
+    ...(order.otherMeasure.length > 0 ? [OTHER_LABEL] : []),
+    ...order.otherMeasure,
+    ...order.incomplete,
+  ];
+  const offsets = new Map<string, number>();
+  let boardHeight = 0;
+
+  for (const key of shown) {
+    if (boardHeight > 0) boardHeight += spacing.sm;
+    offsets.set(key, boardHeight);
+    boardHeight += heights[key] ?? 0;
+  }
+
   const card = (
     entry: CompareEntry,
     rated?: RankedEntry,
     missing?: Missing,
   ) => {
-    const position = rated ? ranking.ranked.indexOf(rated) : -1;
+    const position = shownRanked.indexOf(entry.id);
 
     return (
       <ComparisonCard
@@ -120,7 +190,6 @@ export function ComparisonList({
         entry={entry}
         focus={open?.id === entry.id ? open.focus : undefined}
         highlight={highlightId === entry.id}
-        key={entry.id}
         missing={missing}
         onChange={(patch) => onChange(entry.id, patch)}
         onClose={() => {
@@ -131,10 +200,7 @@ export function ComparisonList({
           animateLayout();
           onOpen(entry.id, focus);
         }}
-        onRemove={() => {
-          animateLayout();
-          onRemove(entry.id);
-        }}
+        onRemove={() => onRemove(entry.id)}
         onTake={() => onTake(entry)}
         open={open?.id === entry.id}
         rank={position >= 0 ? position + 1 : undefined}
@@ -166,33 +232,47 @@ export function ComparisonList({
 
       {count === 0 ? <Text style={styles.hint}>{COPY.empty}</Text> : null}
 
-      {ranking.ranked.map((rated) => card(rated.entry, rated))}
+      {shown.length > 0 ? (
+        <Board height={boardHeight}>
+          {nextSlots.map((id) => {
+            const row = rows.get(id)!;
 
-      {ranking.otherMeasure.length > 0 ? (
-        <>
-          <Text style={styles.groupLabel}>{COPY.otherMeasure}</Text>
-          {ranking.otherMeasure.map((rated) => card(rated.entry, rated))}
-        </>
+            return (
+              <Slot
+                key={id}
+                onHeight={(height) => measure(id, height)}
+                y={offsets.get(id) ?? 0}
+              >
+                {card(row.entry, row.rated, row.missing)}
+              </Slot>
+            );
+          })}
+          {offsets.has(OTHER_LABEL) ? (
+            <Slot
+              key={OTHER_LABEL}
+              onHeight={(height) => measure(OTHER_LABEL, height)}
+              y={offsets.get(OTHER_LABEL) ?? 0}
+            >
+              <Text style={styles.groupLabel}>{COPY.otherMeasure}</Text>
+            </Slot>
+          ) : null}
+        </Board>
       ) : null}
 
-      {ranking.incomplete.map(({ entry, missing }) =>
-        card(entry, undefined, missing),
-      )}
-
       <View style={styles.sources}>
-        <EntryOptionRow
-          icon={<SearchIcon height={16} width={16} />}
-          onPress={onSearch}
-          title={COPY.search}
-        />
         {onHistory ? (
           <EntryOptionRow
-            divider
             icon={<HistoryIcon />}
             onPress={onHistory}
             title={captureCopy.entry.history}
           />
         ) : null}
+        <EntryOptionRow
+          divider={Boolean(onHistory)}
+          icon={<SearchIcon height={16} width={16} />}
+          onPress={onSearch}
+          title={COPY.search}
+        />
         {onList ? (
           <EntryOptionRow
             divider
@@ -204,6 +284,125 @@ export function ComparisonList({
       </View>
     </View>
   );
+}
+
+/** The pause in typing after which the cards move to their new places. */
+const REORDER_DELAY_MS = 700;
+
+/** How long a card takes to slide to its new place, as a card opening. */
+const MOVE_MS = 300;
+
+/** The key of the label over the products in another measure. */
+const OTHER_LABEL = 'other-measure-label';
+
+const move = (value: Animated.Value, toValue: number, native: boolean) =>
+  Animated.timing(value, {
+    toValue,
+    duration: MOVE_MS,
+    easing: Easing.inOut(Easing.ease),
+    useNativeDriver: native,
+  });
+
+/** The room the cards take, growing and shrinking with them. */
+function Board({ height, children }: { height: number; children: ReactNode }) {
+  const [animated] = useState(() => new Animated.Value(height));
+  const measured = useRef(height > 0);
+
+  useEffect(() => {
+    // The first size is taken as it is; only changes after it are animated.
+    if (!measured.current) {
+      measured.current = height > 0;
+      animated.setValue(height);
+
+      return;
+    }
+    move(animated, height, false).start();
+  }, [animated, height]);
+
+  return (
+    <Animated.View style={[styles.board, { height: animated }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/**
+ * One card on the board, slid to its offset. A card that just came in fades
+ * in where it belongs, while the ones below slide down to make room.
+ */
+function Slot({
+  y,
+  onHeight,
+  children,
+}: {
+  y: number;
+  onHeight: (height: number) => void;
+  children: ReactNode;
+}) {
+  const [translate] = useState(() => new Animated.Value(y));
+  const [opacity] = useState(() => new Animated.Value(0));
+  const placed = useRef(false);
+
+  useEffect(() => {
+    if (placed.current) move(translate, y, true).start();
+    else translate.setValue(y);
+  }, [translate, y]);
+
+  return (
+    <Animated.View
+      onLayout={({ nativeEvent }) => {
+        onHeight(nativeEvent.layout.height);
+        if (placed.current) return;
+        placed.current = true;
+        Animated.timing(opacity, {
+          toValue: 1,
+          duration: MOVE_MS,
+          useNativeDriver: true,
+        }).start();
+      }}
+      style={[styles.slot, { opacity, transform: [{ translateY: translate }] }]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+function sameOrder(a: Order, b: Order): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The ids of each part of the list, top to bottom. */
+type Order = {
+  ranked: string[];
+  otherMeasure: string[];
+  incomplete: string[];
+};
+
+function orderOf(ranking: Ranking): Order {
+  return {
+    ranked: ranking.ranked.map((rated) => rated.entry.id),
+    otherMeasure: ranking.otherMeasure.map((rated) => rated.entry.id),
+    incomplete: ranking.incomplete.map(({ entry }) => entry.id),
+  };
+}
+
+/**
+ * The order held, without the products removed since, and with the ones
+ * added since at the end of the part they belong to.
+ */
+function keepOrder(held: Order, live: Order): Order {
+  const liveIds = new Set(Object.values(live).flat());
+  const heldIds = new Set(Object.values(held).flat());
+  const keep = (section: keyof Order) => [
+    ...held[section].filter((id) => liveIds.has(id)),
+    ...live[section].filter((id) => !heldIds.has(id)),
+  ];
+
+  return {
+    ranked: keep('ranked'),
+    otherMeasure: keep('otherMeasure'),
+    incomplete: keep('incomplete'),
+  };
 }
 
 type ComparisonCardProps = {
@@ -479,6 +678,8 @@ const RANK_SIZE = 24;
 
 const styles = StyleSheet.create({
   list: { gap: spacing.sm },
+  board: { position: 'relative' },
+  slot: { left: 0, position: 'absolute', right: 0, top: 0 },
   head: {
     alignItems: 'center',
     flexDirection: 'row',

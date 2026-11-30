@@ -24,6 +24,7 @@ import {
   getOfflineRuntime,
   SignedOutError,
   type OfflineRuntime,
+  type OfflineRuntimeDeps,
 } from '@/services/offline/offlineRuntime';
 import * as repository from '@/services/offline/shoppingRepository';
 import { createNodeSqliteDatabase } from '@/services/offline/testing/nodeSqliteDatabase';
@@ -131,14 +132,16 @@ function setFlag(value: 'on' | undefined) {
   else delete process.env.EXPO_PUBLIC_OFFLINE_QUEUE;
 }
 
-async function setupRuntime(): Promise<OfflineRuntime> {
+async function setupRuntime(
+  sendOperation?: OfflineRuntimeDeps['send'],
+): Promise<OfflineRuntime> {
   const db = createNodeSqliteDatabase();
 
   await migrateLocalDatabase(db);
 
   let counter = 0;
   // The device is offline: every send fails, so the queue keeps what it gets.
-  const send = jest.fn().mockRejectedValue(networkError());
+  const send = sendOperation ?? jest.fn().mockRejectedValue(networkError());
   const runtime = createOfflineRuntime({
     db,
     generateId: () => `op-${++counter}`,
@@ -616,6 +619,48 @@ describe('with the offline queue on: completing and cancelling', () => {
       repository.PendingChangesError,
     );
     expect(mockedShopping.completeSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['pending', networkError(), 'PENDING'],
+    ['not synced', httpError(409), 'NOT_SYNCED'],
+  ])(
+    'refuses to complete with a %s change for that session',
+    async (_, error, state) => {
+      const runtime = await setupRuntime(async () => {
+        throw error;
+      });
+
+      await runtime.outbox.enqueue('BUDGET', {
+        sessionId: 's1',
+        budgetAmount: '10.00',
+      });
+      await runtime.outbox.flush();
+
+      await expect(repository.completeSession('s1')).rejects.toBeInstanceOf(
+        repository.PendingChangesError,
+      );
+      expect(mockedShopping.completeSession).not.toHaveBeenCalled();
+      expect(await repository.getSessionChangeCounts('s1')).toEqual({
+        pending: state === 'PENDING' ? 1 : 0,
+        notSynced: state === 'NOT_SYNCED' ? 1 : 0,
+      });
+    },
+  );
+
+  it('does not block a session for changes belonging to another session', async () => {
+    const runtime = await setupRuntime();
+
+    await runtime.outbox.enqueue('BUDGET', {
+      sessionId: 'other-session',
+      budgetAmount: '10.00',
+    });
+    mockedShopping.completeSession.mockResolvedValue({ id: 'p1' } as never);
+
+    await expect(repository.completeSession('s1')).resolves.toEqual({
+      id: 'p1',
+    });
+    expect(mockedShopping.completeSession).toHaveBeenCalledWith('s1');
   });
 
   it('stops showing the trip once the server completes or cancels it', async () => {

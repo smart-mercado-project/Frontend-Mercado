@@ -13,11 +13,13 @@ shopper without leaving the camera.
 
 It starts from:
 
-| Where                                            | First product                               |
-| ------------------------------------------------ | ------------------------------------------- |
-| **Comparar**, beside the main button on the card | The product just read, with its price       |
-| **Comparar produtos**, a row of the beige card   | None: the next product read                 |
-| **Comparar** on a cart line                      | That line, marked _No carrinho_ (see below) |
+| Where                                                | First product                                        |
+| ---------------------------------------------------- | ---------------------------------------------------- |
+| **Comparar**, beside the main button on the card     | The product just read, with its price                |
+| **Comparar produtos**, a row of the beige card       | None: the next product read                          |
+| **Comparar**, below the form's main button           | The product on the form, as typed or read, not added |
+| **Comparar produtos** on the "Item adicionado" sheet | The line just added, marked _No carrinho_            |
+| **Comparar** on a cart line                          | That line, marked _No carrinho_ (see below)          |
 
 `/basket/compare?itemId=` is kept for older links: it starts the comparison for that line and hands
 over to the add screen.
@@ -31,10 +33,11 @@ product or reads the next one, late readings no longer touch it.
 
 From inside the comparison:
 
-- **Buscar ou digitar**: a result goes in; `Adicionar "<termo>"` goes in named as searched, open for
-  its price and contents.
 - **Do histórico**: only what the shopper picks goes in, its last price shown as a dated suggestion
   ("visto há 3 dias, confira") until it is edited.
+- **Buscar ou digitar**: the catalog is searched as the name is typed, from two letters and after a
+  300 ms pause, with no key to press. A result goes in; `Adicionar "<termo>"`, shown as soon as
+  anything is typed, goes in named as typed, open for its price and contents.
 - **Da minha lista**: a planned item goes in as a card with what the list planned (name, brand,
   contents, product) and its last price as a suggestion, open at the price.
 - **Para a lista**, under the title, says which planned item the product taken counts for, and lets
@@ -53,6 +56,10 @@ produce sign). The cheapest comes first; the others show how far above it they a
 - A product missing its name, price or contents waits below, with the button that fixes it.
 - Rates are shown with cents; ranking uses the full value, so R$ 0,066 and R$ 0,074 per wash rank in
   their order. Ties keep the order the products came in.
+- While a product is open, the cards hold their places as its price is typed, so a price typed
+  digit by digit does not move them at each digit. Once the typing pauses for 700 ms, or the
+  product closes, they move to their new places, animated. The positions shown follow the cards on
+  screen.
 
 Each product is a white card that opens, with a chevron saying so; tapping anywhere on it opens or
 closes it, growing in place. Closed, it shows the rate and how far above the cheapest it is. The
@@ -75,9 +82,10 @@ over Ler at every read.
   kilo for a price per kilo) and ends the comparison. A catalog product goes by its SKU; one whose
   contents were corrected at the shelf goes as a typed line, since the API refuses a SKU with
   contents that disagree with the catalog (`lineForEntry` in `src/utils/compare/entries.ts`).
-- Opened from a cart line, taking another product **swaps** that line
+- Opened from a cart line, or from the line just added, taking another product **swaps** that line
   (`POST .../cart-items/{id}/substitutions`), keeping how much of it was bought. Taking the line
-  itself just ends the comparison.
+  itself just ends the comparison. From a cart line the shopper goes back to the cart; from the
+  line just added, the add screen stays.
 - **Sair** ends it without taking anything.
 
 Either way, the prices seen of catalog products are recorded at once
