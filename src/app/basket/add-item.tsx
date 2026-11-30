@@ -1951,12 +1951,12 @@ export default function AddCartItemScreen() {
         : typedSearch && query.trim()
           ? 'results'
           : searching
-          ? 'searching'
-          : results.length > 0
-            ? 'results'
-            : searched
-              ? 'empty'
-              : 'options';
+            ? 'searching'
+            : results.length > 0
+              ? 'results'
+              : searched
+                ? 'empty'
+                : 'options';
   // A way in shows only when it leads somewhere. The history row goes only
   // once the history came back empty: loading, or failing, it stays, and its
   // sheet says the rest.
